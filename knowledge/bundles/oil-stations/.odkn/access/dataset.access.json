@@ -1,0 +1,22 @@
+{
+  "schema_version": "0.3",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "stations",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/sociedatos/bo-combustible/main/stations.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "supply",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/sociedatos/bo-combustible/main/data/202631.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    }
+  ]
+}

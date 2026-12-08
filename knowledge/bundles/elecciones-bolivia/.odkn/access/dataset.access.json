@@ -1,0 +1,18 @@
+{
+  "schema_version": "0.4",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "elecciones_generales_2020",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/datosbolivia/elecciones2025/main/resultados_historicos/2020/elecciones_generales_2020.parquet",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600,
+      "capabilities": [
+        "http-range-requests",
+        "predicate-pushdown"
+      ]
+    }
+  ]
+}

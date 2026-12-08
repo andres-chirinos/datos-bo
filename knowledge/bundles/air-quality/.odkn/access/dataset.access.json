@@ -1,0 +1,14 @@
+{
+  "schema_version": "0.3",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "calidad_aire",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://www.kaggle.com/datasets/sociest/calidad-aire-monica/air_quality_consolidated.csv",
+      "contract_ref": "datapackage.yml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": "0.3",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "registro_civil",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/sociedatos/bo-mortalidad/main/registro.civil.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "hechos_vitales_covid",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/sociedatos/bo-mortalidad/main/hechos.vitales.covid.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "sistema_informacion_salud",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/sociedatos/bo-mortalidad/main/sistema.informacion.salud.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    }
+  ]
+}

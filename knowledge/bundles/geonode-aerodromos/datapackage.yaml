@@ -1,0 +1,163 @@
+name: geonode_aerodromos
+title: AASANA :Mapa de aerodromos de Bolivia 2013
+description: Capa geoespacial publicada en GeoServer (geonode:aerodromos).
+version: 1.0.0
+sources:
+- name: GeoServer OGC (https://geobolivia.presidencia.gob.bo/geoserver)
+  path: https://geobolivia.presidencia.gob.bo/geoserver
+- name: Metadato (OGC)
+  path: https://geo.gob.bo/showmetadata/xsl/110
+- name: Metadato (OGC)
+  path: https://geo.gob.bo/catalogue/csw?request=GetRecordById&service=CSW&version=2.0.2&id=0e90e439-21d3-4019-88ef-a9e01c482e4c&outputschema=http%3A%2F%2Fwww.w3.org%2F2005%2FAtom&elementsetname=full
+- name: Metadato (OGC)
+  path: https://geo.gob.bo/catalogue/csw?request=GetRecordById&service=CSW&version=2.0.2&id=0e90e439-21d3-4019-88ef-a9e01c482e4c&outputschema=http%3A%2F%2Fgcmd.gsfc.nasa.gov%2FAboutus%2Fxml%2Fdif%2F&elementsetname=full
+- name: Metadato (OGC)
+  path: https://geo.gob.bo/catalogue/csw?request=GetRecordById&service=CSW&version=2.0.2&id=0e90e439-21d3-4019-88ef-a9e01c482e4c&outputschema=http%3A%2F%2Fwww.opengis.net%2Fcat%2Fcsw%2F2.0.2&elementsetname=full
+- name: Metadato (OGC)
+  path: https://geo.gob.bo/catalogue/csw?request=GetRecordById&service=CSW&version=2.0.2&id=0e90e439-21d3-4019-88ef-a9e01c482e4c&outputschema=urn%3Aoasis%3Anames%3Atc%3Aebxml-regrep%3Axsd%3Arim%3A3.0&elementsetname=full
+- name: Metadato (OGC)
+  path: https://geo.gob.bo/catalogue/csw?request=GetRecordById&service=CSW&version=2.0.2&id=0e90e439-21d3-4019-88ef-a9e01c482e4c&outputschema=http%3A%2F%2Fwww.opengis.net%2Fcat%2Fcsw%2Fcsdgm&elementsetname=full
+- name: Metadato (OGC)
+  path: https://geo.gob.bo/catalogue/csw?request=GetRecordById&service=CSW&version=2.0.2&id=0e90e439-21d3-4019-88ef-a9e01c482e4c&outputschema=http%3A%2F%2Fwww.isotc211.org%2F2005%2Fgmd&elementsetname=full
+resources:
+- name: geonode_aerodromos_geojson
+  title: AASANA :Mapa de aerodromos de Bolivia 2013 (GEOJSON)
+  path: https://geobolivia.presidencia.gob.bo/geoserver/wfs?service=WFS&version=1.1.0&request=GetFeature&typeName=geonode%3Aaerodromos&outputFormat=application%2Fjson&srsName=EPSG%3A4326
+  format: geojson
+  mediatype: application/geo+json
+  description: Colección vectorial GeoJSON (EPSG:4326)
+  schema:
+    fields:
+    - name: ogc_fid
+      type: integer
+      description: 'Atributo ogc_fid (tipo origen: int)'
+      constraints:
+        required: true
+    - name: gml_id
+      type: string
+      description: 'Atributo gml_id (tipo origen: string)'
+    - name: nro
+      type: integer
+      description: 'Atributo nro (tipo origen: int)'
+    - name: ciudad
+      type: string
+      description: 'Atributo ciudad (tipo origen: string)'
+    - name: nombre_aer
+      type: string
+      description: 'Atributo nombre_aer (tipo origen: string)'
+    - name: latitud
+      type: number
+      description: 'Atributo latitud (tipo origen: number)'
+    - name: longitud
+      type: number
+      description: 'Atributo longitud (tipo origen: number)'
+    - name: elevacion_
+      type: string
+      description: 'Atributo elevacion_ (tipo origen: string)'
+    - name: nro_pistas
+      type: integer
+      description: 'Atributo nro_pistas (tipo origen: int)'
+    - name: designador
+      type: string
+      description: 'Atributo designador (tipo origen: string)'
+    - name: caracters
+      type: string
+      description: 'Atributo caracters (tipo origen: string)'
+    - name: disponibil
+      type: string
+      description: 'Atributo disponibil (tipo origen: string)'
+    - name: tipo_aerod
+      type: string
+      description: 'Atributo tipo_aerod (tipo origen: string)'
+    - name: geometry
+      type: geojson
+      description: 'Atributo geometry (tipo origen: Point)'
+- name: geonode_aerodromos_csv
+  title: AASANA :Mapa de aerodromos de Bolivia 2013 (CSV)
+  path: https://geobolivia.presidencia.gob.bo/geoserver/wfs?service=WFS&version=1.1.0&request=GetFeature&typeName=geonode%3Aaerodromos&outputFormat=csv&srsName=EPSG%3A4326
+  format: csv
+  mediatype: text/csv
+  description: Tabla CSV exportada vía WFS (consultable por DuckDB/SQL)
+  schema:
+    fields:
+    - name: ogc_fid
+      type: integer
+      description: 'Atributo ogc_fid (tipo origen: int)'
+      constraints:
+        required: true
+    - name: gml_id
+      type: string
+      description: 'Atributo gml_id (tipo origen: string)'
+    - name: nro
+      type: integer
+      description: 'Atributo nro (tipo origen: int)'
+    - name: ciudad
+      type: string
+      description: 'Atributo ciudad (tipo origen: string)'
+    - name: nombre_aer
+      type: string
+      description: 'Atributo nombre_aer (tipo origen: string)'
+    - name: latitud
+      type: number
+      description: 'Atributo latitud (tipo origen: number)'
+    - name: longitud
+      type: number
+      description: 'Atributo longitud (tipo origen: number)'
+    - name: elevacion_
+      type: string
+      description: 'Atributo elevacion_ (tipo origen: string)'
+    - name: nro_pistas
+      type: integer
+      description: 'Atributo nro_pistas (tipo origen: int)'
+    - name: designador
+      type: string
+      description: 'Atributo designador (tipo origen: string)'
+    - name: caracters
+      type: string
+      description: 'Atributo caracters (tipo origen: string)'
+    - name: disponibil
+      type: string
+      description: 'Atributo disponibil (tipo origen: string)'
+    - name: tipo_aerod
+      type: string
+      description: 'Atributo tipo_aerod (tipo origen: string)'
+    - name: geometry
+      type: geojson
+      description: 'Atributo geometry (tipo origen: Point)'
+- name: geonode_aerodromos_shp
+  title: AASANA :Mapa de aerodromos de Bolivia 2013 (SHP)
+  path: https://geobolivia.presidencia.gob.bo/geoserver/wfs?service=WFS&version=1.1.0&request=GetFeature&typeName=geonode%3Aaerodromos&outputFormat=shape-zip&srsName=EPSG%3A4326
+  format: shp
+  mediatype: application/zip
+  description: Archivo comprimido ESRI Shapefile (ZIP)
+- name: geonode_aerodromos_kml
+  title: AASANA :Mapa de aerodromos de Bolivia 2013 (KML)
+  path: https://geobolivia.presidencia.gob.bo/geoserver/wfs?service=WFS&version=1.1.0&request=GetFeature&typeName=geonode%3Aaerodromos&outputFormat=application%2Fvnd.google-earth.kml%2Bxml&srsName=EPSG%3A4326
+  format: kml
+  mediatype: application/vnd.google-earth.kml+xml
+  description: Capa geográfica KML
+- name: geonode_aerodromos_gml
+  title: AASANA :Mapa de aerodromos de Bolivia 2013 (GML)
+  path: https://geobolivia.presidencia.gob.bo/geoserver/wfs?service=WFS&version=1.1.0&request=GetFeature&typeName=geonode%3Aaerodromos&outputFormat=gml32&srsName=EPSG%3A4326
+  format: gml
+  mediatype: application/gml+xml
+  description: Documento OGC Geography Markup Language (GML)
+- name: geonode_aerodromos_wms_preview
+  title: AASANA :Mapa de aerodromos de Bolivia 2013 (Vista Previa WMS PNG)
+  path: https://geobolivia.presidencia.gob.bo/geoserver/wms?service=WMS&version=1.1.1&request=GetMap&layers=geonode%3Aaerodromos&srs=EPSG%3A4326&bbox=-69.095556%2C-22.770556%2C-57.823889%2C-10.888889&width=1024&height=768&format=image%2Fpng&transparent=true
+  format: png
+  mediatype: image/png
+  description: Renderizado cartográfico PNG vía OGC WMS GetMap
+- name: geonode_aerodromos_wms_legend
+  title: AASANA :Mapa de aerodromos de Bolivia 2013 (Leyenda WMS)
+  path: https://geobolivia.presidencia.gob.bo/geoserver/ows?service=WMS&version=1.3.0&request=GetLegendGraphic&format=image%2Fpng&width=20&height=20&layer=geonode%3Aaerodromos
+  format: png
+  mediatype: image/png
+  description: Leyenda cartográfica SLD/WMS
+spatial:
+  bbox:
+  - -69.095556
+  - -22.770556
+  - -57.823889
+  - -10.888889
+  crs: urn:ogc:def:crs:EPSG::4326

@@ -1,0 +1,118 @@
+{
+  "schema_version": "0.3",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "binance_compra",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/binance/compra.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "binance_compra_mercado",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/binance/compra_mercado.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "binance_venta",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/binance/venta.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "binance_venta_mercado",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/binance/venta_mercado.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "referencial_bcb_compra",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/referencial_bcb/compra.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "referencial_bcb_venta",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/referencial_bcb/venta.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "referencial_bcb_compra_completo",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/referencial_bcb/compra_completo.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "referencial_bcb_compra_monto",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/referencial_bcb/compra_monto.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "oficial_compra",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/oficial/compra.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "oficial_venta",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/oficial/venta.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "oficial_compras_detalle",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/oficial/compras_detalle.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "oficial_bancos_detalle",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/oficial/bancos_detalle.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "bancos_compra",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/bancos/compra.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "bancos_venta",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/dolares/main/datos/bancos/venta.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    }
+  ]
+}

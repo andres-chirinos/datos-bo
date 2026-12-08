@@ -1,0 +1,38 @@
+{
+  "schema_version": "0.3",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "ine_ipc_nacional",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/indicadores_inflacion/master/ine_ipc_nacional.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "ine_ipc_nacional_divisiones",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/indicadores_inflacion/master/ine_ipc_nacional_divisiones.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "ine_ipc_producto_ciudad",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/indicadores_inflacion/master/ine_ipc_producto_ciudad.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "ine_ipc_rapido",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/mauforonda/indicadores_inflacion/master/ine_ipc_rapido.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    }
+  ]
+}

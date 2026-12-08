@@ -1,0 +1,58 @@
+{
+  "schema_version": "0.4",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "catalogo_geobolivia",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "catalogo_geobolivia.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "openapi-service",
+      "access_kind": "api-stream",
+      "protocol": "openapi-3.1",
+      "contract_ref": "openapi.yaml",
+      "connector_id": "http-openapi",
+      "read_only": true
+    },
+    {
+      "id": "geoserver-wfs",
+      "access_kind": "data-service",
+      "endpoint_uri": "https://geobolivia.presidencia.gob.bo/geoserver/wfs",
+      "conforms_to": "ogc-wfs:2.0",
+      "resource_selector": "geobolivia:capabilities",
+      "supported_formats": [
+        "application/geo+json",
+        "text/csv",
+        "application/gml+xml"
+      ],
+      "capabilities": [
+        "spatial-bbox-filter",
+        "pagination"
+      ],
+      "contract_ref": "openapi.yaml",
+      "max_features_hint": 5000,
+      "read_only": true,
+      "connector_id": "ogc-wfs-client"
+    },
+    {
+      "id": "geoserver-wms",
+      "access_kind": "data-service",
+      "endpoint_uri": "https://geobolivia.presidencia.gob.bo/geoserver/wms",
+      "conforms_to": "ogc-wms:1.3",
+      "resource_selector": "geobolivia:capabilities",
+      "supported_formats": [
+        "image/png"
+      ],
+      "capabilities": [
+        "spatial-bbox-filter"
+      ],
+      "max_bytes_hint": 10485760,
+      "read_only": true,
+      "connector_id": "ogc-wms-client"
+    }
+  ]
+}

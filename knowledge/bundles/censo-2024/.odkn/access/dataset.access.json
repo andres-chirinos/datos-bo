@@ -1,0 +1,46 @@
+{
+  "schema_version": "0.3",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "preresultados_zip",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://github.com/datosbolivia/censos/releases/download/CPV2024_personas_v1.0.0/preresultados_csv.zip",
+      "contract_ref": "datapackage.json",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "personas_municipios_zip",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://github.com/datosbolivia/censos/releases/download/CPV2024_personas_v1.0.0/personas_municipios_csv.zip",
+      "contract_ref": "datapackage.json",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "vivienda_municipios_zip",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://github.com/datosbolivia/censos/releases/download/CPV2024_personas_v1.0.0/vivienda_municipios_csv.zip",
+      "contract_ref": "datapackage.json",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "emigracion_zip",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://github.com/datosbolivia/censos/releases/download/CPV2024_personas_v1.0.0/emigracion_csv.zip",
+      "contract_ref": "datapackage.json",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "mortalidad_zip",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://github.com/datosbolivia/censos/releases/download/CPV2024_personas_v1.0.0/mortalidad_csv.zip",
+      "contract_ref": "datapackage.json",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    }
+  ]
+}

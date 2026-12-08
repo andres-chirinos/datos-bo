@@ -1,0 +1,39 @@
+{
+  "schema_version": "0.4",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "catalogo_datos_gob_bo",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "catalogo_datos_gob_bo.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
+      "id": "openapi-service",
+      "access_kind": "api-stream",
+      "protocol": "openapi-3.1",
+      "contract_ref": "openapi.yaml",
+      "connector_id": "http-openapi",
+      "read_only": true
+    },
+    {
+      "id": "ckan-action-api",
+      "access_kind": "data-service",
+      "endpoint_uri": "https://datos.gob.bo/api/3/action",
+      "conforms_to": "ckan:2.6",
+      "resource_selector": "package_list",
+      "supported_formats": [
+        "application/json"
+      ],
+      "capabilities": [
+        "pagination"
+      ],
+      "contract_ref": "openapi.yaml",
+      "max_features_hint": 1000,
+      "read_only": true,
+      "connector_id": "ckan-api-client"
+    }
+  ]
+}

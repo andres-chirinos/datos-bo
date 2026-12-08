@@ -1,0 +1,52 @@
+{
+  "name": "censo-2024",
+  "title": "Censo de Población y Vivienda Bolivia 2024",
+  "description": "Resultados oficiales y microdatos del Censo de Población y Vivienda 2024 (CPV 2024) de Bolivia, provistos por el Instituto Nacional de Estadística (INE). Incluye conteo preliminar territorial, registros de personas, viviendas particulares y colectivas, mortalidad y emigración internacional.",
+  "resources": [
+    {
+      "name": "preresultados",
+      "title": "Base de Datos del Conteo del Censo de Población y Vivienda 2024",
+      "description": "Preresultados de conteo preliminar a nivel nacional, departamental y municipal del Censo de Población y Vivienda 2024.",
+      "path": "preresultados.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": "schemas/preresultados.schema.json"
+    },
+    {
+      "name": "personas",
+      "title": "Base de Datos de Personas del Censo de Población y Vivienda 2024",
+      "description": "Microdatos de personas del Censo 2024 desglosados a nivel municipal (118 variables demográficas, educativas, ocupacionales y pertenencia a pueblos indígenas).",
+      "path": "municipio/persona-municipio-*.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": "schemas/personas.schema.json"
+    },
+    {
+      "name": "vivienda",
+      "title": "Base de Datos de Vivienda del Censo de Población y Vivienda 2024",
+      "description": "Microdatos de características de viviendas particulares y colectivas del Censo 2024 a nivel municipal (48 variables de infraestructura y servicios).",
+      "path": "municipio/vivienda-municipio-*.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": "schemas/vivienda.schema.json"
+    },
+    {
+      "name": "emigracion",
+      "title": "Base de Datos de Emigración del Censo de Población y Vivienda 2024",
+      "description": "Registros de emigración internacional de miembros del hogar (7 variables de destino, año, sexo y edad).",
+      "path": "emigracion.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": "schemas/emigracion.schema.json"
+    },
+    {
+      "name": "mortalidad",
+      "title": "Base de Datos de Mortalidad del Censo de Población y Vivienda 2024",
+      "description": "Registros de mortalidad en el hogar durante el periodo intercensal (10 variables de fecha, sexo, edad y causas).",
+      "path": "mortalidad.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": "schemas/mortalidad.schema.json"
+    }
+  ]
+}

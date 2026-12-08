@@ -1,0 +1,44 @@
+name: geobolivia-geoserver
+title: Infraestructura de Datos Espaciales de Bolivia - GeoBolivia (GeoServer)
+version: "2.0.0"
+resources:
+  - name: catalogo_geobolivia
+    type: table
+    path: ./catalogo_geobolivia.csv
+    scheme: file
+    format: csv
+    mediatype: text/csv
+    encoding: utf-8
+    description: Inventario vivo de capas vectoriales y cartográficas publicadas en GeoBolivia (https://geobolivia.presidencia.gob.bo/geoserver).
+    schema:
+      fields:
+        - name: slug
+          type: string
+          description: Identificador normalizado OKF de la capa geoespacial
+        - name: layer_name
+          type: string
+          description: Nombre calificado workspace:capa en GeoServer
+        - name: workspace
+          type: string
+          description: Workspace origen en GeoBolivia
+        - name: title
+          type: string
+          description: Título público de la capa en capacidades OGC
+        - name: protocols
+          type: string
+          description: Protocolos OGC activos separados por coma (wfs, wms, wcs)
+        - name: crs
+          type: string
+          description: Sistema de referencia espacial declarado por defecto
+        - name: bbox
+          type: string
+          description: Caja envolvente WGS84 [minX, minY, maxX, maxY] en JSON
+        - name: num_resources
+          type: integer
+          description: Cantidad de formatos y vistas descargables disponibles
+        - name: formats
+          type: string
+          description: Formatos soportados separados por coma (geojson, csv, shp, kml, gml, png)
+        - name: primary_url
+          type: string
+          description: Enlace directo al recurso principal OGC en GeoBolivia

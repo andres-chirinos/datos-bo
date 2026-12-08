@@ -1,0 +1,14 @@
+{
+  "schema_version": "0.3",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "financial_entities_places",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://www.kaggle.com/datasets/sociest/puntos-de-atencin-asfi-bolivia/puntosAtencion_busqueda_completo.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    }
+  ]
+}

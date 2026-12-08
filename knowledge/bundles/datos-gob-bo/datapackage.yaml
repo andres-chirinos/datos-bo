@@ -1,0 +1,41 @@
+name: datos-gob-bo
+title: Portal Nacional de Datos Abiertos de Bolivia (datos.gob.bo)
+version: "2.6.0"
+resources:
+  - name: catalogo_datos_gob_bo
+    type: table
+    path: ./catalogo_datos_gob_bo.csv
+    scheme: file
+    format: csv
+    mediatype: text/csv
+    encoding: utf-8
+    description: Inventario vivo de conjuntos de datos publicados en el Portal Nacional de Datos Abiertos de Bolivia (https://datos.gob.bo).
+    schema:
+      fields:
+        - name: id
+          type: string
+          description: Identificador UUID único del dataset en CKAN
+        - name: name
+          type: string
+          description: Slug canónico del paquete en datos.gob.bo
+        - name: title
+          type: string
+          description: Título público del conjunto de datos
+        - name: organization
+          type: string
+          description: Entidad u organización publicadora responsable
+        - name: license_id
+          type: string
+          description: Identificador de licencia declarada
+        - name: num_resources
+          type: integer
+          description: Cantidad de recursos/archivos asociados
+        - name: formats
+          type: string
+          description: Formatos de recursos disponibles separados por coma
+        - name: metadata_modified
+          type: string
+          description: Marca temporal ISO-8601 de última modificación en CKAN
+        - name: url
+          type: string
+          description: Enlace directo al paquete en datos.gob.bo

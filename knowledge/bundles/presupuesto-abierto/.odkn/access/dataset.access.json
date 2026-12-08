@@ -1,0 +1,30 @@
+{
+  "schema_version": "0.4",
+  "concept_id": "dataset",
+  "resources": [
+    {
+      "id": "ingreso",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://abierto.economiayfinanzas.gob.bo/presupuesto/descargas/ingreso/ultimo/ingreso.parquet",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600,
+      "capabilities": [
+        "http-range-requests",
+        "predicate-pushdown"
+      ]
+    },
+    {
+      "id": "gasto",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://abierto.economiayfinanzas.gob.bo/presupuesto/descargas/gasto/ultimo/gasto.parquet",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600,
+      "capabilities": [
+        "http-range-requests",
+        "predicate-pushdown"
+      ]
+    }
+  ]
+}
