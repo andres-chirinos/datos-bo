@@ -103,7 +103,7 @@ const ARTIFACT_TABLE: Array<{
     producer: "scripts/build_catalog.py",
     format: "JSON",
     purpose:
-      "Índice OpenAlex-like de autorías declaradas (x-datos-bo.attributions con rol) y señales de completitud declarada vs. observada.",
+      "Índice de autorías declaradas (x-datos-bo.attributions con rol) y señales de completitud declarada vs. observada.",
   },
   {
     path: "federation_status.json",
@@ -331,7 +331,7 @@ DATOS_BO_CATALOG_URL="${catalogUrl}" datos-bo catalog search "censo"`}
               <CodeBlock
                 label="Bash"
                 code={`# 1. (Opcional) Perfilar CSV locales para generar .odkn/drift/*.json reales
-odkn profile knowledge/bundles/ine-dpa --write
+odkn profile knowledge/bundles/ine-dpa
 
 # 2. Compilar catálogo ODKN + índices de vistas y autorías
 python3 scripts/build_catalog.py --local-only
@@ -383,7 +383,7 @@ console.log({
                 <p className="font-bold text-[var(--dm-primary)]">1. Declarado (Markdown/YAML)</p>
                 <p className="text-slate-600">
                   Contratos, cobertura temporal, bbox, clasificaciones y{" "}
-                  <code className="font-mono">x-datos-bo.attributions</code> (autoría y rol estilo OpenAlex).
+                  <code className="font-mono">x-datos-bo.attributions</code>.
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1">

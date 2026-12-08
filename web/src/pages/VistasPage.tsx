@@ -41,8 +41,10 @@ import {
   findJoinSuggestions,
   loadClassificationPreviews,
   loadCrosswalkPreviews,
+  pickPrimaryMetricField,
   resolveDistributionUrlForResource,
   safeSqlTableName,
+  type JoinStrategy,
   type JoinSuggestion,
   type SharedConceptOption,
 } from "../lib/semanticJoins";
@@ -178,6 +180,7 @@ export default function VistasPage({ catalog }: Props) {
   const [clsPreviews, setClsPreviews] = useState<Map<string, PreviewItem | null>>(new Map());
   const [graphLoaded, setGraphLoaded] = useState(false);
   const [selectedJoinPair, setSelectedJoinPair] = useState<string>("");
+  const [joinStrategy, setJoinStrategy] = useState<JoinStrategy>("aggregated");
   const [selectedConceptCode, setSelectedConceptCode] = useState<string>(initialConceptCode);
   const [allowCloseMatch, setAllowCloseMatch] = useState(false);
   const [rightDatasetInfo, setRightDatasetInfo] = useState<DatasetOption | null>(null);
@@ -291,11 +294,14 @@ export default function VistasPage({ catalog }: Props) {
       setSelectedJoinPair("");
       setMode("builder");
     } else if (initialViewKey) {
-      setActiveViewKey(initialViewKey);
-      setSelectedJoinPair("");
+      if (initialViewKey !== activeViewKey) {
+        setActiveViewKey(initialViewKey);
+        setSelectedJoinPair("");
+      }
       setMode("gallery");
     }
   }, [
+    activeViewKey,
     initialConceptCode,
     initialDatasetKey,
     initialJoinKey,
@@ -467,23 +473,47 @@ export default function VistasPage({ catalog }: Props) {
     }
     const leftTbl = safeSqlTableName(datasetInfo.node.bundle_slug, "left_dataset");
     const rightTbl = safeSqlTableName(rightDatasetInfo.node.bundle_slug, "right_dataset");
-    const joinSql = buildJoinSql(
-      activeJoinSuggestion,
-      leftTbl,
-      rightTbl,
-      activeSharedConcept ? { code: activeSharedConcept.code, label: activeSharedConcept.label } : null
+    const leftMetricField = pickPrimaryMetricField(
+      datasetInfo.node.node_key,
+      datasetInfo.resourceName,
+      allVariables,
+      activeJoinSuggestion.sourceField
     );
+    const rightMetricField = pickPrimaryMetricField(
+      rightDatasetInfo.node.node_key,
+      rightDatasetInfo.resourceName,
+      allVariables,
+      activeJoinSuggestion.targetField
+    );
+    const joinSql = buildJoinSql(activeJoinSuggestion, leftTbl, rightTbl, {
+      strategy: joinStrategy,
+      conceptFilter: activeSharedConcept
+        ? { code: activeSharedConcept.code, label: activeSharedConcept.label }
+        : null,
+      sharedConcepts: sharedConceptOptions,
+      leftMetricField,
+      rightMetricField,
+    });
     setSpec((prev) => ({
       ...prev,
       title: activeSharedConcept
-        ? `Cruce (${activeSharedConcept.label}): ${datasetInfo.node.title} × ${rightDatasetInfo.node.title}`
-        : `Cruce: ${datasetInfo.node.title} × ${rightDatasetInfo.node.title}`,
+        ? `Comparación (${activeSharedConcept.label}): ${datasetInfo.node.title} × ${rightDatasetInfo.node.title}`
+        : `Comparación: ${datasetInfo.node.title} × ${rightDatasetInfo.node.title}`,
       sourceNodeKey: datasetInfo.node.node_key,
       joinNodeKey: rightDatasetInfo.node.node_key,
       joinOn: activeJoinSuggestion.classification,
       sql: joinSql,
     }));
-  }, [activeJoinSuggestion, activeSharedConcept, datasetInfo, mode, rightDatasetInfo]);
+  }, [
+    activeJoinSuggestion,
+    activeSharedConcept,
+    allVariables,
+    datasetInfo,
+    joinStrategy,
+    mode,
+    rightDatasetInfo,
+    sharedConceptOptions,
+  ]);
 
   const syncChartFields = (columns: string[]) => {
     if (columns.length === 0) {
@@ -510,7 +540,7 @@ export default function VistasPage({ catalog }: Props) {
       );
       return;
     }
-    if (selectedJoinPair && !activeJoinSuggestion) {
+    if ((selectedJoinPair || spec.joinNodeKey) && !activeJoinSuggestion) {
       setExecError(
         new VistaQueryError(
           "DUCKDB_SQL_ERROR",
@@ -644,7 +674,7 @@ export default function VistasPage({ catalog }: Props) {
     if (spec.sourceNodeKey && datasetInfo.node.node_key !== spec.sourceNodeKey) {
       return;
     }
-    if (selectedJoinPair) {
+    if (selectedJoinPair || spec.joinNodeKey) {
       if (
         !activeJoinSuggestion ||
         !activeJoinSuggestion.strictAllowed ||
@@ -667,12 +697,14 @@ export default function VistasPage({ catalog }: Props) {
     loadedViewKey,
     spec.sql,
     spec.sourceNodeKey,
+    spec.joinNodeKey,
     selectedJoinPair,
     datasetInfo?.node.node_key,
     datasetInfo?.resourceName,
     rightDatasetInfo?.node.node_key,
     rightDatasetInfo?.resourceName,
     activeJoinSuggestion?.targetNodeKey,
+    activeJoinSuggestion?.strictAllowed,
   ]);
 
   const applyVisualChart = () => {
@@ -1059,6 +1091,51 @@ export default function VistasPage({ catalog }: Props) {
                     />
                     Permitir cruce aproximado (skos:closeMatch)
                   </label>
+                </div>
+              )}
+
+              {activeJoinSuggestion && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--dm-border)] bg-white px-3 py-2 text-xs">
+                  <div>
+                    <span className="font-bold text-[var(--dm-primary)]">
+                      Estrategia de cruce:
+                    </span>{" "}
+                    <span className="text-[var(--dm-text-muted)]">
+                      {joinStrategy === "aggregated"
+                        ? "Pre-agrega cada fuente en subqueries (CTEs) por concepto para comparar 1:1 sin duplicar filas."
+                        : "Une registros fila a fila (puede multiplicar filas si hay múltiples eventos por concepto)."}
+                    </span>
+                  </div>
+                  <div className="inline-flex rounded-[3px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] p-0.5 text-[11px] font-bold shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        suppressNextAutoJoinSqlRef.current = false;
+                        setJoinStrategy("aggregated");
+                      }}
+                      className={`px-2.5 py-1 rounded-[2px] transition cursor-pointer ${
+                        joinStrategy === "aggregated"
+                          ? "bg-[var(--dm-interactive)] text-white"
+                          : "text-[var(--dm-primary)] hover:bg-white"
+                      }`}
+                    >
+                      Subqueries por contexto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        suppressNextAutoJoinSqlRef.current = false;
+                        setJoinStrategy("raw");
+                      }}
+                      className={`px-2.5 py-1 rounded-[2px] transition cursor-pointer ${
+                        joinStrategy === "raw"
+                          ? "bg-[var(--dm-primary)] text-white"
+                          : "text-[var(--dm-primary)] hover:bg-white"
+                      }`}
+                    >
+                      Filas crudas
+                    </button>
+                  </div>
                 </div>
               )}
 

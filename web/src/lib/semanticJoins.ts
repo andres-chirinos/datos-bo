@@ -9,6 +9,15 @@ import type {
 import { loadPreviewItem } from "./catalogClient";
 
 export type JoinMode = "exact" | "crosswalk" | "close_match_requires_opt_in";
+export type JoinStrategy = "aggregated" | "raw";
+
+export interface BuildJoinSqlOptions {
+  strategy?: JoinStrategy;
+  conceptFilter?: { code: string; label: string } | null;
+  sharedConcepts?: SharedConceptOption[];
+  leftMetricField?: string | null;
+  rightMetricField?: string | null;
+}
 
 export interface JoinSuggestion {
   sourceNodeKey: string;
@@ -443,12 +452,72 @@ function sanitizeSqlComment(val: string): string {
     .trim();
 }
 
+const NON_METRIC_NAME_RE =
+  /(^|_|\s)(id|cod|codigo|code|lat|latitud|latitude|lon|lng|longitud|longitude|year|anio|annio|ano|gestion|mes|dia|page|table_num|orden|num|nro|index)($|_|\s)/i;
+
+export function pickPrimaryMetricField(
+  nodeKey: string,
+  resourceName: string | null | undefined,
+  variables: CatalogVariableRow[],
+  joinKeyField?: string
+): string | null {
+  const candidates = variables.filter((v) => {
+    if (v.owner_node_key !== nodeKey) return false;
+    if (resourceName && v.resource_name && v.resource_name !== resourceName) return false;
+    if (joinKeyField && v.field_name === joinKeyField) return false;
+    if (!isNumericFieldType(v.field_type)) return false;
+    return !NON_METRIC_NAME_RE.test(v.field_name);
+  });
+  if (candidates.length === 0) return null;
+  // Prefer high-signal totals/populations/amounts over arbitrary numeric columns
+  const preferred = candidates.find((v) =>
+    /(poblacion|decesos|cartera|volumen|plazas|mw|valor|monto|precio|total|saldo|cantidad|prestatarios|superficie|num_resources)/i.test(
+      v.field_name
+    )
+  );
+  return (preferred || candidates[0]).field_name;
+}
+
+function normalizeCodeLiteralForCompare(
+  cleanCode: string,
+  fieldType: string,
+  width: number
+): string {
+  const escaped = escapeSqlLiteral(cleanCode);
+  if (width > 0 && isNumericFieldType(fieldType) && /^\d+$/.test(cleanCode)) {
+    return `'${escapeSqlLiteral(cleanCode.padStart(width, "0"))}'`;
+  }
+  return `UPPER(TRIM('${escaped}'))`;
+}
+
+function buildConceptLabelCaseExpr(
+  keyExpr: string,
+  sharedConcepts: SharedConceptOption[] | undefined
+): string | null {
+  if (!sharedConcepts || sharedConcepts.length === 0 || sharedConcepts.length > 60) {
+    return null;
+  }
+  const clauses = sharedConcepts.map(
+    (c) =>
+      `    WHEN '${escapeSqlLiteral(c.code.trim().toUpperCase())}' THEN '${escapeSqlLiteral(sanitizeSqlComment(c.label))}'`
+  );
+  return `CASE ${keyExpr}\n${clauses.join("\n")}\n    ELSE ${keyExpr}\n  END`;
+}
+
 export function buildJoinSql(
   suggestion: JoinSuggestion,
   leftTable: string,
   rightTable: string,
-  conceptFilter?: { code: string; label: string } | null
+  conceptOrOptions?: { code: string; label: string } | BuildJoinSqlOptions | null
 ): string {
+  const opts: BuildJoinSqlOptions =
+    conceptOrOptions && "code" in conceptOrOptions
+      ? { strategy: "raw", conceptFilter: conceptOrOptions }
+      : conceptOrOptions || { strategy: "raw" };
+
+  const strategy: JoinStrategy = opts.strategy ?? "aggregated";
+  const conceptFilter = opts.conceptFilter ?? null;
+
   const lTbl = safeSqlTableName(leftTable, "left_dataset");
   let rTbl = safeSqlTableName(rightTable, "right_dataset");
   if (rTbl === lTbl) rTbl = `${rTbl}_right`;
@@ -464,7 +533,7 @@ export function buildJoinSql(
   const headerLines = [
     `-- source: ${sanitizeSqlComment(suggestion.sourceNodeKey)} (${sanitizeSqlComment(suggestion.sourcePredicate)})`,
     `-- right: ${sanitizeSqlComment(suggestion.targetNodeKey)} (${sanitizeSqlComment(suggestion.targetPredicate)})`,
-    `-- classification: ${sanitizeSqlComment(suggestion.classification)} (mode=${sanitizeSqlComment(suggestion.mode)})`,
+    `-- classification: ${sanitizeSqlComment(suggestion.classification)} (mode=${sanitizeSqlComment(suggestion.mode)}, strategy=${strategy === "aggregated" ? "aggregated_subquery" : "raw_join"})`,
   ];
   if (conceptFilter?.code) {
     headerLines.push(
@@ -473,14 +542,101 @@ export function buildJoinSql(
   }
   const header = headerLines.join("\n");
 
-  const selectCols = conceptFilter?.code
-    ? `'${escapeSqlLiteral(sanitizeSqlComment(conceptFilter.label))}' AS concepto_compartido, a.*, b.*`
-    : `a.*, b.*`;
   const cleanCode = conceptFilter?.code ? conceptFilter.code.trim() : "";
   const codeLit = cleanCode ? `'${escapeSqlLiteral(cleanCode)}'` : "";
 
   const hasLeftCw = Boolean(suggestion.leftCrosswalkNodeKey);
   const hasRightCw = Boolean(suggestion.rightCrosswalkNodeKey);
+
+  // DEFAULT STRATEGY: Pre-aggregated CTE subqueries grouped by canonical shared concept (avoids N×M fan-out!)
+  if (strategy === "aggregated") {
+    const leftKeyExpr = hasLeftCw
+      ? `UPPER(TRIM(CAST(cwl.target_code AS VARCHAR)))`
+      : normSqlExpr("a", suggestion.sourceField, suggestion.sourceFieldType, width);
+    const rightKeyExpr = hasRightCw
+      ? `UPPER(TRIM(CAST(cwr.target_code AS VARCHAR)))`
+      : normSqlExpr("b", suggestion.targetField, suggestion.targetFieldType, width);
+
+    const leftCountAlias = safeSqlTableName(`${lTbl}_registros`, "izq_registros");
+    const rightCountAlias = safeSqlTableName(`${rTbl}_registros`, "der_registros");
+
+    const leftMetricCol = opts.leftMetricField ? quoteSqlIdent(opts.leftMetricField) : null;
+    const leftMetricAlias = opts.leftMetricField
+      ? safeSqlTableName(`${lTbl}_${opts.leftMetricField}`, "izq_metrica")
+      : null;
+    const rightMetricCol = opts.rightMetricField ? quoteSqlIdent(opts.rightMetricField) : null;
+    const rightMetricAlias = opts.rightMetricField
+      ? safeSqlTableName(`${rTbl}_${opts.rightMetricField}`, "der_metrica")
+      : null;
+
+    const leftSelects = [
+      `    ${leftKeyExpr} AS concepto_clave`,
+      `    COUNT(*) AS ${quoteSqlIdent(leftCountAlias)}`,
+      ...(leftMetricCol && leftMetricAlias
+        ? [`    ROUND(SUM(TRY_CAST(a.${leftMetricCol} AS DOUBLE)), 2) AS ${quoteSqlIdent(leftMetricAlias)}`]
+        : []),
+    ];
+    const leftFrom = hasLeftCw
+      ? `  FROM "${lTbl}" a\n  JOIN "cw_left" cwl ON UPPER(TRIM(CAST(a.${lf} AS VARCHAR))) = UPPER(TRIM(CAST(cwl.source_code AS VARCHAR)))`
+      : `  FROM "${lTbl}" a`;
+    const leftWhere = cleanCode
+      ? `\n  WHERE ${leftKeyExpr} = ${normalizeCodeLiteralForCompare(cleanCode, hasLeftCw ? "string" : suggestion.sourceFieldType, width)}`
+      : "";
+
+    const rightSelects = [
+      `    ${rightKeyExpr} AS concepto_clave`,
+      `    COUNT(*) AS ${quoteSqlIdent(rightCountAlias)}`,
+      ...(rightMetricCol && rightMetricAlias
+        ? [`    ROUND(SUM(TRY_CAST(b.${rightMetricCol} AS DOUBLE)), 2) AS ${quoteSqlIdent(rightMetricAlias)}`]
+        : []),
+    ];
+    const rightFrom = hasRightCw
+      ? `  FROM "${rTbl}" b\n  JOIN "cw_right" cwr ON UPPER(TRIM(CAST(b.${rf} AS VARCHAR))) = UPPER(TRIM(CAST(cwr.source_code AS VARCHAR)))`
+      : `  FROM "${rTbl}" b`;
+    const rightWhere = cleanCode
+      ? `\n  WHERE ${rightKeyExpr} = ${normalizeCodeLiteralForCompare(cleanCode, hasRightCw ? "string" : suggestion.targetFieldType, width)}`
+      : "";
+
+    const mergedKey = `COALESCE(l.concepto_clave, r.concepto_clave)`;
+    const caseExpr = conceptFilter?.code
+      ? `'${escapeSqlLiteral(sanitizeSqlComment(conceptFilter.label))}'`
+      : buildConceptLabelCaseExpr(mergedKey, opts.sharedConcepts);
+
+    const outerSelects = [
+      ...(caseExpr ? [`  ${caseExpr} AS concepto_compartido`] : []),
+      `  ${mergedKey} AS concepto_clave`,
+      `  COALESCE(l.${quoteSqlIdent(leftCountAlias)}, 0) AS ${quoteSqlIdent(leftCountAlias)}`,
+      ...(leftMetricAlias ? [`  l.${quoteSqlIdent(leftMetricAlias)}`] : []),
+      `  COALESCE(r.${quoteSqlIdent(rightCountAlias)}, 0) AS ${quoteSqlIdent(rightCountAlias)}`,
+      ...(rightMetricAlias ? [`  r.${quoteSqlIdent(rightMetricAlias)}`] : []),
+    ];
+
+    const orderMetric = rightMetricAlias || rightCountAlias;
+
+    return (
+      `${header}\n` +
+      `WITH left_ctx AS (\n` +
+      `  SELECT\n${leftSelects.join(",\n")}\n` +
+      `${leftFrom}${leftWhere}\n` +
+      `  GROUP BY 1\n` +
+      `),\n` +
+      `right_ctx AS (\n` +
+      `  SELECT\n${rightSelects.join(",\n")}\n` +
+      `${rightFrom}${rightWhere}\n` +
+      `  GROUP BY 1\n` +
+      `)\n` +
+      `SELECT\n${outerSelects.join(",\n")}\n` +
+      `FROM left_ctx l\n` +
+      `FULL OUTER JOIN right_ctx r ON l.concepto_clave = r.concepto_clave\n` +
+      `ORDER BY ${quoteSqlIdent(orderMetric)} DESC NULLS LAST\n` +
+      `LIMIT 200;`
+    );
+  }
+
+  // RAW STRATEGY: Row-level join when user explicitly inspects individual records
+  const selectCols = conceptFilter?.code
+    ? `'${escapeSqlLiteral(sanitizeSqlComment(conceptFilter.label))}' AS concepto_compartido, a.*, b.*`
+    : `a.*, b.*`;
 
   if (hasLeftCw && !hasRightCw) {
     const whereClause = codeLit

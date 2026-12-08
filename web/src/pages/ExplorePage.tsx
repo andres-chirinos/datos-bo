@@ -349,7 +349,7 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
             />
           </AccordionSection>
 
-          <AccordionSection title="Autoría y Rol (OpenAlex)" defaultOpen>
+          <AccordionSection title="Autoría y Rol" defaultOpen>
             <div className="relative">
               <UserCheck className="w-3.5 h-3.5 text-[var(--dm-text-subtle)] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input

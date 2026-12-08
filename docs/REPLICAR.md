@@ -66,7 +66,7 @@ x-datos-bo:
 Para los bundles que incluyan distribuciones CSV locales, ejecuta `odkn profile` antes de compilar para generar reportes observados reales en `.odkn/drift/*.json`:
 
 ```bash
-odkn profile knowledge/bundles/ine-dpa --write
+odkn profile knowledge/bundles/ine-dpa
 ```
 
 Luego compila todos los artefactos estáticos y preprocesa las vistas:

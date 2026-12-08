@@ -794,6 +794,21 @@ describe("semanticJoins (domain-agnostic exact, crosswalk & closeMatch guards)",
     );
     expect(numericExactSql).toContain("= '02'");
 
+    // Aggregated contextual subquery (CTEs) prevents N×M fan-out and maps human concept labels
+    const aggSql = buildJoinSql(delitos!, "ine_dpa", "delitos_fiscalia", {
+      strategy: "aggregated",
+      sharedConcepts,
+      leftMetricField: "poblacion_2024",
+    });
+    expect(aggSql).toContain("WITH left_ctx AS (");
+    expect(aggSql).toContain("right_ctx AS (");
+    expect(aggSql).toContain("FULL OUTER JOIN right_ctx r ON l.concepto_clave = r.concepto_clave");
+    expect(aggSql).toContain("WHEN '02' THEN 'Departamento de La Paz'");
+    expect(aggSql).toContain('SUM(TRY_CAST(a."poblacion_2024" AS DOUBLE))');
+    expect(() =>
+      validateSafeSql(aggSql, new Set(["ine_dpa", "delitos_fiscalia", "cw_right"]))
+    ).not.toThrow();
+
     // Restricted Crosswalk (L2/NON_PUBLIC) MUST be skipped
     const restrictedNodes = nodes.map((n) =>
       n.node_key === "ine-dpa:crosswalks/nombres_a_ine"
