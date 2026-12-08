@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-const HEAVY_LAZY_CHUNKS = ["duckdb", "vega", "leaflet", "vistas"];
+const HEAVY_LAZY_CHUNKS = ["duckdb", "vega", "leaflet", "vistas", "explorador", "knowledgegraph"];
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || "./",

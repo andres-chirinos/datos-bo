@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { CatalogSearchEngine, foldSpanish, VariableSearchEngine } from "../searchEngine";
+import {
+  CatalogSearchEngine,
+  foldSpanish,
+  normalizeDriftBucket,
+  VariableSearchEngine,
+} from "../searchEngine";
 import {
   decodeShareState,
   encodeShareState,
@@ -10,7 +15,12 @@ import {
   serializeViewToOdknMarkdown,
 } from "../viewContract";
 import { validateSafeSql } from "../duckdbRuntime";
-import type { BundleSummaryRow, CatalogNodeRow, CatalogVariableRow } from "../../types/catalog";
+import type {
+  AttributionsIndex,
+  BundleSummaryRow,
+  CatalogNodeRow,
+  CatalogVariableRow,
+} from "../../types/catalog";
 
 const SAMPLE_BUNDLES: BundleSummaryRow[] = [
   {
@@ -122,10 +132,109 @@ describe("CatalogSearchEngine (Spanish Typesense-like search + facets)", () => {
     const onlyViews = engine.search("evolucion", { entityType: "View" });
     expect(onlyViews.total).toBe(1);
     expect(onlyViews.hits[0].entity_type).toBe("View");
+    expect(onlyViews.hits[0].route).toBe("/concepto/bcb-semanal%3Aviews%2Fevolucion_rin");
 
     const bundleHit = engine.search("liquidez", { entityType: "Bundle" });
     expect(bundleHit.total).toBe(1);
     expect(bundleHit.hits[0].kind).toBe("bundle");
+    expect(bundleHit.hits[0].route).toBe("/buscador?bundle=bcb-semanal");
+    expect(bundleHit.hits[0].allow_llm).toBe(true);
+  });
+
+  it("distinguishes 3-state drift buckets (ok, unknown, drift) and supports OpenAlex author+role + declared/observed completeness filters", () => {
+    expect(normalizeDriftBucket("ok")).toBe("ok");
+    expect(normalizeDriftBucket("unknown")).toBe("unknown");
+    expect(normalizeDriftBucket(null)).toBe("unknown");
+    expect(normalizeDriftBucket("drifted")).toBe("drift");
+    expect(normalizeDriftBucket("network_error")).toBe("drift");
+
+    const profiledNode: CatalogNodeRow = {
+      ...SAMPLE_NODES[0],
+      node_key: "bcb-semanal:dataset",
+      drift_status: "ok",
+      bbox_west: -69.6,
+      bbox_south: -22.9,
+      bbox_east: -57.5,
+      bbox_north: -9.7,
+    };
+    const unprofiledView: CatalogNodeRow = {
+      ...SAMPLE_NODES[1],
+      drift_status: "unknown",
+    };
+    const driftedNode: CatalogNodeRow = {
+      ...SAMPLE_NODES[0],
+      node_key: "bcb-semanal:old",
+      concept_id: "old",
+      title: "Serie Antigua",
+      is_stale: true,
+      drift_status: "drifted",
+      preview_pack: "packs/previews-bcb-semanal-000.json",
+    };
+
+    const attributionsIndex: AttributionsIndex = {
+      generated_at: "2026-12-08T00:00:00Z",
+      by_node: {
+        "bcb-semanal:dataset": {
+          attributions: [
+            { name: "BCB", role: "publisher", uri: "https://www.bcb.gob.bo" },
+            { name: "DataUMSA", role: "curator" },
+          ],
+          has_contract: true,
+          has_observed_profile: true,
+          has_classification: true,
+          direct_l0: true,
+        },
+        "bcb-semanal:views/evolucion_rin": {
+          attributions: [{ name: "DataUMSA", role: "curator" }],
+          has_contract: false,
+          has_observed_profile: false,
+          has_classification: false,
+          direct_l0: false,
+        },
+      },
+      by_bundle: {
+        "bcb-semanal": [
+          { name: "BCB", role: "publisher", uri: "https://www.bcb.gob.bo" },
+          { name: "DataUMSA", role: "curator" },
+        ],
+      },
+    };
+
+    const engine = new CatalogSearchEngine(
+      SAMPLE_BUNDLES,
+      [profiledNode, unprofiledView, driftedNode],
+      [{ bundle_id: "bcb-semanal", errors: 0, warnings: 2, ok: true }],
+      attributionsIndex
+    );
+
+    const all = engine.search("");
+    expect(all.facets.authors["BCB"]).toBeGreaterThanOrEqual(2);
+    expect(all.facets.roles["publisher"]).toBeGreaterThanOrEqual(2);
+    expect(all.facets.roles["curator"]).toBeGreaterThanOrEqual(3);
+    expect(all.facets.declared_counts.hasContract).toBeGreaterThanOrEqual(1);
+    expect(all.facets.observed_counts.hasObservedProfile).toBeGreaterThanOrEqual(1);
+
+    // 3-state drift filter
+    expect(engine.search("", { driftBucket: "ok", entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { driftBucket: "unknown", entityType: "View" }).total).toBe(1);
+    expect(engine.search("", { driftBucket: "drift", entityType: "Dataset" }).total).toBe(1);
+
+    // OpenAlex author + role filter
+    expect(engine.search("", { author: "BCB", role: "publisher", entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { author: "DataUMSA", role: "curator", entityType: "View" }).total).toBe(1);
+    expect(engine.search("", { author: "BCB", role: "curator", entityType: "Dataset" }).total).toBe(0);
+
+    // Separated Declared vs Observed completeness filters
+    expect(engine.search("", { hasContract: true, entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { hasClassification: true, entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { directL0: true, entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { hasBbox: true, entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { hasObservedProfile: true, entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { validationStatus: "warnings" }).total).toBe(4);
+    expect(engine.search("", { validationStatus: "clean" }).total).toBe(0);
+    expect(engine.search("", { freshness: "stale", entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { hasPreview: true, entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { hasTemporal: true, entityType: "Dataset" }).total).toBe(2);
   });
 
   it("filters global variables by classification link", () => {
@@ -150,6 +259,8 @@ describe("CatalogSearchEngine (Spanish Typesense-like search + facets)", () => {
     ];
     const ve = new VariableSearchEngine(vars);
     expect(ve.search("codigo", { onlyClassified: true })).toHaveLength(1);
+    expect(ve.search("codigo", { fieldType: "string" })).toHaveLength(1);
+    expect(ve.search("codigo", { fieldType: "integer" })).toHaveLength(0);
     expect(ve.search("codigo", { bundleSlug: "bcb-semanal" })).toHaveLength(0);
   });
 });

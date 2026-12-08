@@ -24,10 +24,13 @@ export interface BundleManifestEntry {
 
 export interface CatalogManifest {
   catalog_format_version: string;
-  schema_version: string;
+  odkn_version?: string;
+  okf_schema_version?: string;
+  schema_version?: string;
   generated_at: string;
   min_trust: string;
   max_tlp: string;
+  exported_tlp_ceiling?: string;
   bundles: BundleManifestEntry[];
   tables: {
     catalog_nodes: TableEntry;
@@ -49,14 +52,22 @@ export interface BundleSummaryRow {
   base_uri: string | null;
   did: string | null;
   concept_count: number;
-  dataset_count: number;
+  edge_count?: number;
   variable_count: number;
-  crosswalk_count: number;
-  verified_count: number;
-  signed_count: number;
-  tlp_clear_count: number;
-  tlp_green_count: number;
-  restricted_tier_count: number;
+  exported_tlp_ceiling?: string | null;
+  okf_version?: string | null;
+  min_trust_applied?: string | null;
+  last_drift_run_at?: string | null;
+  git_main_sha?: string | null;
+  snapshot_valid_end?: string | null;
+  // Optional legacy rollup fields for backward-compatible test fixtures
+  dataset_count?: number;
+  crosswalk_count?: number;
+  verified_count?: number;
+  signed_count?: number;
+  tlp_clear_count?: number;
+  tlp_green_count?: number;
+  restricted_tier_count?: number;
   overview_markdown?: string;
 }
 
@@ -155,7 +166,8 @@ export interface SanitizedGovernanceHint {
   concept_id?: string;
   authoritative?: boolean;
   access_tier_hint?: string | null;
-  odrl_policy_ref?: { ref?: string | null; media_type?: string | null } | null;
+  has_odrl_policy?: boolean;
+  odrl_policy_sha256?: string | null;
   client_guardrails?: {
     allow_external_llm_context?: boolean;
   };
@@ -184,21 +196,69 @@ export interface InlineRuleRef {
   title: string;
 }
 
+export interface ObservedDistributionProfile {
+  target_ref?: string;
+  target_sha256?: string;
+  observed_profile?: {
+    profiled_at?: string;
+    row_count?: number;
+    byte_size?: number;
+    observed_temporal?: Record<string, unknown>;
+    checks?: Record<string, unknown>[];
+  };
+}
+
+export interface ObservedProfileEnvelope {
+  status?: string;
+  checked_at?: string;
+  distributions?: ObservedDistributionProfile[];
+}
+
+export interface VerifiedAttributionItem {
+  provider_id?: string;
+  role?: string;
+  status?: string;
+  subject_id?: string | null;
+  trusted_by_node?: boolean;
+}
+
+export interface DeclaredAttribution {
+  name: string;
+  role: string;
+  uri?: string;
+}
+
+export interface NodeQualityAndAttributionEntry {
+  attributions: DeclaredAttribution[];
+  has_contract: boolean;
+  has_observed_profile: boolean;
+  has_classification: boolean;
+  direct_l0: boolean;
+}
+
+export interface AttributionsIndex {
+  generated_at: string;
+  by_node: Record<string, NodeQualityAndAttributionEntry>;
+  by_bundle: Record<string, DeclaredAttribution[]>;
+}
+
 export interface DocItem {
   node_key: string;
   bundle_slug: string;
   concept_id: string;
-  title: string;
-  okf_type: string;
-  odkn_category: string;
+  title?: string;
+  okf_type?: string;
+  odkn_category?: string;
   markdown_body: string;
-  synthesized_schema_md: string | null;
+  synthesized_schema_markdown?: string | null;
+  synthesized_schema_md?: string | null;
   code_blocks: CodeBlockItem[];
   distributions: DistributionEntry[];
   contracts: Record<string, unknown>[];
+  attributions?: VerifiedAttributionItem[];
   access_descriptor: SanitizedAccessDescriptor | null;
   governance_hint: SanitizedGovernanceHint | null;
-  observed_profile: Record<string, unknown> | null;
+  observed_profile: ObservedProfileEnvelope | null;
   inline_variables: CatalogVariableRow[];
   inline_crosswalk_warnings: InlineCrosswalkWarning[];
   inline_rules: InlineRuleRef[];
@@ -218,7 +278,9 @@ export interface PreviewColumn {
 
 export interface PreviewItem {
   node_key: string;
-  source_rel_path: string;
+  distribution_path?: string;
+  source_rel_path?: string;
+  sha256?: string;
   columns: PreviewColumn[];
   rows: string[][];
   rows_sampled: number;
@@ -229,6 +291,20 @@ export interface PreviewPack {
   pack_kind: "previews";
   bundle_slug: string;
   items: Record<string, PreviewItem>;
+}
+
+export interface SupporterEntry {
+  name: string;
+  role: string;
+  description: string;
+  url?: string;
+  logo_path?: string;
+}
+
+export interface SourceInstitutionEntry {
+  name: string;
+  full_name?: string;
+  logo_path?: string;
 }
 
 export interface PortalConfig {
@@ -242,6 +318,8 @@ export interface PortalConfig {
   locale: string;
   featured_concept_keys: string[];
   featured_view_keys: string[];
+  supporters?: SupporterEntry[];
+  source_institutions?: SourceInstitutionEntry[];
   map: {
     tile_url: string;
     attribution: string;
@@ -266,10 +344,47 @@ export interface ExternalFederationNode {
   notes?: string;
 }
 
+export interface PreflightBundleResult {
+  bundle_id: string;
+  errors: number;
+  warnings: number;
+  warning_codes?: string[];
+  ok: boolean;
+}
+
 export interface FederationStatus {
   generated_at: string;
   local_only: boolean;
   local_bundles: string[];
   active_external: ExternalFederationNode[];
   pending_external: ExternalFederationNode[];
+  preflight_summary?: PreflightBundleResult[];
+}
+
+export interface ViewPreviewBar {
+  label: string;
+  value: number;
+}
+
+export interface ViewPreviewSeries {
+  name: string;
+  points: Array<{ x: string; y: number }>;
+}
+
+export interface ViewPreviewItem {
+  view_key: string;
+  source_node_key: string;
+  status: string;
+  origin?: string;
+  chart_kind: "hbar" | "bar" | "line";
+  x_title: string;
+  y_title: string;
+  unit?: string;
+  bars: ViewPreviewBar[];
+  series: ViewPreviewSeries[];
+}
+
+export interface ViewPreviewBundle {
+  generated_at: string;
+  items: Record<string, ViewPreviewItem>;
 }

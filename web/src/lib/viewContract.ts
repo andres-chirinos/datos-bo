@@ -83,9 +83,9 @@ export function extractViewSpecFromDoc(doc: DocItem, fallbackTitle = "Vista"): P
   };
 }
 
-export function serializeViewToOdknMarkdown(spec: ParsedViewSpec): string {
+export function serializeViewToOdknMarkdown(spec: ParsedViewSpec, siteTitle = "Datos Bolivia"): string {
   const slugTitle = spec.title.trim() || "Vista personalizada";
-  const desc = spec.description.trim() || `Vista analítica creada en el catálogo DataMesh Bolivia.`;
+  const desc = spec.description.trim() || `Vista analítica creada en el catálogo ${siteTitle}.`;
   const parts: string[] = [
     "---",
     "type: View",

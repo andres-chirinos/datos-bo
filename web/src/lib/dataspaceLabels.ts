@@ -61,7 +61,7 @@ export function describeTrustTier(trustTier: string, cryptoVerified: boolean): H
 
 export function describeEntityTypeEs(entityType: string): string {
   const map: Record<string, string> = {
-    Bundle: "Nodo",
+    Bundle: "Fuente",
     Dataset: "Dataset",
     View: "Vista",
     Classification: "Clasificación",

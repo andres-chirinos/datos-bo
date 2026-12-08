@@ -1,4 +1,5 @@
 import type {
+  AttributionsIndex,
   BundleSummaryRow,
   CatalogEdgeRow,
   CatalogManifest,
@@ -10,6 +11,7 @@ import type {
   PortalConfig,
   PreviewItem,
   PreviewPack,
+  ViewPreviewBundle,
 } from "../types/catalog";
 
 const EXPECTED_MAJOR = "1";
@@ -38,6 +40,8 @@ export interface CoreCatalogData {
   bundles: BundleSummaryRow[];
   nodes: CatalogNodeRow[];
   federation: FederationStatus | null;
+  viewPreviews: ViewPreviewBundle | null;
+  attributionsIndex: AttributionsIndex | null;
 }
 
 const docPackCache = new Map<string, Promise<DocPack>>();
@@ -65,12 +69,19 @@ async function fetchText(url: string, label: string): Promise<string> {
 export function loadCoreCatalog(): Promise<CoreCatalogData> {
   if (coreCache) return coreCache;
   coreCache = (async () => {
-    const [config, manifest, federation] = await Promise.all([
+    const [config, manifest, federation, viewPreviews, attributionsIndex] = await Promise.all([
       fetchJson<PortalConfig>(assetUrl("portal.config.json"), "portal.config.json"),
       fetchJson<CatalogManifest>(assetUrl("catalog_manifest.json"), "catalog_manifest.json"),
       fetchJson<FederationStatus>(assetUrl("federation_status.json"), "federation_status.json").catch(
         () => null
       ),
+      fetchJson<ViewPreviewBundle>(assetUrl("view_previews.json"), "view_previews.json").catch(
+        () => null
+      ),
+      fetchJson<AttributionsIndex>(
+        assetUrl("attributions_index.json"),
+        "attributions_index.json"
+      ).catch(() => null),
     ]);
 
     const major = String(manifest.catalog_format_version || "").split(".")[0];
@@ -97,6 +108,8 @@ export function loadCoreCatalog(): Promise<CoreCatalogData> {
       bundles: parseNdjson<BundleSummaryRow>(bundlesRaw),
       nodes: parseNdjson<CatalogNodeRow>(nodesRaw),
       federation,
+      viewPreviews,
+      attributionsIndex,
     };
   })();
   return coreCache;
