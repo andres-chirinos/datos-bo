@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { CoreCatalogData } from "../lib/catalogClient";
+import { isSafeHttpUrl } from "../lib/urlSafety";
 
 interface DocumentacionPageProps {
   catalog: CoreCatalogData;
@@ -109,7 +110,7 @@ const ARTIFACT_TABLE: Array<{
     producer: "scripts/build_catalog.py",
     format: "JSON",
     purpose:
-      "Resultados de validación estática (odkn preflight) por bundle: errores, advertencias y estado ok.",
+      "Resultados de validación estática (odkn validate --check-crosswalk --json) por bundle: errores, advertencias y estado ok.",
   },
   {
     path: ".well-known/odkn.json · catalog.jsonld · llms.txt",
@@ -188,9 +189,9 @@ export function DocumentacionPage({ catalog }: DocumentacionPageProps) {
               label="Terminal"
               code={`pip install datos-bo
 
-# Con soporte opcional para pandas o polars:
-pip install "datos-bo[pandas]"
-pip install "datos-bo[polars]"`}
+# Con DuckDB para cruces semánticos (db.join / db.sql) y DataFrames:
+pip install "datos-bo[duckdb]"
+pip install "datos-bo[all]"`}
             />
           </div>
 
@@ -207,8 +208,8 @@ pip install "datos-bo[polars]"`}
 # 1. Buscar datasets y variables en el catálogo federado
 db.search("reservas internacionales")
 
-# 2. Cargar directamente como tabla DuckDB / DataFrame
-df = db.load("bcb-semanal:dataset").df()
+# 2. Cargar directamente como DataFrame (o lista de diccionarios sin as_df)
+df = db.load("bcb-semanal:dataset", as_df=True)
 
 # 3. Descubrir con qué otros datasets se puede cruzar
 db.joinable("delitos-fiscalia:dataset")
@@ -218,10 +219,11 @@ cruce = db.join(
     "delitos-fiscalia:dataset",
     "ine-dpa:departamentos",
     on="ine-dpa:departamentos",
-).df()
+    as_df=True,
+)
 
 # 5. Inspeccionar el SQL auditable generado
-print(db.join_sql("delitos-fiscalia:dataset", "ine-dpa:departamentos"))`}
+print(db.join_sql("delitos-fiscalia:dataset", "ine-dpa:departamentos", on="ine-dpa:departamentos"))`}
               />
             </div>
 
@@ -236,13 +238,13 @@ print(db.join_sql("delitos-fiscalia:dataset", "ine-dpa:departamentos"))`}
 datos-bo catalog search "tipo de cambio"
 
 # Ver metadatos, distribuciones y variables de un concepto
-datos-bo catalog info ine-dpa:departamentos
+datos-bo catalog show ine-dpa:departamentos
 
 # Descubrir cruces semánticos disponibles
 datos-bo catalog joinable delitos-fiscalia:dataset
 
-# Exportar un dataset o cruce directamente a CSV / Parquet
-datos-bo load ine-dpa:departamentos --format csv > departamentos.csv
+# Cargar una muestra tabular en JSON desde la terminal
+datos-bo catalog load ine-dpa:departamentos --preview --json
 
 # Apuntar a un catálogo replicado (tu propio fork)
 DATOS_BO_CATALOG_URL="${catalogUrl}" datos-bo catalog search "censo"`}
@@ -362,7 +364,7 @@ const attributions = await fetch(\`\${BASE}/attributions_index.json\`).then((r) 
 console.log({
   odkn: manifest.odkn_version,
   datasets: datasets.length,
-  instituciones: Object.keys(attributions.by_bundle).length,
+  fuentes: Object.keys(attributions.by_bundle).length,
 });`}
               />
             </div>
@@ -409,7 +411,7 @@ console.log({
         <section className="space-y-6">
           <div className="owid-paper-sheet p-6 space-y-4">
             <h2 className="text-xl font-bold text-[var(--dm-primary)]">
-              Replica este portal para tu organización en 5 pasos
+              Replica este portal para tu organización en 4 pasos
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
               Todo el código está licenciado bajo <strong>Apache-2.0</strong>. Puedes hacer fork del
@@ -427,7 +429,7 @@ console.log({
                 },
                 {
                   step: "Paso 2 · Personaliza marca, colores y logos",
-                  desc: "Edita título, subtítulo, DOI, instituciones y colaboradores; coloca tus SVG en config/logos/.",
+                  desc: "Edita título, subtítulo, DOI, instituciones y colaboradores; coloca tus logos WebP/SVG/PNG en config/logos/.",
                   files: "config/portal.config.json · config/theme.css · config/logos/",
                 },
                 {
@@ -458,7 +460,7 @@ cd mi-catalogo
 
 # 1. Ajusta nombre, URLs, colaboradores e instituciones en config/portal.config.json
 # 2. (Opcional) Cambia la paleta de 3 tonos en config/theme.css
-# 3. Coloca tus logos SVG en config/logos/ (se copian automáticamente a web/public/logos/)
+# 3. Coloca tus logos WebP/SVG/PNG en config/logos/ (se copian automáticamente a web/public/logos/)
 # 4. Compila el catálogo ODKN y construye la SPA
 python3 scripts/build_catalog.py --local-only
 npm --prefix web ci
@@ -466,14 +468,16 @@ npm --prefix web run dev`}
             />
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <a
-                href={`${repoUrl}/blob/main/docs/REPLICAR.md`}
-                target="_blank"
-                rel="noreferrer"
-                className="px-4 py-2 rounded-lg bg-[var(--dm-interactive)] text-white text-sm font-semibold hover:opacity-95 transition"
-              >
-                Abrir docs/REPLICAR.md en GitHub ↗
-              </a>
+              {isSafeHttpUrl(repoUrl) && (
+                <a
+                  href={`${repoUrl}/blob/main/docs/REPLICAR.md`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-lg bg-[var(--dm-interactive)] text-white text-sm font-semibold hover:opacity-95 transition"
+                >
+                  Abrir docs/REPLICAR.md en GitHub ↗
+                </a>
+              )}
               <Link
                 to="/buscador"
                 className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-[var(--dm-primary)] hover:bg-slate-50 transition"

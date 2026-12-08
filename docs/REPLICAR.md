@@ -28,7 +28,7 @@ Edita [`config/portal.config.json`](../config/portal.config.json):
 - `supporters[]`: instituciones colaboradoras con respaldo oficial (puedes añadir `logo_path: "logos/mi-logo.svg"`).
 - `source_institutions[]`: instituciones públicas de las que se recopila información (cada badge enlaza a `/buscador?author=<inst>`).
 
-Coloca los archivos SVG o PNG de logos en `config/logos/`. Durante la compilación, `scripts/build_catalog.py` los copia automáticamente a `web/public/logos/` (y Vite los incluye en `web/dist/logos/`).
+Coloca los archivos **WebP, SVG o PNG** de logos en `config/logos/` (recomendado: WebP de máx. `224×96 px` o SVG). Durante la compilación, `scripts/build_catalog.py` los copia automáticamente a `web/public/logos/` (y Vite los incluye en `web/dist/logos/`).
 
 ### 3. Personaliza la paleta editorial (opcional)
 
@@ -72,7 +72,11 @@ odkn profile knowledge/bundles/ine-dpa --write
 Luego compila todos los artefactos estáticos y preprocesa las vistas:
 
 ```bash
+# Modo sin red (salta vistas con CSV remotos):
 python3 scripts/build_catalog.py --local-only
+
+# Modo completo con red (preprocesa series reales de vistas remotas en view_previews.json):
+python3 scripts/build_catalog.py
 ```
 
 Arranca el servidor de desarrollo o compila producción:
@@ -101,7 +105,7 @@ npm --prefix web run build
 | `packs/previews-<slug>-000.json` | `odkn catalog export` | Muestras tabulares ligeras de CSV locales y crosswalks |
 | `view_previews.json` | `scripts/build_catalog.py` | Series preprocesadas para renderizar vistas con 0 KB de WASM |
 | `attributions_index.json` | `scripts/build_catalog.py` | Índice de autorías/roles y señales de completitud declarada vs. observada |
-| `federation_status.json` | `scripts/build_catalog.py` | Resumen de `odkn preflight` (errores y advertencias por bundle) |
+| `federation_status.json` | `scripts/build_catalog.py` | Resumen de validación pre-flight (`odkn validate --check-crosswalk --json`) por bundle |
 | `.well-known/odkn.json`, `catalog.jsonld`, `llms.txt` | `odkn catalog export` | Descubrimiento federado, DCAT-AP / Schema.org e índice LLM |
 
 ---

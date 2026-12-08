@@ -3,7 +3,7 @@
 Catálogo abierto federado de **Datos Bolivia** sobre **Open Data Knowledge Network (ODKN v0.3)**, dividido en tres capas desacopladas:
 
 1. **Conocimiento (`knowledge/bundles/*` + `bundles.yaml`):** 25 bundles ODKN v0.3 nativos (24 conjuntos de datos de Bolivia + clasificador territorial transversal `ine-dpa` con enlaces `sibling_bundle` por IRI) y registro declarativo de federación externa pineado por commit SHA (`active`/`pending`, política *fail-closed*).
-2. **Portal Web Estático Stage B (`config/` + `web/`):** SPA 100% estática (**Vite + React + TypeScript + Tailwind CSS**) basada en el sistema de diseño **Andean Civic Open Data** (Stitch `Datos Bolivia`: `#0f2042`, `#004ac6`, `Newsreader` + `Plus Jakarta Sans` + `Inter`). Consume únicamente los artefactos compilados por `odkn catalog export`, sin backend ni proxy CORS.
+2. **Portal Web Estático Stage B (`config/` + `web/`):** SPA 100% estática (**Vite + React + TypeScript + Tailwind CSS**) con estética editorial **Our World in Data × Stitch** (`#002147` azul marino, `#004ac6` cobalto interactivo, `#b13507` terracota; `Playfair Display` + `Lato` + `JetBrains Mono`) y mapas **OpenStreetMap**. Consume únicamente los artefactos compilados por `odkn catalog export` + `scripts/build_catalog.py`, sin backend ni proxy CORS.
 3. **Librería Python `datos-bo` (`packages/datos-bo/`):** extensión de `odkn` con proveedores bolivianos (`firmadigital.bo`, `ciudadaniadigital.bo`, `datos-bo-community`), presets institucionales y **`DatosBoCatalogClient`** preconfigurado para consumir este catálogo (local o vía HTTPS) con verificación SHA-256.
 
 ---
@@ -14,9 +14,11 @@ Catálogo abierto federado de **Datos Bolivia** sobre **Open Data Knowledge Netw
 catalogo-datamesh/
 ├── knowledge/bundles/          # 25 bundles ODKN v0.3 independientes (ine-dpa + 24 nodos)
 ├── bundles.yaml                # Registro de bundles locales y federación externa (SHA-pinned)
-├── config/                     # Marca, tokens CSS (Andean Civic Open Data) y destacados
+├── config/                     # Marca, paleta Stitch × OWID, logos WebP/SVG y destacados
 │   ├── portal.config.json
-│   └── theme.css
+│   ├── theme.css
+│   └── logos/
+├── docs/REPLICAR.md            # Guía Apache-2.0 de réplica (Fork y Headless UI)
 ├── packages/datos-bo/          # Extensión Python `datos-bo` sobre `odkn` + cliente de catálogo
 ├── scripts/
 │   └── build_catalog.py        # Pre-flight `odkn validate` + `odkn catalog export` -> web/public/
@@ -26,11 +28,12 @@ catalogo-datamesh/
 
 ## Rutas de Navegación
 
-- **`Inicio`**: hero editorial **Datos Bolivia**, buscador instantáneo client-side tipo Typesense (MiniSearch con plegado de acentos en español y atajo `⌘K`) entre bundles y conceptos con filtros por tipo, métricas, **Conceptos destacados** y **Vistas destacadas**.
-- **`Explorar`**: explorador facetado por tipo, nodo/bundle, nivel Dataspace (`L0`–`L3`), derechos de acceso (`PUBLIC`/`RESTRICTED`/`NON_PUBLIC`) y visibilidad FIRST TLP 2.0.
-- **`Vistas`**: galería ejecutable y **Constructor de Vistas** cargado bajo demanda (*lazy*, 0 KB WASM en `Inicio`/`Explorar`) con **DuckDB-WASM** (`eh` single-thread en Worker con timeout y lista blanca `L0`), **Vega-Lite** (`vega-interpreter`, CSP-safe sin `'unsafe-eval'`) y mapas **Leaflet**. Exporta Markdown ODKN `type: View` (`sql`/`vega-lite`/`geojson`) y enlaces compartibles comprimidos con confirmación antes de ejecutar.
-- **`Variables`**: diccionario transversal (613+ variables) con enlace directo a clasificaciones territoriales (`ine-dpa:*`).
-- **`Nodos`**: directorio de bundles activos y estado de repositorios federados pendientes.
+- **`Inicio` (`/`):** hero editorial **Datos Bolivia**, buscador instantáneo client-side tipo Typesense (MiniSearch con plegado de acentos y `⌘K`), franjas duales de logos (colaboradores e instituciones fuente), **Conceptos destacados** y **Vistas preprocesadas** (0 KB WASM).
+- **`Buscador` (`/buscador`):** vistas `Lista` y `Grafo` (SVG lazy en pantalla completa) con filtros facetados por tipo, fuente, autoría y rol estilo OpenAlex, **Temporalidad y Vigencia** (`¿Sigue vivo?`, periodicidad, rango de años), **Completitud Declarada** y **Completitud Observada / Gobernanza** (`odkn profile`, `drift_status`, `L0`–`L3`, `TLP`).
+- **`Explorador` (`/explorador`):** galería ejecutable y **Constructor de cruces** cargado bajo demanda (*lazy*) con **DuckDB-WASM**, **Vega-Lite** (`vega-interpreter`, CSP-safe) y **Leaflet + OpenStreetMap**. Permite unir datasets por conceptos compartidos humanos (p. ej. `Departamento de La Paz`) vía *Crosswalks* sin memorizar códigos, y exportar Markdown ODKN `type: View` o enlaces compartibles con confirmación previa.
+- **`Documentación` (`/documentacion`):** guías interactivas de la CLI/SDK `datos-bo`, mapa completo de artefactos ODKN para construir tu propia UI y checklist de réplica.
+- **`Acerca de` (`/acerca`):** misión, pilares, colaboradores (`DataUMSA`), instituciones fuente y cita académica.
+- **Directorios auxiliares:** **`Variables`** (`/variables`, diccionario multi-dimensión y explorador de conceptos compartidos) y **`Fuentes`** (`/fuentes`, directorio de bundles activos y federación).
 
 ## Desarrollo Local
 
