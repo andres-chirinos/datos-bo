@@ -20,9 +20,31 @@
     "bcb-semanal:views/evolucion_rin",
     "dolares:views/tipo_cambio"
   ],
+  "supporters": [
+    {
+      "name": "DataUMSA",
+      "role": "Apoyo institucional y comunidad académica",
+      "description": "Comunidad e iniciativa de datos abiertos, investigación e ingeniería de datos de la Universidad Mayor de San Andrés (UMSA).",
+      "url": "https://data.umsa.bo/",
+      "logo_path": "logos/dataumsa.svg"
+    }
+  ],
+  "source_institutions": [
+    { "name": "INE", "full_name": "Instituto Nacional de Estadística", "logo_path": "logos/ine.webp" },
+    { "name": "BCB", "full_name": "Banco Central de Bolivia", "logo_path": "logos/bcb.webp" },
+    { "name": "ASFI", "full_name": "Autoridad de Supervisión del Sistema Financiero", "logo_path": "logos/asfi.webp" },
+    { "name": "ANH", "full_name": "Agencia Nacional de Hidrocarburos", "logo_path": "logos/anh.webp" },
+    { "name": "AGETIC", "full_name": "Agencia de Gobierno Electrónico y TIC", "logo_path": "logos/agetic.webp" },
+    { "name": "OEP", "full_name": "Órgano Electoral Plurinacional", "logo_path": "logos/oep.webp" },
+    { "name": "SENAMHI", "full_name": "Servicio Nacional de Meteorología e Hidrología", "logo_path": "logos/senamhi.webp" },
+    { "name": "Ministerio Público", "full_name": "Fiscalía General del Estado", "logo_path": "logos/fiscalia.webp" },
+    { "name": "MEFP", "full_name": "Ministerio de Economía y Finanzas Públicas", "logo_path": "logos/min-economia.webp" },
+    { "name": "CNDC", "full_name": "Comité Nacional de Despacho de Carga", "logo_path": "logos/cndc.webp" },
+    { "name": "GeoBolivia", "full_name": "Infraestructura de Datos Espaciales de Bolivia", "logo_path": "logos/geobolivia.webp" }
+  ],
   "map": {
-    "tile_url": "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-    "attribution": "&copy; OpenStreetMap contributors &copy; CARTO",
+    "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "attribution": "© OpenStreetMap contributors",
     "default_center": [-16.5, -64.8],
     "default_zoom": 5
   },
