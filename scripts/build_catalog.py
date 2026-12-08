@@ -14,10 +14,13 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import ipaddress
 import json
+import math
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import urllib.error
@@ -158,9 +161,81 @@ def _to_float(raw: Any) -> float | None:
     if not s:
         return None
     try:
-        return float(s)
+        val = float(s)
     except ValueError:
         return None
+    return val if math.isfinite(val) else None
+
+
+def _is_safe_http_uri(uri: str) -> bool:
+    parsed = urllib.parse.urlparse(uri)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def _assert_public_https_url(url: str) -> None:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError(f"Non-HTTPS or missing host: {url}")
+    host = parsed.hostname.strip().lower()
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+        raise ValueError(f"Blocked local hostname: {host}")
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ValueError(f"DNS resolution failed for {host}") from exc
+    if not infos:
+        raise ValueError(f"No IP addresses resolved for {host}")
+    for info in infos:
+        raw_ip = ipaddress.ip_address(info[4][0])
+        ip = getattr(raw_ip, "ipv4_mapped", None) or raw_ip
+        if (
+            not ip.is_global
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_unspecified
+        ):
+            raise ValueError(f"Blocked non-public IP {raw_ip} for {host}")
+
+
+class _SafePublicRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        resolved = urllib.parse.urljoin(req.full_url, newurl)
+        _assert_public_https_url(resolved)
+        return super().redirect_request(req, fp, code, msg, headers, resolved)
+
+
+def _prioritize_distributions(
+    dists: list[dict[str, Any]],
+    preferred_table: str | None,
+) -> list[dict[str, Any]]:
+    if not preferred_table:
+        return dists
+    needle = re.sub(r"[^a-z0-9]+", "_", preferred_table.lower()).strip("_")
+    if not needle or needle == "dataset":
+        return dists
+
+    def score(d: dict[str, Any]) -> int:
+        name = re.sub(r"[^a-z0-9]+", "_", str(d.get("name") or "").lower()).strip("_")
+        ref = str(d.get("ref") or d.get("path") or "").lower()
+        stem = re.sub(r"[^a-z0-9]+", "_", Path(urllib.parse.urlparse(ref).path).stem.lower()).strip("_")
+        if needle in (name, stem):
+            return 0
+        if needle in name or needle in stem:
+            return 1
+        return 2
+
+    return sorted(dists, key=score)
 
 
 def _downsample(items: list[dict[str, Any]], max_points: int = 36) -> list[dict[str, Any]]:
@@ -176,13 +251,17 @@ def _load_source_csv_rows(
     bundle_dirs_by_slug: dict[str, Path],
     *,
     local_only: bool,
+    preferred_table: str | None = None,
     max_bytes: int = 15 * 1024 * 1024,
 ) -> tuple[list[dict[str, str]], str]:
     """Load CSV rows for homepage chart pre-processing (local disk first, optional L0 HTTPS when online)."""
     if source_node.get("access_tier_hint") in ("L2", "L3") or source_node.get("access_rights") == "NON_PUBLIC":
         return [], "restricted"
 
-    dists = [d for d in (source_doc.get("distributions") or []) if isinstance(d, dict)]
+    dists = _prioritize_distributions(
+        [d for d in (source_doc.get("distributions") or []) if isinstance(d, dict)],
+        preferred_table,
+    )
     slug = str(source_node.get("bundle_slug") or "")
     bdir = bundle_dirs_by_slug.get(slug)
 
@@ -198,8 +277,9 @@ def _load_source_csv_rows(
                 text = cand.read_text(encoding="utf-8-sig", errors="replace")
                 return list(csv.DictReader(io.StringIO(text))), "local_csv"
 
-    # 2. Remote L0 HTTPS CSV when not --local-only
+    # 2. Remote L0 HTTPS CSV when not --local-only (SSRF-hardened public IP + redirect check)
     if not local_only:
+        opener = urllib.request.build_opener(_SafePublicRedirectHandler)
         for d in dists:
             ref = str(d.get("ref") or "").strip()
             mt = str(d.get("media_type") or "").lower()
@@ -211,8 +291,9 @@ def _load_source_csv_rows(
             if not (parsed.path.lower().endswith(".csv") or "csv" in mt):
                 continue
             try:
+                _assert_public_https_url(ref)
                 req = urllib.request.Request(ref, headers={"User-Agent": "datos-bo-catalog-builder/1.0"})
-                with urllib.request.urlopen(req, timeout=10) as resp:
+                with opener.open(req, timeout=10) as resp:
                     ctype = str(resp.headers.get("Content-Type") or "").lower()
                     raw = resp.read(max_bytes + 1)
                 if len(raw) > max_bytes or "text/html" in ctype or raw[:64].lstrip().lower().startswith((b"<!doctype", b"<html")):
@@ -295,7 +376,15 @@ def precompute_view_previews(
             continue
 
         src_doc = get_doc(src_node)
-        rows, origin = _load_source_csv_rows(src_node, src_doc, bundle_dirs_by_slug, local_only=local_only)
+        from_match = re.search(r"\bFROM\s+[\"`]?([a-zA-Z0-9_-]+)[\"`]?", sql_code, flags=re.IGNORECASE)
+        preferred_table = from_match.group(1) if from_match else None
+        rows, origin = _load_source_csv_rows(
+            src_node,
+            src_doc,
+            bundle_dirs_by_slug,
+            local_only=local_only,
+            preferred_table=preferred_table,
+        )
         if not rows:
             items[vkey] = {
                 "view_key": vkey,
@@ -321,7 +410,7 @@ def precompute_view_previews(
                     totals[lbl] = totals.get(lbl, 0.0) + val
             bars = [
                 {"label": k, "value": round(v, 2)}
-                for k, v in sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:9]
+                for k, v in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))[:9]
             ]
             items[vkey] = {
                 "view_key": vkey,
@@ -346,7 +435,7 @@ def precompute_view_previews(
                 grouped.setdefault(gname, []).append({"x": xv, "y": round(yv, 4)})
             # Keep top 3 largest series, sorted chronologically and downsampled for crisp SVG
             series_out: list[dict[str, Any]] = []
-            for sname, pts in sorted(grouped.items(), key=lambda kv: len(kv[1]), reverse=True)[:3]:
+            for sname, pts in sorted(grouped.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:3]:
                 pts_sorted = sorted(pts, key=lambda p: p["x"])
                 series_out.append({"name": sname, "points": _downsample(pts_sorted, max_points=36)})
             items[vkey] = {
@@ -414,6 +503,7 @@ def precompute_attributions_and_quality_index(export_dir: Path, *, clock: str) -
 
     by_node: dict[str, Any] = {}
     bundle_primary_attrs: dict[str, list[dict[str, str]]] = {}
+    bundle_primary_rank: dict[str, int] = {}
 
     # First pass: collect explicit concept-level attributions & quality flags
     for n in nodes:
@@ -434,12 +524,21 @@ def precompute_attributions_and_quality_index(export_dir: Path, *, clock: str) -
                     continue
                 item = {"name": name, "role": role}
                 uri = str(entry.get("uri") or "").strip()
-                if uri:
+                if uri and _is_safe_http_uri(uri):
                     item["uri"] = uri
                 attrs.append(item)
 
-        if attrs and (nk.endswith((":dataset", ":departamentos")) or slug not in bundle_primary_attrs):
-            bundle_primary_attrs[slug] = attrs
+        if attrs:
+            rank = (
+                2
+                if nk.endswith((":dataset", ":departamentos"))
+                else 1
+                if n.get("okf_type") in ("Dataset", "Classification")
+                else 0
+            )
+            if rank > bundle_primary_rank.get(slug, -1):
+                bundle_primary_attrs[slug] = attrs
+                bundle_primary_rank[slug] = rank
 
         has_contract = bool(doc.get("contracts")) or nk in schema_owners
         has_observed_profile = bool(doc.get("observed_profile"))
@@ -492,7 +591,9 @@ def publish_to_public(
         "packs",
     ):
         target = public_dir / rel
-        if target.is_dir():
+        if target.is_symlink():
+            target.unlink()
+        elif target.is_dir():
             shutil.rmtree(target)
         elif target.exists():
             target.unlink()
@@ -517,15 +618,15 @@ def publish_to_public(
     if logos_dir.is_dir():
         shutil.copytree(logos_dir, public_dir / "logos")
     (public_dir / "federation_status.json").write_text(
-        json.dumps(federation_status, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(federation_status, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     (public_dir / "view_previews.json").write_text(
-        json.dumps(view_previews, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(view_previews, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     (public_dir / "attributions_index.json").write_text(
-        json.dumps(attributions_index, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(attributions_index, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     (public_dir / ".nojekyll").write_text("", encoding="utf-8")
