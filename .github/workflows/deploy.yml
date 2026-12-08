@@ -1,0 +1,98 @@
+name: Build and Deploy ODKN Static Catalog
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  # Pinned immutable ODKN commit containing Stage A `odkn catalog export` until PyPI release
+  ODKN_REF: "03e9f60"
+  ODKN_REPO: "https://github.com/andres-chirinos/odkn.git"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout catalogo-datamesh
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install pinned ODKN CLI
+        run: |
+          python -m pip install --upgrade pip
+          pip install "odkn @ git+${ODKN_REPO}@${ODKN_REF}#subdirectory=usecases/odkn/python"
+
+      - name: Validate & Compile ODKN Catalog (fail-closed)
+        env:
+          SOURCE_DATE_EPOCH: "1765152000"
+        run: |
+          python scripts/build_catalog.py --min-trust discovery --max-tlp TLP:CLEAR
+
+      - name: Upload ODKN Audit Report Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: odkn-catalog-audit
+          path: .build/audit-report.json
+
+      - name: Test datos-bo Python extension against compiled catalog
+        run: |
+          pip install -e "./packages/datos-bo[dev]"
+          pytest packages/datos-bo/tests -q
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install & Test Portal SPA
+        working-directory: web
+        run: |
+          npm ci
+          npm run test
+          npm run build
+
+      - name: Verify Zero WASM Preload on Inicio & Root Discovery Files
+        run: |
+          test -f web/dist/.nojekyll
+          test -f web/dist/.well-known/odkn.json
+          test -f web/dist/catalog_manifest.json
+          test -f web/dist/catalog.jsonld
+          test -f web/dist/llms.txt
+          test -f web/dist/llms-full.txt
+          ! grep -qiE "duckdb|vega|leaflet" web/dist/index.html
+
+      - name: Upload GitHub Pages Artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
