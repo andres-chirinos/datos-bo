@@ -1,0 +1,61 @@
+# Registro declarativo de bundles locales y federación externa (DataMesh Bolivia)
+# Política: fail-closed estricto. Solo repos con status: active (pineados a commit SHA de 40 hex)
+# se descargan y compilan junto a knowledge/bundles/* vía `odkn catalog export`.
+
+schema_version: 1
+local_dir: knowledge/bundles
+
+external:
+  - id: snis
+    title: Sistema Nacional de Información en Salud (SNIS)
+    repo: https://github.com/andres-chirinos/snis.git
+    sha: ""
+    subpath: ""
+    status: pending
+    max_size_mb: 50
+    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+
+  - id: bo-comex
+    title: Estadísticas de Comercio Internacional (BO-COMEX)
+    repo: https://github.com/pr0nstar/bo-comex.git
+    sha: ""
+    subpath: ""
+    status: pending
+    max_size_mb: 50
+    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+
+  - id: bcb-data
+    title: Datos del Banco Central de Bolivia (BCB)
+    repo: https://github.com/andres-chirinos/bcb-data.git
+    sha: ""
+    subpath: knowledge
+    status: pending
+    max_size_mb: 50
+    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+
+  - id: sismos
+    title: Sismología de Bolivia - Observatorio San Calixto
+    repo: https://github.com/andres-chirinos/sismos.git
+    sha: ""
+    subpath: knowledge
+    status: pending
+    max_size_mb: 50
+    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+
+  - id: bo-combustible
+    title: Monitoreo y Abastecimiento de Combustible (ANH / YPFB)
+    repo: https://github.com/sociedatos/bo-combustible.git
+    sha: ""
+    subpath: knowledge
+    status: pending
+    max_size_mb: 50
+    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+
+  - id: geodatos
+    title: Geodatos Capas Múltiples Bolivia
+    repo: https://github.com/andres-chirinos/geodatos.git
+    sha: ""
+    subpath: knowledge
+    status: pending
+    max_size_mb: 50
+    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.

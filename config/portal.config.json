@@ -1,0 +1,35 @@
+{
+  "site_title": "Datos Bolivia",
+  "site_tagline": "Catálogo abierto de Bolivia",
+  "site_subtitle": "Explora conceptos clave, datasets públicos, vistas gráficas y cómo se conectan en un mapa de conocimiento abierto, sin registro ni barreras.",
+  "organization": "datos-bolivia",
+  "catalog_url": "https://datos-bolivia.github.io/catalogo-datamesh",
+  "repository_url": "https://github.com/datos-bolivia/catalogo-datamesh",
+  "doi_url": "https://doi.org/10.5281/zenodo.22986311",
+  "locale": "es",
+  "featured_concept_keys": [
+    "bcb-semanal:dataset",
+    "censo-2024:dataset",
+    "datos-gob-bo:dataset",
+    "dolares:dataset",
+    "ine-dpa:departamentos",
+    "elecciones-bolivia:dataset"
+  ],
+  "featured_view_keys": [
+    "ine-dpa:views/mapa_departamentos",
+    "bcb-semanal:views/evolucion_rin",
+    "dolares:views/tipo_cambio"
+  ],
+  "map": {
+    "tile_url": "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+    "attribution": "&copy; OpenStreetMap contributors &copy; CARTO",
+    "default_center": [-16.5, -64.8],
+    "default_zoom": 5
+  },
+  "vistas": {
+    "max_remote_bytes": 52428800,
+    "query_timeout_ms": 15000,
+    "max_rows": 5000,
+    "max_share_url_bytes": 4096
+  }
+}
