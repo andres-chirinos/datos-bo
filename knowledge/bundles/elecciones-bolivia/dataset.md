@@ -3,6 +3,12 @@ type: Dataset
 title: Atlas Electoral y Elecciones Generales de Bolivia (1979-2025)
 tags:
 - TLP:CLEAR
+- democracia
+- elecciones
+- oep
+- politica
+- historia
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -23,13 +29,32 @@ x-odkn:
     ref: https://datos.bo/bundles/ine-dpa/provincias
   - predicate: dct:conformsTo
     ref: https://datos.bo/bundles/ine-dpa/municipios
+  coverage:
+    temporal:
+      start: '1979-07-01'
+      end: '2025-12-31'
+      accrual_periodicity: null
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
 x-datos-bo:
   dimensions:
   - año
   - departamento
   - circunscripcion
   - partido
+  attributions:
+  - name: OEP
+    role: publisher
+    uri: https://www.oep.org.bo
+  - name: Datos Bolivia
+    role: curator
+    uri: https://github.com/datos-bolivia
 status: active
+description: Atlas electoral histórico de Bolivia (1979–2025) con resultados por departamento,
+  provincia y municipio del Órgano Electoral Plurinacional (OEP).
 ---
 
 # Atlas Electoral y Elecciones Generales de Bolivia

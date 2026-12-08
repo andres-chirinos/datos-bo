@@ -3,16 +3,13 @@ type: Dataset
 title: AASANA :Mapa de aerodromos de Bolivia 2013
 description: Capa geoespacial publicada en GeoServer (geonode:aerodromos).
 tags:
-- geoserver
-- geonode
-- wfs
-- wms
-- Redes de transporte
-- Aeropuertos
-- aerodromos
-- Pistas de aterrizaje
-- features
 - TLP:CLEAR
+- transporte
+- aeropuertos
+- aerodromos
+- geoespacial
+- geobolivia
+- bolivia
 sources:
 - id: s1
   uri: https://geobolivia.presidencia.gob.bo/geoserver
@@ -60,8 +57,9 @@ x-odkn:
     media_type: application/octet-stream
   coverage:
     temporal:
-      start: 2013-01-01
-      end: 2013-12-31
+      start: '2013-01-01'
+      end: '2013-12-31'
+      accrual_periodicity: null
     spatial_bbox:
     - -69.095556
     - -22.770556
@@ -134,6 +132,12 @@ x-datos-bo:
       - https://geo.gob.bo/catalogue/csw?request=GetRecordById&service=CSW&version=2.0.2&id=0e90e439-21d3-4019-88ef-a9e01c482e4c&outputschema=http%3A%2F%2Fwww.isotc211.org%2F2005%2Fgmd&elementsetname=full
       wfs_url: https://geobolivia.presidencia.gob.bo/geoserver/wfs
       wms_url: https://geobolivia.presidencia.gob.bo/geoserver/wms
+  attributions:
+  - name: GeoBolivia
+    role: publisher
+    uri: https://geo.gob.bo
+  - name: AASANA
+    role: custodian
 status: active
 ---
 

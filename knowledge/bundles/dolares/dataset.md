@@ -1,12 +1,20 @@
 ---
 type: Dataset
 title: Tipos de Cambio en Bolivia (Mercado Paralelo, Bancos y BCB)
-description: Series temporales y monitoreo continuo de los tipos de cambio del dólar estadounidense (USD)
-  y criptoactivos estables (USDT) frente al boliviano (BOB). Integra cotizaciones de alta frecuencia de
-  Binance P2P, registros oficiales y referenciales del Banco Central de Bolivia (BCB), detalle desagregado
-  por entidad bancaria y pizarras web comerciales.
+description: Series temporales y monitoreo continuo de los tipos de cambio del dólar
+  estadounidense (USD) y criptoactivos estables (USDT) frente al boliviano (BOB).
+  Integra cotizaciones de alta frecuencia de Binance P2P, registros oficiales y referenciales
+  del Banco Central de Bolivia (BCB), detalle desagregado por entidad bancaria y pizarras
+  web comerciales.
 tags:
 - TLP:CLEAR
+- economia
+- finanzas
+- tipo-de-cambio
+- dolar
+- usdt
+- bcb
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -64,12 +72,21 @@ x-odkn:
   relations:
   - predicate: dct:spatial
     ref: https://www.wikidata.org/wiki/Q750
+  - predicate: dct:conformsTo
+    ref: https://datos.bo/bundles/dolares/classifications/monedas
 x-datos-bo:
   dimensions:
   - timestamp
   - tipo_mercado
   - operacion
   - banco
+  attributions:
+  - name: BCB
+    role: publisher
+    uri: https://www.bcb.gob.bo
+  - name: Mauricio Foronda
+    role: curator
+    uri: https://github.com/mauforonda
 status: active
 ---
 

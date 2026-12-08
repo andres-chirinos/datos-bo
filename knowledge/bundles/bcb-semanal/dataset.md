@@ -3,6 +3,13 @@ type: Dataset
 title: Reservas Internacionales y Reportes Semanales del BCB
 tags:
 - TLP:CLEAR
+- economia
+- finanzas
+- reservas
+- rin
+- bcb
+- macroeconomia
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -29,13 +36,24 @@ x-odkn:
   relations:
   - predicate: dct:spatial
     ref: https://www.wikidata.org/wiki/Q750
+  - predicate: dct:conformsTo
+    ref: https://datos.bo/bundles/dolares/classifications/monedas
 x-datos-bo:
   dimensions:
   - fecha
   - tipo_reserva
   - categoria
   - variable
+  attributions:
+  - name: BCB
+    role: publisher
+    uri: https://www.bcb.gob.bo
+  - name: Mauricio Foronda
+    role: curator
+    uri: https://github.com/mauforonda
 status: active
+description: Serie semanal de Reservas Internacionales Netas (RIN), oro monetario,
+  divisas, emisión y encaje legal del Banco Central de Bolivia.
 ---
 
 # Reservas Internacionales y Reportes Semanales del Banco Central de Bolivia

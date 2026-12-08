@@ -3,6 +3,12 @@ type: Dataset
 title: Cartera de Créditos del Sistema Financiero Boliviano (ASFI)
 tags:
 - TLP:CLEAR
+- economia
+- finanzas
+- creditos
+- banca
+- asfi
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -38,7 +44,16 @@ x-datos-bo:
   - sector
   - categoria
   - year
+  attributions:
+  - name: ASFI
+    role: publisher
+    uri: https://www.asfi.gob.bo
+  - name: Mauricio Foronda
+    role: curator
+    uri: https://github.com/mauforonda
 status: active
+description: Serie mensual de colocación de cartera de créditos y prestatarios del
+  sistema financiero boliviano por departamento, municipio y sector económico (ASFI).
 ---
 
 # Cartera de Créditos del Sistema Financiero Boliviano

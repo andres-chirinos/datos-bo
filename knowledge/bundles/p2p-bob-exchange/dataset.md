@@ -3,6 +3,13 @@ type: Dataset
 title: Mercado Cambiario P2P BOB / USDT (Binance Bolivia)
 tags:
 - TLP:CLEAR
+- economia
+- finanzas
+- p2p
+- usdt
+- bob
+- tipo-de-cambio
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -16,12 +23,35 @@ x-odkn:
   lineage:
   - relation: prov:wasDerivedFrom
     ref: https://github.com/andres-chirinos/p2p-bob-exchange
+  coverage:
+    temporal:
+      start: '2024-01-01'
+      end: null
+      accrual_periodicity: PT1H
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
+  relations:
+  - predicate: dct:spatial
+    ref: https://www.wikidata.org/wiki/Q750
+  - predicate: dct:conformsTo
+    ref: https://datos.bo/bundles/dolares/classifications/monedas
 x-datos-bo:
   dimensions:
   - timestamp
   - advertiser_usertype
   - source
+  attributions:
+  - name: Binance P2P
+    role: publisher
+  - name: Andres Chirinos
+    role: curator
+    uri: https://github.com/andres-chirinos
 status: active
+description: 'Capturas horarias del libro de órdenes P2P (Binance BOB/USDT): anunciantes,
+  precios, volúmenes y liquidez en bolivianos.'
 ---
 
 # Mercado Cambiario P2P BOB / USDT (Binance Bolivia)

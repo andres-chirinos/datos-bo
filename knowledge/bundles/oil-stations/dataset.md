@@ -4,6 +4,12 @@ title: Estaciones de Gasolina
 description: Registros de estaciones de gasolina en el Bolivia.
 tags:
 - TLP:CLEAR
+- energia
+- combustibles
+- estaciones
+- anh
+- geoespacial
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -19,12 +25,35 @@ x-odkn:
     ref: https://www.wikidata.org/wiki/Q750
   - predicate: dct:conformsTo
     ref: https://datos.bo/bundles/ine-dpa/departamentos
+  - predicate: dct:conformsTo
+    ref: https://datos.bo/bundles/anh-dispatch-reports/classifications/combustibles
+  coverage:
+    temporal:
+      start: '2024-01-01'
+      end: null
+      accrual_periodicity: P3M
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
 status: active
+x-datos-bo:
+  attributions:
+  - name: ANH
+    role: publisher
+    uri: https://www.anh.gob.bo
+  - name: Sociedatos
+    role: curator
+    uri: https://github.com/sociedatos
 ---
 
-Este dataset es geoespacial de eventos: cada fila es una alerta con su zona de cobertura como polígono.
+# Estaciones de Servicio y Saldos de Combustibles en Bolivia
 
-- **Análisis espacial**: Visualizar polígonos de alerta en mapa interactivo. Agrupar por atributos categóricos (tipo de alerta, departamento).
-- **Análisis temporal**: Si hay columna de fecha, agrupar por mes para ver frecuencia de alertas.
-- **Cruce de datos**: Correlacionar con calidad del aire por fecha para estudiar impacto de eventos climáticos en contaminación.
-- **Dashboard recomendado**: Mapa de polígonos de alertas + Barras por tipo de alerta + Línea de frecuencia mensual.
+Directorio georreferenciado de estaciones de servicio reguladas por la Agencia Nacional de Hidrocarburos (ANH) y seguimiento de saldos operativos de combustibles líquidos (gasolina especial, diésel oíl y stock en planta).
+
+## Usos Analíticos Principales
+
+- **Cobertura Territorial:** Cruce espacial con departamentos INE DPA y análisis de densidad de surtidores por población.
+- **Disponibilidad de Combustible:** Monitoreo de saldos en estación (`saldo_octano`, `saldo_bsa`) frente a stock mayorista en planta (`saldo_planta`).
+- **Interoperabilidad Semántica:** Enlazable con reportes de despacho de YPFB/ANH y mapas departamentales sobre OpenStreetMap.

@@ -1,11 +1,17 @@
 ---
 type: Dataset
 title: Censo de Población y Vivienda Bolivia 2024
-description: Microdatos oficiales y resultados preliminares del Censo de Población y Vivienda 2024 (CPV
-  2024) de Bolivia recopilados por el Instituto Nacional de Estadística (INE), estructurados en formato
-  abierto OKF / Frictionless.
+description: Microdatos oficiales y resultados preliminares del Censo de Población
+  y Vivienda 2024 (CPV 2024) de Bolivia recopilados por el Instituto Nacional de Estadística
+  (INE), estructurados en formato abierto OKF / Frictionless.
 tags:
 - TLP:CLEAR
+- demografia
+- censo
+- poblacion
+- vivienda
+- ine
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.json
@@ -24,8 +30,14 @@ x-odkn:
     media_type: application/zip
   coverage:
     temporal:
-      start: 2024-01-01
-      end: 2024-12-31
+      start: '2024-01-01'
+      end: '2024-12-31'
+      accrual_periodicity: null
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
   relations:
   - predicate: dct:spatial
     ref: https://www.wikidata.org/wiki/Q750
@@ -43,6 +55,14 @@ x-odkn:
     ref: https://censos.ine.gob.bo/
     title: Portal Oficial del Censo - Instituto Nacional de Estadística (INE)
 status: active
+x-datos-bo:
+  attributions:
+  - name: INE
+    role: publisher
+    uri: https://www.ine.gob.bo
+  - name: Datos Bolivia
+    role: curator
+    uri: https://github.com/datos-bolivia
 ---
 
 El **Censo de Población y Vivienda 2024 (CPV 2024)** es la operación estadística nacional más importante de Bolivia en la década, ejecutada por el Instituto Nacional de Estadística (INE). Este nodo federado expone los microdatos completos y el conteo poblacional preliminar organizados en 5 tablas estandarizadas y validadas con el Formato de Conocimiento Abierto (OKF v0.2).

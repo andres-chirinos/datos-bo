@@ -3,6 +3,12 @@ type: Dataset
 title: Mortalidad y Hechos Vitales de Bolivia (SERECÍ / SNIS)
 tags:
 - TLP:CLEAR
+- salud
+- demografia
+- mortalidad
+- sereci
+- snis
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -42,7 +48,15 @@ x-datos-bo:
   - fecha
   - sexo
   - rango_edad
+  attributions:
+  - name: SERECÍ / SNIS
+    role: publisher
+  - name: Sociedatos
+    role: curator
+    uri: https://github.com/sociedatos
 status: active
+description: Registros mensuales de defunciones y hechos vitales de Bolivia consolidados
+  desde SERECÍ y el Sistema Nacional de Información en Salud (SNIS).
 ---
 
 # Mortalidad y Hechos Vitales de Bolivia (SERECÍ / SNIS)

@@ -3,6 +3,12 @@ type: Dataset
 title: Índice de Precios al Consumidor e Inflación (INE)
 tags:
 - TLP:CLEAR
+- economia
+- inflacion
+- ipc
+- precios
+- ine
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -41,7 +47,16 @@ x-datos-bo:
   - ciudad
   - categoria
   - producto
+  attributions:
+  - name: INE
+    role: publisher
+    uri: https://www.ine.gob.bo
+  - name: Mauricio Foronda
+    role: curator
+    uri: https://github.com/mauforonda
 status: active
+description: Serie mensual del Índice de Precios al Consumidor (IPC) nacional, por
+  división, ciudad capital y precios de productos en Bolivia (INE).
 ---
 
 # Índice de Precios al Consumidor e Inflación (INE)

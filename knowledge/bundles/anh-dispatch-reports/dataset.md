@@ -3,6 +3,12 @@ type: Dataset
 title: Despacho y Distribución de Combustibles (ANH Bolivia)
 tags:
 - TLP:CLEAR
+- energia
+- hidrocarburos
+- combustibles
+- anh
+- ypfb
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -19,13 +25,34 @@ x-odkn:
     ref: https://www.wikidata.org/wiki/Q750
   - predicate: dct:conformsTo
     ref: https://datos.bo/bundles/ine-dpa/departamentos
+  - predicate: dct:conformsTo
+    ref: https://datos.bo/bundles/anh-dispatch-reports/classifications/combustibles
+  coverage:
+    temporal:
+      start: '2024-01-01'
+      end: null
+      accrual_periodicity: P1D
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
 x-datos-bo:
   dimensions:
   - fecha
   - departamento
   - estacion_servicio
   - producto
+  attributions:
+  - name: ANH
+    role: publisher
+    uri: https://www.anh.gob.bo
+  - name: SOCIEST
+    role: curator
+    uri: https://www.kaggle.com/sociest
 status: active
+description: Informes diarios de despacho de combustibles líquidos (gasolina, diésel)
+  desde plantas mayoristas de YPFB por estación y departamento (ANH).
 ---
 
 # Despacho y Distribución de Combustibles (ANH Bolivia)

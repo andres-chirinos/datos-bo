@@ -1,10 +1,16 @@
 ---
 type: Dataset
 title: Entidades Financieras
-description: Registros de puntos de atención y entidades financieras (sucursales, cajeros automáticos,
-  etc.) en Bolivia.
+description: Registros de puntos de atención y entidades financieras (sucursales,
+  cajeros automáticos, etc.) en Bolivia.
 tags:
 - TLP:CLEAR
+- finanzas
+- banca
+- asfi
+- geoespacial
+- sucursales
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -18,7 +24,25 @@ x-odkn:
     ref: https://www.wikidata.org/wiki/Q750
   - predicate: dct:conformsTo
     ref: https://datos.bo/bundles/ine-dpa/departamentos
+  coverage:
+    temporal:
+      start: '2023-01-01'
+      end: null
+      accrual_periodicity: P3M
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
 status: active
+x-datos-bo:
+  attributions:
+  - name: ASFI
+    role: publisher
+    uri: https://www.asfi.gob.bo
+  - name: SOCIEST
+    role: curator
+    uri: https://www.kaggle.com/sociest
 ---
 
 Este dataset contiene información geoespacial de puntos de interés: cada fila representa una sucursal, agencia, corresponsal o cajero automático de una entidad financiera.

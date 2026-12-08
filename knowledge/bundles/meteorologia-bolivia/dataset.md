@@ -3,6 +3,12 @@ type: Dataset
 title: Red de Estaciones Meteorológicas de Bolivia (SENAMHI)
 tags:
 - TLP:CLEAR
+- clima
+- meteorologia
+- senamhi
+- ambiente
+- geoespacial
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -23,6 +29,16 @@ x-odkn:
     ref: https://datos.bo/bundles/ine-dpa/provincias
   - predicate: dct:conformsTo
     ref: https://datos.bo/bundles/ine-dpa/municipios
+  coverage:
+    temporal:
+      start: '2020-01-01'
+      end: null
+      accrual_periodicity: P1D
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
 x-datos-bo:
   dimensions:
   - nameDepartment
@@ -30,7 +46,16 @@ x-datos-bo:
   - nameBasin
   - macroregion
   - stationType
+  attributions:
+  - name: SENAMHI
+    role: publisher
+    uri: https://senamhi.gob.bo
+  - name: Sociedatos
+    role: curator
+    uri: https://github.com/sociedatos
 status: active
+description: Red nacional de estaciones meteorológicas y series climáticas del SENAMHI
+  enlazadas a departamentos, provincias y municipios de Bolivia.
 ---
 
 # Red de Estaciones Meteorológicas de Bolivia (SENAMHI)

@@ -3,6 +3,12 @@ type: Dataset
 title: Monitor de Disponibilidad de Portales Web del Estado (MonitorBolivia)
 tags:
 - TLP:CLEAR
+- gobierno-digital
+- disponibilidad
+- infraestructura
+- portales
+- monitoreo
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -14,12 +20,33 @@ x-odkn:
   lineage:
   - relation: prov:wasDerivedFrom
     ref: https://github.com/andres-chirinos/monitorbolivia
+  coverage:
+    temporal:
+      start: '2023-01-01'
+      end: null
+      accrual_periodicity: P1D
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
+  relations:
+  - predicate: dct:spatial
+    ref: https://www.wikidata.org/wiki/Q750
 x-datos-bo:
   dimensions:
   - timestamp
   - site_name
   - status
+  attributions:
+  - name: MonitorBolivia
+    role: publisher
+  - name: SOCIEST
+    role: curator
+    uri: https://www.kaggle.com/sociest
 status: active
+description: Monitoreo diario de disponibilidad, códigos HTTP y tiempos de respuesta
+  de portales web públicos del Estado boliviano.
 ---
 
 # Monitor de Disponibilidad de Portales Web del Estado Boliviano

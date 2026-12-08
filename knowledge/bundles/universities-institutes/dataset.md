@@ -1,10 +1,15 @@
 ---
 type: Dataset
 title: Catálogo de Universidades, Sedes y Carreras
-description: Catálogo completo de universidades e institutos, con el detalle de sus respectivas sedes,
-  carreras ofertadas y plazas disponibles.
+description: Catálogo completo de universidades e institutos, con el detalle de sus
+  respectivas sedes, carreras ofertadas y plazas disponibles.
 tags:
 - TLP:CLEAR
+- educacion
+- universidades
+- institutos
+- carreras
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -20,7 +25,25 @@ x-odkn:
     ref: https://www.wikidata.org/wiki/Q750
   - predicate: dct:conformsTo
     ref: https://datos.bo/bundles/ine-dpa/departamentos
+  coverage:
+    temporal:
+      start: '2023-01-01'
+      end: null
+      accrual_periodicity: P1Y
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
 status: active
+x-datos-bo:
+  attributions:
+  - name: Ministerio de Educación
+    role: publisher
+    uri: https://www.minedu.gob.bo
+  - name: Datos Bolivia
+    role: curator
+    uri: https://github.com/datos-bolivia
 ---
 
 Este dataset contiene información sobre la oferta académica a nivel universitario:

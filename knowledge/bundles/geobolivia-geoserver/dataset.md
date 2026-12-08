@@ -1,16 +1,17 @@
 ---
 type: Dataset
 title: Infraestructura de Datos Espaciales de Bolivia - GeoBolivia (GeoServer)
-description: Inventario y conector OGC GeoServer oficial hacia las 2,014 capas geoespaciales (WFS/WMS)
-  publicadas en GeoBolivia (https://geobolivia.presidencia.gob.bo/geoserver).
+description: Inventario y conector OGC GeoServer oficial hacia las 2,014 capas geoespaciales
+  (WFS/WMS) publicadas en GeoBolivia (https://geobolivia.presidencia.gob.bo/geoserver).
 tags:
+- TLP:CLEAR
 - geobolivia
 - geoserver
 - wfs
 - wms
 - geoespacial
+- ide
 - bolivia
-- TLP:CLEAR
 sources:
 - id: s1
   uri: https://geobolivia.presidencia.gob.bo/geoserver
@@ -29,10 +30,14 @@ x-odkn:
     sha256: 2af195576a52587a7c5cdeb1992b2b72213a5899447058c631c4dbaa0838a685
   coverage:
     spatial_bbox:
-    - -70.785118
-    - -23.0
-    - -53.935782
-    - -7.999584
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
+    temporal:
+      start: '2012-01-01'
+      end: null
+      accrual_periodicity: P1M
   relations:
   - predicate: dct:spatial
     ref: https://www.wikidata.org/wiki/Q750
@@ -73,6 +78,13 @@ x-datos-bo:
       - gml
       - png
       client: stdlib-xml
+  attributions:
+  - name: GeoBolivia
+    role: publisher
+    uri: https://geo.gob.bo
+  - name: Datos Bolivia
+    role: curator
+    uri: https://github.com/datos-bolivia
 status: active
 ---
 

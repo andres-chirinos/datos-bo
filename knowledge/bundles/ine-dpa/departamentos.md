@@ -1,8 +1,8 @@
 ---
 type: Classification
 title: Departamentos de Bolivia (INE DPA)
-description: Catálogo canónico de los 9 departamentos de Bolivia con código INE de 2 dígitos, capital,
-  coordenadas y población referencial.
+description: Catálogo canónico de los 9 departamentos de Bolivia con código INE de
+  2 dígitos, capital, coordenadas y población referencial.
 status: active
 tags:
 - TLP:CLEAR
@@ -26,6 +26,24 @@ x-odkn:
     - -22.9
     - -57.45
     - -9.67
+    temporal:
+      start: '2012-01-01'
+      end: null
+      accrual_periodicity: P1Y
+  relations:
+  - predicate: dct:spatial
+    ref: https://www.wikidata.org/wiki/Q750
+x-datos-bo:
+  attributions:
+  - name: INE
+    role: publisher
+    uri: https://www.ine.gob.bo
+  - name: Datos Bolivia
+    role: curator
+    uri: https://github.com/datos-bolivia
+  - name: DataUMSA
+    role: contributor
+    uri: https://github.com/dataumsa
 ---
 
 # Departamentos de Bolivia

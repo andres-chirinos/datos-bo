@@ -3,7 +3,7 @@ okf_version: '0.3'
 title: Despacho y Distribución de Combustibles (ANH Bolivia)
 description: Informes consolidados de despacho de combustibles líquidos desde plantas mayoristas de Yacimientos
   Petrolíferos Fiscales Bolivianos (YPFB) hacia estaciones de servicio minoristas autorizadas por la Agencia
-  Nacional de Hi
+  Nacional de Hidrocarburos (ANH) en Bolivia.
 x-odkn:
   did: did:web:datos.bo:anh-dispatch-reports
   base_uri: https://datos.bo/bundles/anh-dispatch-reports
@@ -20,7 +20,7 @@ x-odkn:
 
 # Despacho y Distribución de Combustibles (ANH Bolivia)
 
-Informes consolidados de despacho de combustibles líquidos desde plantas mayoristas de Yacimientos Petrolíferos Fiscales Bolivianos (YPFB) hacia estaciones de servicio minoristas autorizadas por la Agencia Nacional de Hi
+Informes consolidados de despacho de combustibles líquidos desde plantas mayoristas de Yacimientos Petrolíferos Fiscales Bolivianos (YPFB) hacia estaciones de servicio minoristas autorizadas por la Agencia Nacional de Hidrocarburos (ANH) en Bolivia.
 
 ## Contenidos
 

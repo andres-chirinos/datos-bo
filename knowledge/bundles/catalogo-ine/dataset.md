@@ -3,6 +3,11 @@ type: Dataset
 title: Catálogo e Inventario Estadístico del INE Bolivia
 tags:
 - TLP:CLEAR
+- estadistica
+- catalogo
+- ine
+- publicaciones
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -14,12 +19,34 @@ x-odkn:
   lineage:
   - relation: prov:wasDerivedFrom
     ref: https://github.com/mauforonda/catalogo-ine
+  coverage:
+    temporal:
+      start: '2010-01-01'
+      end: null
+      accrual_periodicity: P1M
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
+  relations:
+  - predicate: dct:spatial
+    ref: https://www.wikidata.org/wiki/Q750
 x-datos-bo:
   dimensions:
   - pagina
   - tipo
   - disponible
+  attributions:
+  - name: INE
+    role: publisher
+    uri: https://www.ine.gob.bo
+  - name: Mauricio Foronda
+    role: curator
+    uri: https://github.com/mauforonda
 status: active
+description: Inventario estructurado de publicaciones, boletines estadísticos y cuadros
+  sectoriales del Instituto Nacional de Estadística (INE).
 ---
 
 # Catálogo e Inventario Estadístico del INE Bolivia

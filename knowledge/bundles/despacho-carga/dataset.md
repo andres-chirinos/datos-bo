@@ -3,6 +3,12 @@ type: Dataset
 title: Despacho de Carga y Operación Eléctrica Nacional (CNDC)
 tags:
 - TLP:CLEAR
+- energia
+- electricidad
+- cndc
+- sin
+- infraestructura
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -37,7 +43,16 @@ x-datos-bo:
   - agente
   - area
   - cat
+  attributions:
+  - name: CNDC
+    role: publisher
+    uri: https://www.cndc.bo
+  - name: Datos Bolivia
+    role: curator
+    uri: https://github.com/datos-bolivia
 status: active
+description: 'Reportes diarios de operación del Sistema Interconectado Nacional (CNDC):
+  eventos mayores, fallas operativas y mantenimientos eléctricos.'
 ---
 
 # Despacho de Carga y Operación Eléctrica Nacional (CNDC)

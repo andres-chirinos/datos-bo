@@ -1,10 +1,16 @@
 ---
 type: Dataset
 title: Calidad del Aire — Mediciones ICA
-description: Mediciones del Índice de Calidad del Aire (ICA) en estaciones de monitoreo, con coordenadas
-  geográficas.
+description: Mediciones del Índice de Calidad del Aire (ICA) en estaciones de monitoreo,
+  con coordenadas geográficas.
 tags:
 - TLP:CLEAR
+- ambiente
+- calidad-aire
+- ica
+- monitoreo
+- geoespacial
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yml
@@ -13,7 +19,27 @@ x-odkn:
   distributions:
   - ref: https://www.kaggle.com/datasets/sociest/calidad-aire-monica/air_quality_consolidated.csv
     media_type: text/csv
+  coverage:
+    temporal:
+      start: '2023-01-01'
+      end: null
+      accrual_periodicity: P1D
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
+  relations:
+  - predicate: dct:spatial
+    ref: https://www.wikidata.org/wiki/Q750
 status: active
+x-datos-bo:
+  attributions:
+  - name: Red MoniCA
+    role: publisher
+  - name: SOCIEST
+    role: curator
+    uri: https://www.kaggle.com/sociest
 ---
 
 # Uso Analítico

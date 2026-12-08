@@ -3,6 +3,11 @@ type: Dataset
 title: Directorio de Trámites del Estado Boliviano (gob.bo)
 tags:
 - TLP:CLEAR
+- gobierno-digital
+- tramites
+- agetic
+- servicios-publicos
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -18,12 +23,34 @@ x-odkn:
   lineage:
   - relation: prov:wasDerivedFrom
     ref: https://github.com/datosbolivia/tramites-bo
+  coverage:
+    temporal:
+      start: '2022-01-01'
+      end: null
+      accrual_periodicity: P1M
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
+  relations:
+  - predicate: dct:spatial
+    ref: https://www.wikidata.org/wiki/Q750
 x-datos-bo:
   dimensions:
   - estado
   - sigla
   - entidad
+  attributions:
+  - name: AGETIC
+    role: publisher
+    uri: https://www.gob.bo
+  - name: Datos Bolivia
+    role: curator
+    uri: https://github.com/datos-bolivia
 status: active
+description: Directorio oficial de trámites, requisitos, costos y entidades públicas
+  del portal gob.bo (AGETIC).
 ---
 
 # Directorio de Trámites del Estado Boliviano (gob.bo)

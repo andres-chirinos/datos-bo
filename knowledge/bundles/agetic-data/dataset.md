@@ -3,6 +3,11 @@ type: Dataset
 title: Estadísticas AGETIC
 tags:
 - TLP:CLEAR
+- gobierno-digital
+- agetic
+- ciudadania-digital
+- interoperabilidad
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.json
@@ -26,6 +31,19 @@ x-odkn:
     ref: https://docs.google.com/spreadsheets/d/e/2PACX-1vSp9n8ENh1spKCUJ_fdqDpcdo2mCNDTLi0UL8xLlFvvfoY5VZFDjM69hujmNfniMM_4ZX5vMazJO1Jk/pub?gid=2038574110&single=true&output=csv
   - relation: prov:wasDerivedFrom
     ref: https://docs.google.com/spreadsheets/d/e/2PACX-1vSp9n8ENh1spKCUJ_fdqDpcdo2mCNDTLi0UL8xLlFvvfoY5VZFDjM69hujmNfniMM_4ZX5vMazJO1Jk/pub?gid=1066248476&single=true&output=csv
+  coverage:
+    temporal:
+      start: '2018-01-01'
+      end: null
+      accrual_periodicity: P1Y
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
+  relations:
+  - predicate: dct:spatial
+    ref: https://www.wikidata.org/wiki/Q750
 x-datos-bo:
   dimensions:
   - annio
@@ -33,7 +51,16 @@ x-datos-bo:
   - autentificaciones
   - aprobacion_documentos
   - notificaciones_electronicas
+  attributions:
+  - name: AGETIC
+    role: publisher
+    uri: https://www.agetic.gob.bo
+  - name: Datos Bolivia
+    role: curator
+    uri: https://github.com/datos-bolivia
 status: active
+description: Series estadísticas anuales de AGETIC sobre ciudadanía digital, interoperabilidad
+  estatal, facturación y pasarela de pagos en Bolivia.
 ---
 
 # Estadísticas AGETIC

@@ -3,6 +3,12 @@ type: Dataset
 title: Presupuesto Público del Estado Boliviano (MEFP)
 tags:
 - TLP:CLEAR
+- economia
+- finanzas-publicas
+- presupuesto
+- mefp
+- transparencia
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -16,6 +22,19 @@ x-odkn:
   lineage:
   - relation: prov:wasDerivedFrom
     ref: https://abierto.economiayfinanzas.gob.bo/
+  coverage:
+    temporal:
+      start: '2016-01-01'
+      end: '2025-12-31'
+      accrual_periodicity: null
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
+  relations:
+  - predicate: dct:spatial
+    ref: https://www.wikidata.org/wiki/Q750
 x-datos-bo:
   dimensions:
   - gestion
@@ -23,7 +42,16 @@ x-datos-bo:
   - actividad
   - devengado
   - fuente_financiamiento
+  attributions:
+  - name: MEFP
+    role: publisher
+    uri: https://abierto.economiayfinanzas.gob.bo
+  - name: Datos Bolivia
+    role: curator
+    uri: https://github.com/datos-bolivia
 status: active
+description: 'Presupuesto General del Estado boliviano (2016–2025): ingresos y gastos
+  institucionales consolidados del MEFP.'
 ---
 
 # Presupuesto Público del Estado Boliviano (MEFP)

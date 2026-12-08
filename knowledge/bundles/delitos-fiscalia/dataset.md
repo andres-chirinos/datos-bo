@@ -3,6 +3,12 @@ type: Dataset
 title: Casos de Delitos de la Fiscalía General del Estado (Bolivia)
 tags:
 - TLP:CLEAR
+- seguridad
+- justicia
+- delitos
+- fiscalia
+- ministerio-publico
+- bolivia
 x-odkn:
   contracts:
   - path: datapackage.yaml
@@ -23,6 +29,16 @@ x-odkn:
     ref: https://datos.bo/bundles/ine-dpa/departamentos
   - predicate: dct:conformsTo
     ref: https://datos.bo/bundles/ine-dpa/municipios
+  coverage:
+    temporal:
+      start: '2025-01-01'
+      end: null
+      accrual_periodicity: P1M
+    spatial_bbox:
+    - -69.64
+    - -22.9
+    - -57.45
+    - -9.67
 x-datos-bo:
   dimensions:
   - departamento
@@ -30,7 +46,16 @@ x-datos-bo:
   - delito
   - robo_modalidad
   - year
+  attributions:
+  - name: Ministerio Público
+    role: publisher
+    uri: https://www.fiscalia.gob.bo
+  - name: Andres Chirinos
+    role: curator
+    uri: https://github.com/andres-chirinos
 status: active
+description: Denuncias penales y casos registrados por la Fiscalía General del Estado
+  (robo, violencia doméstica) por departamento, municipio y modalidad.
 ---
 
 # Casos de Delitos Registrados por el Ministerio Público (Fiscalía General del Estado)
