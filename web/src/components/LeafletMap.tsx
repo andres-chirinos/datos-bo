@@ -48,7 +48,7 @@ export function LeafletMap({ mapConfig, geojsonText, rows }: Props) {
 
     L.tileLayer(mapConfig.tile_url, {
       attribution: mapConfig.attribution,
-      maxZoom: 18,
+      maxZoom: 19,
     }).addTo(map);
 
     const bounds: L.LatLngExpression[] = [];

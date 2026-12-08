@@ -2,13 +2,14 @@
 
 @layer base {
   body {
-    font-family: var(--dm-font-sans, "Inter", system-ui, sans-serif);
-    background-color: var(--dm-bg, #fafaf9);
-    color: var(--dm-text, #0f172a);
+    font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
+    background-color: var(--dm-bg, #f8f7f3);
+    color: var(--dm-text, #1c242b);
+    font-feature-settings: "kern" 1, "liga" 1;
   }
 
   h1, h2, h3 {
-    font-family: var(--dm-font-display, "Plus Jakarta Sans", system-ui, sans-serif);
+    font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
   }
 
   code, pre {
@@ -17,23 +18,75 @@
 }
 
 .font-editorial {
-  font-family: var(--dm-font-serif, "Newsreader", Georgia, serif);
+  font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
 }
 
 .font-display {
-  font-family: var(--dm-font-display, "Plus Jakarta Sans", system-ui, sans-serif);
+  font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
 }
 
-.prose-odkn h1 { @apply text-2xl font-bold mt-4 mb-3 tracking-tight text-[#0f2042]; }
-.prose-odkn h2 { @apply text-xl font-semibold mt-6 mb-2 border-b border-slate-200 pb-1 text-[#0f2042]; }
-.prose-odkn h3 { @apply text-base font-semibold mt-4 mb-1.5 text-slate-900; }
-.prose-odkn p { @apply my-2.5 leading-relaxed text-slate-700; }
-.prose-odkn ul { @apply list-disc pl-6 my-2.5 space-y-1 text-slate-700; }
-.prose-odkn ol { @apply list-decimal pl-6 my-2.5 space-y-1 text-slate-700; }
-.prose-odkn a { @apply text-[#004ac6] underline decoration-blue-200 hover:text-[#0f2042]; }
-.prose-odkn table { @apply w-full text-sm border-collapse my-4; }
-.prose-odkn th { @apply text-left bg-[#f8f9ff] border border-slate-200 px-3 py-2 font-semibold text-[#0f2042]; }
-.prose-odkn td { @apply border border-slate-200 px-3 py-1.5; }
-.prose-odkn pre { @apply bg-[#0f2042] text-slate-100 p-3.5 rounded-lg overflow-x-auto text-xs my-3; }
-.prose-odkn code { @apply bg-slate-100 text-slate-800 px-1 py-0.5 rounded text-xs; }
-.prose-odkn pre code { @apply bg-transparent text-slate-100 p-0; }
+/* Editorial paper sheet (Our World in Data / archival publication aesthetic) */
+.owid-paper-sheet {
+  background-color: #ffffff;
+  border: 1px solid var(--dm-border, #dcd9d0);
+  border-radius: 3px;
+  box-shadow: 0 1px 2px rgba(0, 33, 71, 0.04);
+}
+
+.owid-grapher-frame {
+  background-color: #ffffff;
+  border: 1px solid var(--dm-border, #dcd9d0);
+  border-top: 3px solid var(--dm-primary, #002147);
+  border-radius: 2px;
+  box-shadow: 0 2px 6px rgba(0, 33, 71, 0.05);
+}
+
+.owid-kicker {
+  font-family: var(--dm-font-sans, "Lato", sans-serif);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dm-accent, #b13507);
+}
+
+@keyframes owid-marquee-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.owid-marquee-wrapper {
+  animation: owid-marquee-scroll 28s linear infinite;
+}
+
+.owid-marquee-wrapper:hover,
+.owid-marquee-wrapper:focus-within {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .owid-marquee-wrapper {
+    animation: none;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.prose-odkn h1 { @apply text-2xl font-semibold mt-4 mb-3 tracking-tight text-[#002147]; }
+.prose-odkn h2 { @apply text-xl font-semibold mt-6 mb-2 border-b border-[#dcd9d0] pb-1.5 text-[#002147]; }
+.prose-odkn h3 { @apply text-base font-semibold mt-4 mb-1.5 text-[#1c242b]; }
+.prose-odkn p { @apply my-2.5 leading-relaxed text-[#2d3741]; }
+.prose-odkn ul { @apply list-disc pl-6 my-2.5 space-y-1 text-[#2d3741]; }
+.prose-odkn ol { @apply list-decimal pl-6 my-2.5 space-y-1 text-[#2d3741]; }
+.prose-odkn a { @apply text-[#286bbb] underline decoration-[#c7d6ec] hover:text-[#002147]; }
+.prose-odkn table { @apply w-full text-sm border-collapse my-4 tabular-nums; }
+.prose-odkn th { @apply text-left bg-[#f5f3ec] border-y border-[#dcd9d0] px-3 py-2 font-bold text-[#002147]; }
+.prose-odkn td { @apply border-b border-[#eae7df] px-3 py-1.5; }
+.prose-odkn pre { @apply bg-[#142030] text-[#f2f0e9] p-3.5 rounded-[3px] overflow-x-auto text-xs my-3 border border-[#002147]; }
+.prose-odkn code { @apply bg-[#f2f0e9] text-[#1c242b] px-1.5 py-0.5 rounded-[2px] text-xs; }
+.prose-odkn pre code { @apply bg-transparent text-[#f2f0e9] p-0; }

@@ -1,30 +1,44 @@
-/* Andean Civic Open Data — Stitch Design System tokens (Datos Bolivia) */
+/* Datos Bolivia — Stitch Civic Cobalt × Our World in Data Archival Paper tokens */
 :root {
-  --dm-primary: #0f2042;
-  --dm-primary-hover: #11254c;
+  /* Structural chrome & editorial ink (OWID Oxford Navy) */
+  --dm-primary: #002147;
+  --dm-primary-hover: #0b3260;
   --dm-on-primary: #ffffff;
-  --dm-secondary: #4059aa;
-  --dm-accent: #004ac6;
-  --dm-accent-hover: #003ca0;
-  --dm-accent-soft: #eef2ff;
-  --dm-neutral: #f8f9ff;
-  --dm-bg: #fafaf9;
+
+  /* Interactive links, CTAs & Knowledge Graph highlights (Stitch Civic Cobalt) */
+  --dm-interactive: #004ac6;
+  --dm-interactive-hover: #003999;
+  --dm-interactive-soft: #eef3ff;
+  --dm-secondary: #4c6a9c;
+
+  /* Editorial kickers, masthead hairline & alerts (OWID Terracotta) */
+  --dm-accent: #b13507;
+  --dm-accent-hover: #8f2905;
+  --dm-accent-soft: #f5efe6;
+
+  /* Archival warm paper surfaces & hairlines */
+  --dm-neutral: #f2f0e9;
+  --dm-bg: #f8f7f3;
   --dm-surface: #ffffff;
-  --dm-surface-dim: #f8fafc;
-  --dm-surface-muted: #f1f5f9;
-  --dm-border: #e2e8f0;
-  --dm-border-subtle: #f1f5f9;
-  --dm-text: #0f172a;
-  --dm-text-muted: #475569;
-  --dm-text-subtle: #94a3b8;
-  --dm-success: #10b981;
-  --dm-warn: #b45309;
-  --dm-warn-soft: #fef3c7;
-  --dm-danger: #ef4444;
-  --dm-danger-soft: #fee2e2;
-  --dm-radius: 0.75rem;
-  --dm-font-serif: "Newsreader", Georgia, "Times New Roman", serif;
-  --dm-font-display: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
-  --dm-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --dm-surface-low: #f5f3ec;
+  --dm-surface-dim: #f2f0e9;
+  --dm-surface-muted: #ebe8df;
+  --dm-border: #dcd9d0;
+  --dm-border-subtle: #eae7df;
+  --dm-text: #1c242b;
+  --dm-text-muted: #5b6570;
+  --dm-text-subtle: #858d96;
+
+  /* Semantic validation tones */
+  --dm-success: #2c8465;
+  --dm-warn: #9a5b08;
+  --dm-warn-soft: #fbf3e2;
+  --dm-danger: #b13507;
+  --dm-danger-soft: #fceae5;
+
+  --dm-radius: 0.25rem;
+  --dm-font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --dm-font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --dm-font-sans: "Lato", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --dm-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
