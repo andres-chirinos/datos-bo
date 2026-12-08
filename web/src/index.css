@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: var(--dm-font-sans, "Inter", system-ui, sans-serif);
+    background-color: var(--dm-bg, #fafaf9);
+    color: var(--dm-text, #0f172a);
+  }
+
+  h1, h2, h3 {
+    font-family: var(--dm-font-display, "Plus Jakarta Sans", system-ui, sans-serif);
+  }
+
+  code, pre {
+    font-family: var(--dm-font-mono, ui-monospace, monospace);
+  }
+}
+
+.font-editorial {
+  font-family: var(--dm-font-serif, "Newsreader", Georgia, serif);
+}
+
+.font-display {
+  font-family: var(--dm-font-display, "Plus Jakarta Sans", system-ui, sans-serif);
+}
+
+.prose-odkn h1 { @apply text-2xl font-bold mt-4 mb-3 tracking-tight text-[#0f2042]; }
+.prose-odkn h2 { @apply text-xl font-semibold mt-6 mb-2 border-b border-slate-200 pb-1 text-[#0f2042]; }
+.prose-odkn h3 { @apply text-base font-semibold mt-4 mb-1.5 text-slate-900; }
+.prose-odkn p { @apply my-2.5 leading-relaxed text-slate-700; }
+.prose-odkn ul { @apply list-disc pl-6 my-2.5 space-y-1 text-slate-700; }
+.prose-odkn ol { @apply list-decimal pl-6 my-2.5 space-y-1 text-slate-700; }
+.prose-odkn a { @apply text-[#004ac6] underline decoration-blue-200 hover:text-[#0f2042]; }
+.prose-odkn table { @apply w-full text-sm border-collapse my-4; }
+.prose-odkn th { @apply text-left bg-[#f8f9ff] border border-slate-200 px-3 py-2 font-semibold text-[#0f2042]; }
+.prose-odkn td { @apply border border-slate-200 px-3 py-1.5; }
+.prose-odkn pre { @apply bg-[#0f2042] text-slate-100 p-3.5 rounded-lg overflow-x-auto text-xs my-3; }
+.prose-odkn code { @apply bg-slate-100 text-slate-800 px-1 py-0.5 rounded text-xs; }
+.prose-odkn pre code { @apply bg-transparent text-slate-100 p-0; }

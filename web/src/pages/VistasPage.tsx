@@ -1,0 +1,1203 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+  AlertTriangle,
+  BarChart3,
+  Check,
+  Code2,
+  Copy,
+  Download,
+  GitMerge,
+  Map as MapIcon,
+  Play,
+  Share2,
+  SlidersHorizontal,
+  Table2,
+} from "lucide-react";
+import type { CoreCatalogData } from "../lib/catalogClient";
+import {
+  loadCatalogEdges,
+  loadCatalogVariables,
+  loadDocItem,
+  loadPreviewItem,
+} from "../lib/catalogClient";
+import {
+  decodeShareState,
+  encodeShareState,
+  extractViewSpecFromDoc,
+  isLikelyCorsFriendlyUrl,
+  serializeViewToOdknMarkdown,
+  type ParsedViewSpec,
+} from "../lib/viewContract";
+import {
+  runSandboxedQuery,
+  VistaQueryError,
+  type QueryResult,
+  type TableSourceSpec,
+} from "../lib/duckdbRuntime";
+import {
+  buildJoinSql,
+  findJoinSuggestions,
+  loadCrosswalkPreviews,
+  resolveDistributionUrlForResource,
+  safeSqlTableName,
+  type JoinSuggestion,
+} from "../lib/semanticJoins";
+import type {
+  CatalogEdgeRow,
+  CatalogNodeRow,
+  CatalogVariableRow,
+  DocItem,
+  PreviewItem,
+} from "../types/catalog";
+import { VegaChart } from "../components/VegaChart";
+import { LeafletMap } from "../components/LeafletMap";
+
+interface Props {
+  catalog: CoreCatalogData;
+}
+
+interface DatasetOption {
+  node: CatalogNodeRow;
+  doc: DocItem | null;
+  preview: PreviewItem | null;
+  remoteUrl: string;
+  allowedUrls: Set<string>;
+  resourceName: string;
+  tableName: string;
+  corsNote?: string;
+  corsOk: boolean;
+}
+
+function isRestrictedNode(node: CatalogNodeRow): boolean {
+  return (
+    node.access_tier_hint === "L2" ||
+    node.access_tier_hint === "L3" ||
+    node.access_rights === "NON_PUBLIC"
+  );
+}
+
+function buildDatasetOption(
+  node: CatalogNodeRow,
+  doc: DocItem | null,
+  preview: PreviewItem | null,
+  resourceName?: string | null
+): DatasetOption {
+  const { url, allAllowedUrls } = resolveDistributionUrlForResource(doc, resourceName);
+  const cors = url ? isLikelyCorsFriendlyUrl(url) : { ok: Boolean(preview) };
+  const rawTableName =
+    resourceName ||
+    doc?.access_descriptor?.resources?.[0]?.id ||
+    node.bundle_slug ||
+    node.concept_id.split("/").pop() ||
+    "dataset";
+  return {
+    node,
+    doc,
+    preview,
+    remoteUrl: url,
+    allowedUrls: new Set(allAllowedUrls),
+    resourceName: resourceName || "",
+    tableName: safeSqlTableName(rawTableName, "dataset"),
+    corsOk: cors.ok || Boolean(preview),
+    corsNote: cors.reason,
+  };
+}
+
+export default function VistasPage({ catalog }: Props) {
+  const [params, setParams] = useSearchParams();
+  const initialViewKey = params.get("view") || "";
+  const initialDatasetKey = params.get("dataset") || "";
+  const initialJoinKey = params.get("join") || "";
+  const initialJoinOn = params.get("on") || "";
+  const sharedParam = params.get("share") || "";
+
+  const viewNodes = useMemo(
+    () => catalog.nodes.filter((n) => n.okf_type === "View"),
+    [catalog.nodes]
+  );
+  const datasetNodes = useMemo(
+    () =>
+      catalog.nodes.filter(
+        (n) =>
+          n.okf_type !== "Crosswalk" &&
+          (n.okf_type === "Dataset" || n.preview_pack !== null) &&
+          !isRestrictedNode(n)
+      ),
+    [catalog.nodes]
+  );
+
+  const [mode, setMode] = useState<"gallery" | "builder">(
+    initialDatasetKey || initialJoinKey || sharedParam ? "builder" : "gallery"
+  );
+  const [activeViewKey, setActiveViewKey] = useState(
+    initialViewKey || viewNodes[0]?.node_key || ""
+  );
+  const [loadedViewKey, setLoadedViewKey] = useState("");
+  const [selectedDatasetKey, setSelectedDatasetKey] = useState(
+    initialDatasetKey || "ine-dpa:departamentos"
+  );
+  const [datasetInfo, setDatasetInfo] = useState<DatasetOption | null>(null);
+
+  // Semantic Join state
+  const [allVariables, setAllVariables] = useState<CatalogVariableRow[]>([]);
+  const [allEdges, setAllEdges] = useState<CatalogEdgeRow[]>([]);
+  const [cwPreviews, setCwPreviews] = useState<Map<string, PreviewItem | null>>(new Map());
+  const [graphLoaded, setGraphLoaded] = useState(false);
+  const [selectedJoinPair, setSelectedJoinPair] = useState<string>("");
+  const [allowCloseMatch, setAllowCloseMatch] = useState(false);
+  const [rightDatasetInfo, setRightDatasetInfo] = useState<DatasetOption | null>(null);
+  const [initializedUrlJoin, setInitializedUrlJoin] = useState(false);
+  const lastHydratedShareRef = useRef<string>("");
+  const suppressNextAutoJoinSqlRef = useRef<boolean>(false);
+
+  const [spec, setSpec] = useState<ParsedViewSpec>({
+    title: "Nueva vista analítica",
+    description: "",
+    sourceNodeKey: selectedDatasetKey,
+    sql: "SELECT * FROM dataset LIMIT 200;",
+    vegaLite: "",
+    geojson: "",
+    sourceUrl: "",
+  });
+
+  // Visual builder controls (non-destructive helper over canonical Vega-Lite)
+  const [chartType, setChartType] = useState<"bar" | "line" | "point" | "area">("bar");
+  const [xField, setXField] = useState("");
+  const [yField, setYField] = useState("");
+  const [colorField, setColorField] = useState("");
+
+  // Execution state
+  const [pendingShareConfirm, setPendingShareConfirm] = useState(Boolean(sharedParam));
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<QueryResult | null>(null);
+  const [execError, setExecError] = useState<VistaQueryError | null>(null);
+  const [activeOutputTab, setActiveOutputTab] = useState<"chart" | "map" | "table">("chart");
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [copiedMd, setCopiedMd] = useState(false);
+
+  // Load semantic graph tables + Crosswalk previews once for Builder join suggestions
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      loadCatalogVariables(catalog.manifest),
+      loadCatalogEdges(catalog.manifest),
+      loadCrosswalkPreviews(catalog.manifest, catalog.nodes),
+    ])
+      .then(([vars, edges, previews]) => {
+        if (cancelled) return;
+        setAllVariables(vars);
+        setAllEdges(edges);
+        setCwPreviews(previews);
+      })
+      .catch(() => {
+        // Non-fatal: join suggestions simply stay empty if graph tables fail
+      })
+      .finally(() => {
+        if (!cancelled) setGraphLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [catalog.manifest, catalog.nodes]);
+
+  const joinSuggestions = useMemo(
+    () =>
+      findJoinSuggestions(
+        selectedDatasetKey,
+        catalog.nodes,
+        allVariables,
+        allEdges,
+        cwPreviews
+      ),
+    [allEdges, allVariables, catalog.nodes, cwPreviews, selectedDatasetKey]
+  );
+
+  const activeJoinSuggestion: JoinSuggestion | null = useMemo(() => {
+    if (!selectedJoinPair) return null;
+    return (
+      joinSuggestions.find(
+        (s) => `${s.targetNodeKey}::${s.classification}` === selectedJoinPair
+      ) || null
+    );
+  }, [joinSuggestions, selectedJoinPair]);
+
+  // Apply ?dataset=...&join=...&on=... handoff once suggestions load
+  useEffect(() => {
+    if (initializedUrlJoin || !initialJoinKey || joinSuggestions.length === 0) return;
+    const match =
+      joinSuggestions.find(
+        (s) =>
+          s.targetNodeKey === initialJoinKey &&
+          (!initialJoinOn || s.classification === initialJoinOn)
+      ) || joinSuggestions.find((s) => s.targetNodeKey === initialJoinKey);
+    if (match) {
+      setSelectedJoinPair(`${match.targetNodeKey}::${match.classification}`);
+      setMode("builder");
+      setActiveOutputTab("table");
+      setInitializedUrlJoin(true);
+    }
+  }, [initialJoinKey, initialJoinOn, initializedUrlJoin, joinSuggestions]);
+
+  // Decode shared URL safely WITHOUT auto-executing (one-shot per distinct ?share= value)
+  useEffect(() => {
+    if (!sharedParam || lastHydratedShareRef.current === sharedParam) return;
+    lastHydratedShareRef.current = sharedParam;
+    decodeShareState(sharedParam)
+      .then((decoded) => {
+        suppressNextAutoJoinSqlRef.current = true;
+        setSpec(decoded);
+        if (decoded.sourceNodeKey) setSelectedDatasetKey(decoded.sourceNodeKey);
+        if (decoded.joinNodeKey && decoded.joinOn) {
+          setSelectedJoinPair(`${decoded.joinNodeKey}::${decoded.joinOn}`);
+        } else {
+          setSelectedJoinPair("");
+        }
+        setMode("builder");
+        setPendingShareConfirm(true);
+      })
+      .catch((err) => {
+        setExecError(
+          new VistaQueryError(
+            "DUCKDB_SQL_ERROR",
+            `Enlace compartido inválido: ${(err as Error).message}`
+          )
+        );
+      });
+  }, [sharedParam]);
+
+  // Load selected published View in gallery mode (supports multi-table published views)
+  useEffect(() => {
+    if (sharedParam || !activeViewKey || mode !== "gallery") return;
+    const vNode = viewNodes.find((n) => n.node_key === activeViewKey);
+    if (!vNode) return;
+    let cancelled = false;
+    setLoadedViewKey("");
+    loadDocItem(catalog.manifest, vNode).then((doc) => {
+      if (cancelled || !doc) return;
+      const extracted = extractViewSpecFromDoc(doc, vNode.title);
+      setSpec(extracted);
+      if (extracted.sourceNodeKey) {
+        setSelectedDatasetKey(extracted.sourceNodeKey);
+      }
+      if (extracted.joinNodeKey && extracted.joinOn) {
+        setSelectedJoinPair(`${extracted.joinNodeKey}::${extracted.joinOn}`);
+      } else {
+        setSelectedJoinPair("");
+      }
+      if (extracted.geojson.trim()) setActiveOutputTab("map");
+      else if (extracted.vegaLite.trim()) setActiveOutputTab("chart");
+      else setActiveOutputTab("table");
+      setLoadedViewKey(activeViewKey);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeViewKey, catalog.manifest, mode, viewNodes, sharedParam]);
+
+  // Load primary dataset metadata, distributions, and preview (honoring activeJoinSuggestion.sourceResourceName)
+  useEffect(() => {
+    const dNode = catalog.nodes.find((n) => n.node_key === selectedDatasetKey);
+    if (!dNode) {
+      setDatasetInfo(null);
+      return;
+    }
+    if (isRestrictedNode(dNode)) {
+      setDatasetInfo(null);
+      setExecError(
+        new VistaQueryError(
+          "SECURITY_BLOCKED",
+          `${dNode.node_key} es un recurso restringido (${dNode.access_tier_hint || dNode.access_rights}); no permite consultas directas en navegador.`
+        )
+      );
+      return;
+    }
+    let cancelled = false;
+    Promise.all([
+      loadDocItem(catalog.manifest, dNode),
+      loadPreviewItem(catalog.manifest, dNode),
+    ]).then(([doc, preview]) => {
+      if (cancelled) return;
+      setDatasetInfo(
+        buildDatasetOption(dNode, doc, preview, activeJoinSuggestion?.sourceResourceName || null)
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeJoinSuggestion?.sourceResourceName, catalog.manifest, catalog.nodes, selectedDatasetKey]);
+
+  // Load right dataset metadata, distributions, and preview when a semantic join is selected
+  useEffect(() => {
+    setRightDatasetInfo(null);
+    if (!activeJoinSuggestion) {
+      return;
+    }
+    const rNode = catalog.nodes.find((n) => n.node_key === activeJoinSuggestion.targetNodeKey);
+    if (!rNode || isRestrictedNode(rNode)) {
+      return;
+    }
+    let cancelled = false;
+    Promise.all([
+      loadDocItem(catalog.manifest, rNode),
+      loadPreviewItem(catalog.manifest, rNode),
+    ]).then(([doc, preview]) => {
+      if (cancelled) return;
+      setRightDatasetInfo(
+        buildDatasetOption(rNode, doc, preview, activeJoinSuggestion.targetResourceName || null)
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeJoinSuggestion, catalog.manifest, catalog.nodes]);
+
+  // Auto-generate deterministic JOIN SQL ONLY in builder mode when both descriptors match activeJoinSuggestion & resourceName
+  useEffect(() => {
+    if (mode !== "builder" || !activeJoinSuggestion || !datasetInfo || !rightDatasetInfo) {
+      return;
+    }
+    if (
+      datasetInfo.node.node_key !== activeJoinSuggestion.sourceNodeKey ||
+      rightDatasetInfo.node.node_key !== activeJoinSuggestion.targetNodeKey ||
+      datasetInfo.resourceName !== (activeJoinSuggestion.sourceResourceName || "") ||
+      rightDatasetInfo.resourceName !== (activeJoinSuggestion.targetResourceName || "")
+    ) {
+      return;
+    }
+    if (suppressNextAutoJoinSqlRef.current) {
+      suppressNextAutoJoinSqlRef.current = false;
+      return;
+    }
+    const leftTbl = safeSqlTableName(datasetInfo.node.bundle_slug, "left_dataset");
+    const rightTbl = safeSqlTableName(rightDatasetInfo.node.bundle_slug, "right_dataset");
+    const joinSql = buildJoinSql(activeJoinSuggestion, leftTbl, rightTbl);
+    setSpec((prev) => ({
+      ...prev,
+      title: `Cruce: ${datasetInfo.node.title} × ${rightDatasetInfo.node.title}`,
+      sourceNodeKey: datasetInfo.node.node_key,
+      joinNodeKey: rightDatasetInfo.node.node_key,
+      joinOn: activeJoinSuggestion.classification,
+      sql: joinSql,
+    }));
+  }, [activeJoinSuggestion, datasetInfo, mode, rightDatasetInfo]);
+
+  const syncChartFields = (columns: string[]) => {
+    if (columns.length === 0) {
+      setXField("");
+      setYField("");
+      setColorField("");
+      return;
+    }
+    setXField((prev) => (prev && columns.includes(prev) ? prev : columns[0] || ""));
+    setYField((prev) =>
+      prev && columns.includes(prev) ? prev : columns[1] || columns[0] || ""
+    );
+    setColorField((prev) => (prev && columns.includes(prev) ? prev : ""));
+  };
+
+  const executeView = async () => {
+    if (!datasetInfo) return;
+    if (isRestrictedNode(datasetInfo.node)) {
+      setExecError(
+        new VistaQueryError(
+          "SECURITY_BLOCKED",
+          `${datasetInfo.node.node_key} es restringido (${datasetInfo.node.access_tier_hint || datasetInfo.node.access_rights}); ejecución bloqueada.`
+        )
+      );
+      return;
+    }
+    if (selectedJoinPair && !activeJoinSuggestion) {
+      setExecError(
+        new VistaQueryError(
+          "DUCKDB_SQL_ERROR",
+          graphLoaded
+            ? "El cruce indicado no está disponible o ya no coincide con el grafo semántico actual."
+            : "Cargando grafo semántico y Crosswalks para el cruce; inténtalo en un instante."
+        )
+      );
+      return;
+    }
+    if (activeJoinSuggestion) {
+      if (!activeJoinSuggestion.strictAllowed && !allowCloseMatch) {
+        setExecError(
+          new VistaQueryError(
+            "SECURITY_BLOCKED",
+            `Cruce estricto bloqueado sobre ${activeJoinSuggestion.classification}: falta un Crosswalk compatible. Marca "Permitir cruce aproximado (skos:closeMatch)" si deseas continuar explícitamente.`
+          )
+        );
+        return;
+      }
+      if (
+        !rightDatasetInfo ||
+        datasetInfo.node.node_key !== activeJoinSuggestion.sourceNodeKey ||
+        rightDatasetInfo.node.node_key !== activeJoinSuggestion.targetNodeKey ||
+        datasetInfo.resourceName !== (activeJoinSuggestion.sourceResourceName || "") ||
+        rightDatasetInfo.resourceName !== (activeJoinSuggestion.targetResourceName || "")
+      ) {
+        setExecError(
+          new VistaQueryError(
+            "DUCKDB_SQL_ERROR",
+            "Cargando metadatos del dataset a cruzar; inténtalo de nuevo en un instante."
+          )
+        );
+        return;
+      }
+      if (isRestrictedNode(rightDatasetInfo.node)) {
+        setExecError(
+          new VistaQueryError(
+            "SECURITY_BLOCKED",
+            `${rightDatasetInfo.node.node_key} es restringido; cruce bloqueado.`
+          )
+        );
+        return;
+      }
+    }
+
+    setPendingShareConfirm(false);
+    setRunning(true);
+    setExecError(null);
+    setResult(null);
+    try {
+      if (activeJoinSuggestion && rightDatasetInfo) {
+        const leftTbl = safeSqlTableName(datasetInfo.node.bundle_slug, "left_dataset");
+        let rightTbl = safeSqlTableName(rightDatasetInfo.node.bundle_slug, "right_dataset");
+        if (rightTbl === leftTbl) rightTbl = `${rightTbl}_right`;
+
+        const tables: TableSourceSpec[] = [
+          {
+            tableName: leftTbl,
+            remoteUrl: datasetInfo.remoteUrl || undefined,
+            preview: datasetInfo.preview,
+            catalogAllowedUrls: datasetInfo.allowedUrls,
+          },
+          {
+            tableName: rightTbl,
+            remoteUrl: rightDatasetInfo.remoteUrl || undefined,
+            preview: rightDatasetInfo.preview,
+            catalogAllowedUrls: rightDatasetInfo.allowedUrls,
+          },
+        ];
+
+        if (activeJoinSuggestion.leftCrosswalkNodeKey) {
+          tables.push({
+            tableName: "cw_left",
+            preview: cwPreviews.get(activeJoinSuggestion.leftCrosswalkNodeKey) || null,
+            catalogAllowedUrls: new Set(),
+          });
+        }
+        if (activeJoinSuggestion.rightCrosswalkNodeKey) {
+          tables.push({
+            tableName: "cw_right",
+            preview: cwPreviews.get(activeJoinSuggestion.rightCrosswalkNodeKey) || null,
+            catalogAllowedUrls: new Set(),
+          });
+        }
+
+        const res = await runSandboxedQuery({
+          sql: spec.sql,
+          tables,
+          maxRemoteBytes: catalog.config.vistas.max_remote_bytes,
+          timeoutMs: catalog.config.vistas.query_timeout_ms,
+          maxRows: catalog.config.vistas.max_rows,
+        });
+        setResult(res);
+        syncChartFields(res.columns);
+      } else {
+        const res = await runSandboxedQuery({
+          sql: spec.sql,
+          tableName: datasetInfo.tableName,
+          remoteUrl: datasetInfo.remoteUrl || undefined,
+          preview: datasetInfo.preview,
+          catalogAllowedUrls: datasetInfo.allowedUrls,
+          maxRemoteBytes: catalog.config.vistas.max_remote_bytes,
+          timeoutMs: catalog.config.vistas.query_timeout_ms,
+          maxRows: catalog.config.vistas.max_rows,
+        });
+        setResult(res);
+        syncChartFields(res.columns);
+      }
+    } catch (err) {
+      if (err instanceof VistaQueryError) setExecError(err);
+      else setExecError(new VistaQueryError("DUCKDB_SQL_ERROR", (err as Error).message));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  // Auto-run ONLY for curated published views in gallery mode (NEVER for ?share= URLs!)
+  useEffect(() => {
+    if (
+      mode !== "gallery" ||
+      sharedParam ||
+      pendingShareConfirm ||
+      !activeViewKey ||
+      loadedViewKey !== activeViewKey ||
+      !datasetInfo ||
+      !spec.sql.trim()
+    ) {
+      return;
+    }
+    if (spec.sourceNodeKey && datasetInfo.node.node_key !== spec.sourceNodeKey) {
+      return;
+    }
+    if (selectedJoinPair) {
+      if (
+        !activeJoinSuggestion ||
+        !activeJoinSuggestion.strictAllowed ||
+        !rightDatasetInfo ||
+        datasetInfo.node.node_key !== activeJoinSuggestion.sourceNodeKey ||
+        rightDatasetInfo.node.node_key !== activeJoinSuggestion.targetNodeKey ||
+        datasetInfo.resourceName !== (activeJoinSuggestion.sourceResourceName || "") ||
+        rightDatasetInfo.resourceName !== (activeJoinSuggestion.targetResourceName || "")
+      ) {
+        return;
+      }
+    }
+    void executeView();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    mode,
+    sharedParam,
+    pendingShareConfirm,
+    activeViewKey,
+    loadedViewKey,
+    spec.sql,
+    spec.sourceNodeKey,
+    selectedJoinPair,
+    datasetInfo?.node.node_key,
+    datasetInfo?.resourceName,
+    rightDatasetInfo?.node.node_key,
+    rightDatasetInfo?.resourceName,
+    activeJoinSuggestion?.targetNodeKey,
+  ]);
+
+  const applyVisualChart = () => {
+    if (!xField || !yField) return;
+    const vegaObj: Record<string, unknown> = {
+      $schema: "https://vega.github.io/schema/vega-lite/v5.json",
+      description: spec.title,
+      data: { name: "table" },
+      mark: { type: chartType, tooltip: true },
+      encoding: {
+        x: { field: xField, type: "nominal", title: xField },
+        y: { field: yField, type: "quantitative", title: yField },
+        ...(colorField ? { color: { field: colorField, type: "nominal" } } : {}),
+      },
+    };
+    setSpec((prev) => ({ ...prev, vegaLite: JSON.stringify(vegaObj, null, 2) }));
+    setActiveOutputTab("chart");
+  };
+
+  const exportSpecSnapshot = (): ParsedViewSpec => ({
+    ...spec,
+    sourceNodeKey: selectedDatasetKey,
+    joinNodeKey: activeJoinSuggestion?.targetNodeKey ?? (selectedJoinPair ? spec.joinNodeKey : undefined),
+    joinOn: activeJoinSuggestion?.classification ?? (selectedJoinPair ? spec.joinOn : undefined),
+    sourceUrl: datasetInfo?.remoteUrl || "",
+  });
+
+  const handleCopyMarkdown = async () => {
+    const md = serializeViewToOdknMarkdown(exportSpecSnapshot());
+    await navigator.clipboard.writeText(md);
+    setCopiedMd(true);
+    setStatusMessage(
+      `Markdown ODKN copiado. Guárdalo en knowledge/bundles/${datasetInfo?.node.bundle_slug || "<bundle>"}/views/mi_vista.md`
+    );
+    setTimeout(() => setCopiedMd(false), 2000);
+  };
+
+  const handleDownloadMarkdown = () => {
+    const md = serializeViewToOdknMarkdown(exportSpecSnapshot());
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "vista.md";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleShareUrl = async () => {
+    try {
+      const encoded = await encodeShareState(
+        exportSpecSnapshot(),
+        catalog.config.vistas.max_share_url_bytes
+      );
+      lastHydratedShareRef.current = encoded;
+      const next = new URLSearchParams();
+      next.set("share", encoded);
+      setParams(next, { replace: true });
+      await navigator.clipboard.writeText(window.location.href);
+      setStatusMessage(
+        "Enlace compartido copiado al portapapeles (requerirá confirmación al abrirse externamente)."
+      );
+    } catch (err) {
+      setStatusMessage((err as Error).message);
+    }
+  };
+
+  const hasGeoOutput = Boolean(
+    spec.geojson.trim() ||
+      (result &&
+        result.columns.some((c) => /^(lat|latitud|latitude)$/i.test(c)) &&
+        result.columns.some((c) => /^(lon|lng|longitud|longitude)$/i.test(c)))
+  );
+
+  const nonBijectiveWarnings = useMemo(() => {
+    const warns: string[] = [];
+    if (activeJoinSuggestion && activeJoinSuggestion.nonBijectiveCardinalities.length > 0) {
+      warns.push(
+        `Crosswalk ${activeJoinSuggestion.crosswalkTitle || activeJoinSuggestion.crosswalkNodeKey} declara cardinalidad no biyectiva (${activeJoinSuggestion.nonBijectiveCardinalities.join(", ")}). Verifica posibles duplicaciones de filas al agregar.`
+      );
+    }
+    for (const w of datasetInfo?.doc?.inline_crosswalk_warnings || []) {
+      warns.push(
+        `${w.title} (${w.non_bijective_cardinalities.join(", ")}) sobre ${w.classification_node_key}`
+      );
+    }
+    for (const w of rightDatasetInfo?.doc?.inline_crosswalk_warnings || []) {
+      warns.push(
+        `${w.title} (${w.non_bijective_cardinalities.join(", ")}) sobre ${w.classification_node_key}`
+      );
+    }
+    return Array.from(new Set(warns));
+  }, [activeJoinSuggestion, datasetInfo?.doc, rightDatasetInfo?.doc]);
+
+  const joinPendingGraph = Boolean(selectedJoinPair && (!graphLoaded || !activeJoinSuggestion || !rightDatasetInfo));
+
+  const joinBlockedByStrictMode = Boolean(
+    activeJoinSuggestion && !activeJoinSuggestion.strictAllowed && !allowCloseMatch
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--dm-primary)]">
+            Vistas
+          </h1>
+          <p className="text-sm text-[var(--dm-text-muted)]">
+            Galería ejecutable y constructor interactivo sobre DuckDB-WASM, Vega-Lite y Leaflet (cargado bajo demanda).
+          </p>
+        </div>
+
+        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-medium">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedJoinPair("");
+              setAllowCloseMatch(false);
+              setPendingShareConfirm(false);
+              if (sharedParam) {
+                const next = new URLSearchParams();
+                if (activeViewKey) next.set("view", activeViewKey);
+                setParams(next, { replace: true });
+              }
+              setMode("gallery");
+            }}
+            className={`px-3 py-1.5 rounded-lg transition-colors ${
+              mode === "gallery" ? "bg-[var(--dm-primary)] text-white" : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            Galería ({viewNodes.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("builder")}
+            className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors ${
+              mode === "builder" ? "bg-[var(--dm-primary)] text-white" : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            Constructor
+          </button>
+        </div>
+      </div>
+
+      {pendingShareConfirm && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2 text-xs text-amber-900">
+          <div className="font-semibold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4" />
+            Vista importada desde enlace compartido — confirmación requerida
+          </div>
+          <p>
+            Por seguridad, el portal no ejecuta automáticamente consultas SQL ni gráficas provenientes de enlaces externos. Revisa el código debajo y pulsa <strong>Ejecutar</strong> si confías en su origen.
+          </p>
+          <button
+            type="button"
+            onClick={() => void executeView()}
+            disabled={running || joinPendingGraph || joinBlockedByStrictMode}
+            className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 disabled:opacity-50 text-white font-medium inline-flex items-center gap-1.5"
+          >
+            <Play className="w-3.5 h-3.5" />
+            {joinPendingGraph ? "Cargando cruce..." : "Confirmar y ejecutar"}
+          </button>
+        </div>
+      )}
+
+      {mode === "gallery" && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {viewNodes.map((vn) => {
+            const active = activeViewKey === vn.node_key;
+            return (
+              <button
+                key={vn.node_key}
+                type="button"
+                onClick={() => {
+                  setActiveViewKey(vn.node_key);
+                  setSelectedJoinPair("");
+                  setPendingShareConfirm(false);
+                  const next = new URLSearchParams();
+                  next.set("view", vn.node_key);
+                  setParams(next, { replace: true });
+                }}
+                className={`text-left rounded-xl border p-4 transition-all ${
+                  active
+                    ? "border-[var(--dm-accent)] bg-[var(--dm-neutral)] shadow-sm"
+                    : "border-slate-200 bg-white hover:border-[var(--dm-accent)]"
+                }`}
+              >
+                <div className="text-[11px] font-mono text-slate-400">{vn.bundle_slug}</div>
+                <div className="font-semibold text-sm text-slate-900 mt-0.5">{vn.title}</div>
+                <div className="text-xs text-slate-600 line-clamp-2 mt-1">{vn.summary}</div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {mode === "builder" && (
+        <section className="rounded-xl border border-[var(--dm-border)] bg-white p-5 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <label className="block space-y-1 text-xs">
+              <span className="font-semibold text-slate-700">Título de la vista</span>
+              <input
+                type="text"
+                value={spec.title}
+                onChange={(e) => setSpec((p) => ({ ...p, title: e.target.value }))}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+              />
+            </label>
+
+            <label className="block space-y-1 text-xs">
+              <span className="font-semibold text-slate-700">Dataset fuente (L0 / muestra local)</span>
+              <select
+                value={selectedDatasetKey}
+                onChange={(e) => {
+                  const key = e.target.value;
+                  suppressNextAutoJoinSqlRef.current = false;
+                  setSelectedDatasetKey(key);
+                  setSelectedJoinPair("");
+                  setAllowCloseMatch(false);
+                  if (sharedParam) setParams(new URLSearchParams(), { replace: true });
+                  setSpec((p) => ({
+                    ...p,
+                    sourceNodeKey: key,
+                    joinNodeKey: undefined,
+                    joinOn: undefined,
+                    sql: `-- source: ${key}\nSELECT * FROM dataset LIMIT 200;`,
+                  }));
+                }}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+              >
+                {datasetNodes.map((dn) => (
+                  <option key={dn.node_key} value={dn.node_key}>
+                    {dn.bundle_slug} · {dn.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {joinSuggestions.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-[var(--dm-surface-low)] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                  <GitMerge className="w-3.5 h-3.5 text-[var(--dm-accent)]" />
+                  Cruzar con otro dataset ({joinSuggestions.length} sugeridos)
+                </label>
+                {activeJoinSuggestion && (
+                  <span className="text-[11px] font-mono text-slate-600">
+                    {activeJoinSuggestion.sourceField} ↔ {activeJoinSuggestion.targetField} ·{" "}
+                    {activeJoinSuggestion.classification}
+                  </span>
+                )}
+              </div>
+
+              <select
+                value={selectedJoinPair}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  suppressNextAutoJoinSqlRef.current = false;
+                  setSelectedJoinPair(val);
+                  setAllowCloseMatch(false);
+                  if (sharedParam) setParams(new URLSearchParams(), { replace: true });
+                  if (!val) {
+                    setSpec((p) => ({
+                      ...p,
+                      joinNodeKey: undefined,
+                      joinOn: undefined,
+                      sql: `-- source: ${selectedDatasetKey}\nSELECT * FROM dataset LIMIT 200;`,
+                    }));
+                  }
+                }}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+              >
+                <option value="">Sin cruce (dataset único)</option>
+                {joinSuggestions.map((s) => {
+                  const tag =
+                    s.mode === "exact"
+                      ? "Exacto"
+                      : s.mode === "crosswalk"
+                        ? "Vía Crosswalk"
+                        : "Aproximado · closeMatch";
+                  return (
+                    <option
+                      key={`${s.targetNodeKey}::${s.classification}`}
+                      value={`${s.targetNodeKey}::${s.classification}`}
+                    >
+                      {s.targetBundleSlug} · {s.targetTitle} [{tag} · {s.classification}]
+                    </option>
+                  );
+                })}
+              </select>
+
+              {activeJoinSuggestion && !activeJoinSuggestion.strictAllowed && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2 text-xs text-amber-900">
+                  <div className="font-semibold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    Cruce aproximado sin Crosswalk compatible ({activeJoinSuggestion.sourcePredicate} /{" "}
+                    {activeJoinSuggestion.targetPredicate})
+                  </div>
+                  <p>
+                    Las claves comparadas no cuentan con correspondencia exacta ni un Crosswalk verificado del mismo tipo de dato. Activa la casilla si deseas ejecutarlo manualmente bajo tu criterio.
+                  </p>
+                  <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={allowCloseMatch}
+                      onChange={(e) => setAllowCloseMatch(e.target.checked)}
+                      className="rounded border-amber-400"
+                    />
+                    Permitir cruce aproximado (skos:closeMatch)
+                  </label>
+                </div>
+              )}
+
+              {activeJoinSuggestion && activeJoinSuggestion.mode === "crosswalk" && (
+                <div className="text-xs text-[var(--dm-primary)] bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                  Cruce verificado de 2 saltos mediante Crosswalk{" "}
+                  <strong>{activeJoinSuggestion.crosswalkTitle}</strong> (
+                  <code>{activeJoinSuggestion.crosswalkNodeKey}</code>).
+                </div>
+              )}
+            </div>
+          )}
+
+          {nonBijectiveWarnings.length > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-1 text-xs text-amber-900">
+              <div className="font-semibold flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4" />
+                Advertencia de cardinalidad no biyectiva
+              </div>
+              <ul className="list-disc pl-5 space-y-0.5">
+                {nonBijectiveWarnings.map((w, idx) => (
+                  <li key={idx}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {datasetInfo && !datasetInfo.corsOk && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <strong>Aviso de origen ({datasetInfo.node.bundle_slug}):</strong>{" "}
+              {datasetInfo.corsNote || "Esta distribución remota puede bloquear CORS en el navegador."}
+            </div>
+          )}
+
+          {rightDatasetInfo && !rightDatasetInfo.corsOk && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <strong>Aviso de origen ({rightDatasetInfo.node.bundle_slug}):</strong>{" "}
+              {rightDatasetInfo.corsNote || "Esta distribución remota puede bloquear CORS en el navegador."}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <label className="block space-y-1 text-xs">
+              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                <Code2 className="w-3.5 h-3.5" /> Consulta SQL (DuckDB-WASM)
+              </span>
+              <textarea
+                rows={7}
+                value={spec.sql}
+                onChange={(e) => setSpec((p) => ({ ...p, sql: e.target.value }))}
+                className="w-full p-3 rounded-lg border border-slate-300 font-mono text-xs bg-slate-950 text-slate-100"
+              />
+            </label>
+
+            <label className="block space-y-1 text-xs">
+              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                <BarChart3 className="w-3.5 h-3.5" /> Especificación Vega-Lite (JSON)
+              </span>
+              <textarea
+                rows={7}
+                value={spec.vegaLite}
+                onChange={(e) => setSpec((p) => ({ ...p, vegaLite: e.target.value }))}
+                placeholder='{"mark": "bar", "encoding": {"x": {"field": "col1", "type": "nominal"}, "y": {"field": "col2", "type": "quantitative"}}}'
+                className="w-full p-3 rounded-lg border border-slate-300 font-mono text-xs bg-slate-950 text-slate-100"
+              />
+            </label>
+          </div>
+
+          {result && result.columns.length > 0 && (
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 flex flex-wrap items-end gap-3 text-xs">
+              <label className="space-y-1">
+                <span className="block text-slate-600 font-medium">Tipo de gráfica</span>
+                <select
+                  value={chartType}
+                  onChange={(e) => setChartType(e.target.value as typeof chartType)}
+                  className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                >
+                  <option value="bar">Barras</option>
+                  <option value="line">Líneas</option>
+                  <option value="point">Dispersión</option>
+                  <option value="area">Área</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="block text-slate-600 font-medium">Eje X</span>
+                <select
+                  value={xField}
+                  onChange={(e) => setXField(e.target.value)}
+                  className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                >
+                  {result.columns.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="block text-slate-600 font-medium">Eje Y</span>
+                <select
+                  value={yField}
+                  onChange={(e) => setYField(e.target.value)}
+                  className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                >
+                  {result.columns.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="block text-slate-600 font-medium">Color (opcional)</span>
+                <select
+                  value={colorField}
+                  onChange={(e) => setColorField(e.target.value)}
+                  className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                >
+                  <option value="">Ninguno</option>
+                  {result.columns.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={applyVisualChart}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-medium"
+              >
+                Aplicar gráfica
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => void executeView()}
+              disabled={running || joinBlockedByStrictMode}
+              className="px-4 py-2 rounded-lg bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5"
+            >
+              <Play className="w-3.5 h-3.5" />
+              {running ? "Ejecutando DuckDB-WASM..." : "Ejecutar consulta"}
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => void handleCopyMarkdown()}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-300 text-slate-700 inline-flex items-center gap-1.5"
+              >
+                {copiedMd ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                Copiar Markdown ODKN
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadMarkdown}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-300 text-slate-700 inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Descargar .md
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareUrl()}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-300 text-slate-700 inline-flex items-center gap-1.5"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                Compartir enlace
+              </button>
+            </div>
+          </div>
+
+          {statusMessage && (
+            <div className="text-xs text-[var(--dm-primary)] bg-[var(--dm-accent-soft)] border border-blue-200 rounded-lg px-3 py-2">
+              {statusMessage}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Output panel */}
+      <section className="rounded-2xl border border-[var(--dm-border)] bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">{spec.title}</h2>
+            {result && (
+              <div className="text-xs text-slate-500">
+                {result.rowCount} filas · {result.elapsedMs} ms
+                {result.truncatedPreview && (
+                  <span className="ml-2 px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">
+                    Muestra truncada (no es el dataset completo)
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 text-xs">
+            {spec.vegaLite.trim() && (
+              <button
+                type="button"
+                onClick={() => setActiveOutputTab("chart")}
+                className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1 font-medium ${
+                  activeOutputTab === "chart"
+                    ? "bg-[var(--dm-accent-soft)] text-[var(--dm-primary)]"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" /> Gráfica
+              </button>
+            )}
+            {hasGeoOutput && (
+              <button
+                type="button"
+                onClick={() => setActiveOutputTab("map")}
+                className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1 font-medium ${
+                  activeOutputTab === "map"
+                    ? "bg-[var(--dm-accent-soft)] text-[var(--dm-primary)]"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <MapIcon className="w-3.5 h-3.5" /> Mapa
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setActiveOutputTab("table")}
+              className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1 font-medium ${
+                activeOutputTab === "table"
+                  ? "bg-[var(--dm-accent-soft)] text-[var(--dm-primary)]"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" /> Tabla
+            </button>
+          </div>
+        </div>
+
+        {running && (
+          <div className="py-10 text-center text-sm text-slate-500">
+            Inicializando motor DuckDB-WASM (single-thread) y ejecutando consulta...
+          </div>
+        )}
+
+        {execError && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 space-y-2 text-xs text-red-900">
+            <div className="font-semibold">
+              Error [{execError.kind}]: {execError.message}
+            </div>
+            {execError.cliFallback && (
+              <div className="space-y-1">
+                <span className="text-red-800">Alternativa local en terminal:</span>
+                <pre className="p-2.5 rounded bg-slate-900 text-slate-100 overflow-x-auto">
+                  <code>{execError.cliFallback}</code>
+                </pre>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!running && !execError && (
+          <>
+            {activeOutputTab === "chart" && spec.vegaLite.trim() && result && (
+              <VegaChart specText={spec.vegaLite} rows={result.rows} />
+            )}
+
+            {activeOutputTab === "map" && hasGeoOutput && (
+              <LeafletMap
+                mapConfig={catalog.config.map}
+                geojsonText={spec.geojson}
+                rows={result?.rows || []}
+              />
+            )}
+
+            {activeOutputTab === "table" && result && (
+              <div className="overflow-x-auto border border-slate-200 rounded-lg max-h-96 overflow-y-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 sticky top-0 border-b border-slate-200">
+                    <tr>
+                      {result.columns.map((c) => (
+                        <th
+                          key={c}
+                          className="text-left px-3 py-2 font-semibold text-slate-700 whitespace-nowrap"
+                        >
+                          {c}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {result.rows.slice(0, 100).map((r, i) => (
+                      <tr key={i} className="hover:bg-slate-50">
+                        {result.columns.map((c) => (
+                          <td
+                            key={c}
+                            className="px-3 py-1.5 text-slate-700 whitespace-nowrap max-w-xs truncate"
+                          >
+                            {String(r[c] ?? "")}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
