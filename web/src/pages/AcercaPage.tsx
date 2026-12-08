@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { publicDiscoveryUrl, type CoreCatalogData } from "../lib/catalogClient";
+import { isSafeHttpUrl } from "../lib/urlSafety";
 
 interface AcercaPageProps {
   catalog: CoreCatalogData;
@@ -134,6 +135,7 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
                     <img
                       src={publicDiscoveryUrl(sup.logo_path)}
                       alt={sup.name}
+                      height={40}
                       className="h-10 w-auto max-w-[160px] object-contain shrink-0"
                     />
                   ) : (
@@ -155,11 +157,11 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
                     {sup.description && (
                       <p className="text-xs text-slate-600 leading-relaxed">{sup.description}</p>
                     )}
-                    {sup.url && (
+                    {sup.url && isSafeHttpUrl(sup.url) && (
                       <a
                         href={sup.url}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-block text-xs font-semibold text-[var(--dm-interactive)] hover:underline pt-0.5"
                       >
                         Visitar sitio ↗
@@ -195,6 +197,7 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
                   <img
                     src={publicDiscoveryUrl(inst.logo_path)}
                     alt={inst.full_name || inst.name}
+                    height={20}
                     className="h-5 w-auto max-w-[64px] object-contain"
                     loading="lazy"
                   />
@@ -224,11 +227,11 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
             >
               {copiedCite ? "Cita copiada ✓" : "Copiar cita"}
             </button>
-            {doiUrl && (
+            {doiUrl && isSafeHttpUrl(doiUrl) && (
               <a
                 href={doiUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="text-xs font-semibold text-[var(--dm-interactive)] hover:underline"
               >
                 Registro DOI ↗
@@ -247,14 +250,16 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
             clonar esta plantilla completa para construir un catálogo temático o institucional.
           </p>
           <div className="flex flex-wrap gap-3 pt-1">
-            <a
-              href={repoUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="px-4 py-2 rounded-lg bg-[var(--dm-interactive)] text-white text-xs font-semibold hover:opacity-95 transition"
-            >
-              Repositorio en GitHub ↗
-            </a>
+            {isSafeHttpUrl(repoUrl) && (
+              <a
+                href={repoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-lg bg-[var(--dm-interactive)] text-white text-xs font-semibold hover:opacity-95 transition"
+              >
+                Repositorio en GitHub ↗
+              </a>
+            )}
             <Link
               to="/documentacion"
               className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[var(--dm-primary)] hover:bg-slate-50 transition"

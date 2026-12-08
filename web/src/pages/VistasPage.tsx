@@ -37,11 +37,14 @@ import {
 } from "../lib/duckdbRuntime";
 import {
   buildJoinSql,
+  extractSharedConcepts,
   findJoinSuggestions,
+  loadClassificationPreviews,
   loadCrosswalkPreviews,
   resolveDistributionUrlForResource,
   safeSqlTableName,
   type JoinSuggestion,
+  type SharedConceptOption,
 } from "../lib/semanticJoins";
 import type {
   CatalogEdgeRow,
@@ -110,6 +113,7 @@ export default function VistasPage({ catalog }: Props) {
   const initialDatasetKey = params.get("dataset") || "";
   const initialJoinKey = params.get("join") || "";
   const initialJoinOn = params.get("on") || "";
+  const initialConceptCode = params.get("concept") || "";
   const sharedParam = params.get("share") || "";
 
   const [authorFilter, setAuthorFilter] = useState("");
@@ -171,8 +175,10 @@ export default function VistasPage({ catalog }: Props) {
   const [allVariables, setAllVariables] = useState<CatalogVariableRow[]>([]);
   const [allEdges, setAllEdges] = useState<CatalogEdgeRow[]>([]);
   const [cwPreviews, setCwPreviews] = useState<Map<string, PreviewItem | null>>(new Map());
+  const [clsPreviews, setClsPreviews] = useState<Map<string, PreviewItem | null>>(new Map());
   const [graphLoaded, setGraphLoaded] = useState(false);
   const [selectedJoinPair, setSelectedJoinPair] = useState<string>("");
+  const [selectedConceptCode, setSelectedConceptCode] = useState<string>(initialConceptCode);
   const [allowCloseMatch, setAllowCloseMatch] = useState(false);
   const [rightDatasetInfo, setRightDatasetInfo] = useState<DatasetOption | null>(null);
   const [initializedUrlJoin, setInitializedUrlJoin] = useState(false);
@@ -211,12 +217,14 @@ export default function VistasPage({ catalog }: Props) {
       loadCatalogVariables(catalog.manifest),
       loadCatalogEdges(catalog.manifest),
       loadCrosswalkPreviews(catalog.manifest, catalog.nodes),
+      loadClassificationPreviews(catalog.manifest, catalog.nodes),
     ])
-      .then(([vars, edges, previews]) => {
+      .then(([vars, edges, previews, classificationPreviews]) => {
         if (cancelled) return;
         setAllVariables(vars);
         setAllEdges(edges);
         setCwPreviews(previews);
+        setClsPreviews(classificationPreviews);
       })
       .catch(() => {
         // Non-fatal: join suggestions simply stay empty if graph tables fail
@@ -250,6 +258,60 @@ export default function VistasPage({ catalog }: Props) {
     );
   }, [joinSuggestions, selectedJoinPair]);
 
+  const sharedConceptOptions: SharedConceptOption[] = useMemo(() => {
+    if (!activeJoinSuggestion) return [];
+    const clsKey = activeJoinSuggestion.classification;
+    return extractSharedConcepts(
+      clsKey,
+      clsPreviews.get(clsKey),
+      catalog.nodes,
+      allEdges,
+      cwPreviews
+    );
+  }, [activeJoinSuggestion, allEdges, catalog.nodes, clsPreviews, cwPreviews]);
+
+  const activeSharedConcept: SharedConceptOption | null = useMemo(() => {
+    if (!selectedConceptCode) return null;
+    return sharedConceptOptions.find((c) => c.code === selectedConceptCode) || null;
+  }, [selectedConceptCode, sharedConceptOptions]);
+
+  // Keep URL query params reactive when navigating between /explorador?... links while mounted
+  const paramsKey = `${initialViewKey}|${initialDatasetKey}|${initialJoinKey}|${initialJoinOn}|${initialConceptCode}|${sharedParam}`;
+  const lastParamsKeyRef = useRef<string>(paramsKey);
+  useEffect(() => {
+    if (lastParamsKeyRef.current === paramsKey) return;
+    lastParamsKeyRef.current = paramsKey;
+    if (sharedParam) return;
+    if (initialDatasetKey) setSelectedDatasetKey(initialDatasetKey);
+    setSelectedConceptCode(initialConceptCode);
+    if (initialJoinKey) {
+      setInitializedUrlJoin(false);
+      setMode("builder");
+    } else if (initialDatasetKey) {
+      setSelectedJoinPair("");
+      setMode("builder");
+    } else if (initialViewKey) {
+      setActiveViewKey(initialViewKey);
+      setSelectedJoinPair("");
+      setMode("gallery");
+    }
+  }, [
+    initialConceptCode,
+    initialDatasetKey,
+    initialJoinKey,
+    initialViewKey,
+    paramsKey,
+    sharedParam,
+  ]);
+
+  // Keep activeViewKey valid when author/role filters narrow gallery views
+  useEffect(() => {
+    if (mode !== "gallery" || viewNodes.length === 0) return;
+    if (!viewNodes.some((v) => v.node_key === activeViewKey)) {
+      setActiveViewKey(viewNodes[0].node_key);
+    }
+  }, [activeViewKey, mode, viewNodes]);
+
   // Apply ?dataset=...&join=...&on=... handoff once suggestions load
   useEffect(() => {
     if (initializedUrlJoin || !initialJoinKey || joinSuggestions.length === 0) return;
@@ -260,6 +322,7 @@ export default function VistasPage({ catalog }: Props) {
           (!initialJoinOn || s.classification === initialJoinOn)
       ) || joinSuggestions.find((s) => s.targetNodeKey === initialJoinKey);
     if (match) {
+      suppressNextAutoJoinSqlRef.current = false;
       setSelectedJoinPair(`${match.targetNodeKey}::${match.classification}`);
       setMode("builder");
       setActiveOutputTab("table");
@@ -273,10 +336,12 @@ export default function VistasPage({ catalog }: Props) {
     lastHydratedShareRef.current = sharedParam;
     decodeShareState(sharedParam)
       .then((decoded) => {
-        suppressNextAutoJoinSqlRef.current = true;
+        const hasJoin = Boolean(decoded.joinNodeKey && decoded.joinOn);
+        suppressNextAutoJoinSqlRef.current = hasJoin;
         setSpec(decoded);
+        setSelectedConceptCode("");
         if (decoded.sourceNodeKey) setSelectedDatasetKey(decoded.sourceNodeKey);
-        if (decoded.joinNodeKey && decoded.joinOn) {
+        if (hasJoin) {
           setSelectedJoinPair(`${decoded.joinNodeKey}::${decoded.joinOn}`);
         } else {
           setSelectedJoinPair("");
@@ -304,11 +369,14 @@ export default function VistasPage({ catalog }: Props) {
     loadDocItem(catalog.manifest, vNode).then((doc) => {
       if (cancelled || !doc) return;
       const extracted = extractViewSpecFromDoc(doc, vNode.title);
+      const hasJoin = Boolean(extracted.joinNodeKey && extracted.joinOn);
+      suppressNextAutoJoinSqlRef.current = hasJoin;
       setSpec(extracted);
+      setSelectedConceptCode("");
       if (extracted.sourceNodeKey) {
         setSelectedDatasetKey(extracted.sourceNodeKey);
       }
-      if (extracted.joinNodeKey && extracted.joinOn) {
+      if (hasJoin) {
         setSelectedJoinPair(`${extracted.joinNodeKey}::${extracted.joinOn}`);
       } else {
         setSelectedJoinPair("");
@@ -399,16 +467,23 @@ export default function VistasPage({ catalog }: Props) {
     }
     const leftTbl = safeSqlTableName(datasetInfo.node.bundle_slug, "left_dataset");
     const rightTbl = safeSqlTableName(rightDatasetInfo.node.bundle_slug, "right_dataset");
-    const joinSql = buildJoinSql(activeJoinSuggestion, leftTbl, rightTbl);
+    const joinSql = buildJoinSql(
+      activeJoinSuggestion,
+      leftTbl,
+      rightTbl,
+      activeSharedConcept ? { code: activeSharedConcept.code, label: activeSharedConcept.label } : null
+    );
     setSpec((prev) => ({
       ...prev,
-      title: `Cruce: ${datasetInfo.node.title} × ${rightDatasetInfo.node.title}`,
+      title: activeSharedConcept
+        ? `Cruce (${activeSharedConcept.label}): ${datasetInfo.node.title} × ${rightDatasetInfo.node.title}`
+        : `Cruce: ${datasetInfo.node.title} × ${rightDatasetInfo.node.title}`,
       sourceNodeKey: datasetInfo.node.node_key,
       joinNodeKey: rightDatasetInfo.node.node_key,
       joinOn: activeJoinSuggestion.classification,
       sql: joinSql,
     }));
-  }, [activeJoinSuggestion, datasetInfo, mode, rightDatasetInfo]);
+  }, [activeJoinSuggestion, activeSharedConcept, datasetInfo, mode, rightDatasetInfo]);
 
   const syncChartFields = (columns: string[]) => {
     if (columns.length === 0) {
@@ -736,6 +811,7 @@ export default function VistasPage({ catalog }: Props) {
             type="button"
             onClick={() => {
               setSelectedJoinPair("");
+              setSelectedConceptCode("");
               setAllowCloseMatch(false);
               setPendingShareConfirm(false);
               if (sharedParam) {
@@ -843,6 +919,7 @@ export default function VistasPage({ catalog }: Props) {
                 onClick={() => {
                   setActiveViewKey(vn.node_key);
                   setSelectedJoinPair("");
+                  setSelectedConceptCode("");
                   setPendingShareConfirm(false);
                   const next = new URLSearchParams();
                   next.set("view", vn.node_key);
@@ -887,6 +964,7 @@ export default function VistasPage({ catalog }: Props) {
                   suppressNextAutoJoinSqlRef.current = false;
                   setSelectedDatasetKey(key);
                   setSelectedJoinPair("");
+                  setSelectedConceptCode("");
                   setAllowCloseMatch(false);
                   if (sharedParam) setParams(new URLSearchParams(), { replace: true });
                   setSpec((p) => ({
@@ -929,6 +1007,7 @@ export default function VistasPage({ catalog }: Props) {
                   const val = e.target.value;
                   suppressNextAutoJoinSqlRef.current = false;
                   setSelectedJoinPair(val);
+                  setSelectedConceptCode("");
                   setAllowCloseMatch(false);
                   if (sharedParam) setParams(new URLSearchParams(), { replace: true });
                   if (!val) {
@@ -988,6 +1067,54 @@ export default function VistasPage({ catalog }: Props) {
                   Cruce verificado de 2 saltos mediante Crosswalk{" "}
                   <strong>{activeJoinSuggestion.crosswalkTitle}</strong> (
                   <code>{activeJoinSuggestion.crosswalkNodeKey}</code>).
+                </div>
+              )}
+
+              {activeJoinSuggestion && sharedConceptOptions.length > 0 && (
+                <div className="rounded-lg border border-[var(--dm-border)] bg-white p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-[var(--dm-primary)]">
+                      Concepto compartido (sin memorizar códigos)
+                    </label>
+                    <span className="text-[11px] text-[var(--dm-text-muted)]">
+                      Filtra ambos datasets por concepto canónico vía crosswalk
+                    </span>
+                  </div>
+                  <select
+                    value={selectedConceptCode}
+                    onChange={(e) => {
+                      suppressNextAutoJoinSqlRef.current = false;
+                      setSelectedConceptCode(e.target.value);
+                    }}
+                    aria-label="Filtrar cruce por concepto compartido"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                  >
+                    <option value="">
+                      Todos los conceptos compartidos ({sharedConceptOptions.length})
+                    </option>
+                    {sharedConceptOptions.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  {activeSharedConcept && (
+                    <div className="text-[11px] text-[var(--dm-text-muted)] flex flex-wrap items-center gap-1.5">
+                      <span>Unificado automáticamente:</span>
+                      {activeSharedConcept.aliases.map((al) => (
+                        <span
+                          key={al}
+                          className="px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] font-mono text-[var(--dm-primary)]"
+                        >
+                          {al}
+                        </span>
+                      ))}
+                      <span>→</span>
+                      <strong className="text-[var(--dm-interactive)]">
+                        {activeSharedConcept.label}
+                      </strong>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

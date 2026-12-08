@@ -39,6 +39,7 @@ import type {
   PreviewItem,
 } from "../types/catalog";
 import { describeEntityTypeEs } from "../lib/dataspaceLabels";
+import { isSafeHttpUrl } from "../lib/urlSafety";
 import { GovernanceBadges } from "../components/GovernanceBadges";
 import { PreprocessedPaperChart } from "../components/PreprocessedPaperChart";
 
@@ -148,30 +149,48 @@ export function ConceptDetailPage({ catalog }: Props) {
   const viewPreview =
     node.okf_type === "View" ? catalog.viewPreviews?.items?.[node.node_key] : undefined;
 
-  // Capability-aware reproducible Python (`datos-bo`) + CLI snippet
-  const primaryDist = doc?.distributions?.[0];
-  const primaryRef = primaryDist?.ref || "";
-  const primaryPath = primaryDist?.path || "";
+  // Capability-aware reproducible Python (`datos-bo`) + CLI snippet (scans all distributions)
+  const distList = doc?.distributions || [];
+  const isDirectTabularDist = (d: (typeof distList)[number]): boolean => {
+    const ref = (d.ref || "").toLowerCase();
+    const mt = (d.media_type || "").toLowerCase();
+    if (ref.includes(".zip") || ref.includes("kaggle.com")) return false;
+    if (d.path && (d.path.toLowerCase().endsWith(".csv") || d.path.toLowerCase().endsWith(".parquet"))) {
+      return true;
+    }
+    return (
+      ref.startsWith("https://") &&
+      (ref.includes(".csv") || ref.includes(".parquet") || mt.includes("csv") || mt.includes("parquet"))
+    );
+  };
+  const directDistIndex = distList.findIndex(isDirectTabularDist);
+  const selectedDist = directDistIndex >= 0 ? distList[directDistIndex] : distList[0];
+  const primaryRef = selectedDist?.ref || "";
   const isZip = primaryRef.toLowerCase().includes(".zip");
   const isKaggle = primaryRef.toLowerCase().includes("kaggle.com");
   const isParquet =
     primaryRef.toLowerCase().includes(".parquet") ||
-    (primaryDist?.media_type || "").toLowerCase().includes("parquet");
+    (selectedDist?.media_type || "").toLowerCase().includes("parquet");
   const isTabularDirect =
     !isRestrictedTier &&
-    !isZip &&
-    !isKaggle &&
-    (node.okf_type === "Dataset" || node.okf_type === "Classification") &&
-    (Boolean(primaryPath) ||
-      Boolean(
-        primaryRef.startsWith("https://") &&
-          (primaryRef.toLowerCase().includes(".csv") ||
-            isParquet ||
-            (primaryDist?.media_type || "").toLowerCase().includes("csv"))
-      ));
+    directDistIndex >= 0 &&
+    (node.okf_type === "Dataset" || node.okf_type === "Classification");
+  const matchedAccResourceId = selectedDist
+    ? doc?.access_descriptor?.resources?.find(
+        (r) =>
+          r.distribution_ref &&
+          (r.distribution_ref === selectedDist.ref || r.distribution_ref === selectedDist.path)
+      )?.id
+    : undefined;
+  const resourceSelector =
+    selectedDist?.name || matchedAccResourceId || selectedDist?.path || selectedDist?.ref;
+  const resourceArg =
+    directDistIndex > 0 && resourceSelector
+      ? `, resource="${resourceSelector.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+      : "";
 
   const pythonSnippet = isTabularDirect
-    ? `import datos_bo as db\n\n# Cargar datos tabulares en 1 línea (con verificación ODKN)\ndf = db.load("${node.node_key}", as_df=True)\nprint(df.head())`
+    ? `import datos_bo as db\n\n# Cargar datos tabulares en 1 línea (con verificación ODKN)\ndf = db.load("${node.node_key}"${resourceArg}, as_df=True)\nprint(df.head())`
     : `import datos_bo as db\n\n# Consultar ficha y distribuciones (${isZip ? "archivo ZIP remoto" : isKaggle ? "origen Kaggle" : describeEntityTypeEs(node.okf_type)})\ninfo = db.get("${node.node_key}")\nprint(info["distributions"])`;
 
   const cliSnippet =
@@ -347,11 +366,11 @@ export function ConceptDetailPage({ catalog }: Props) {
                     <span className="px-2 py-0.5 rounded-[2px] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] text-[var(--dm-primary)] font-medium">
                       {ROLE_LABELS[a.role] || a.role}
                     </span>
-                    {a.uri && (
+                    {a.uri && isSafeHttpUrl(a.uri) && (
                       <a
                         href={a.uri}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="text-[var(--dm-text-muted)] hover:text-[var(--dm-interactive)]"
                         title={a.uri}
                       >
@@ -493,13 +512,13 @@ export function ConceptDetailPage({ catalog }: Props) {
               <p className="text-xs text-[var(--dm-text)] bg-[var(--dm-surface-low)] border border-[var(--dm-border-subtle)] p-3 rounded-[2px] leading-relaxed break-words">
                 {apaCitation}
               </p>
-              {catalog.config.doi_url && (
+              {catalog.config.doi_url && isSafeHttpUrl(catalog.config.doi_url) && (
                 <div className="text-[11px] text-[var(--dm-text-muted)]">
                   DOI del catálogo:{" "}
                   <a
                     href={catalog.config.doi_url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="text-[var(--dm-interactive)] hover:underline font-mono"
                   >
                     {catalog.config.doi_url}
@@ -881,16 +900,20 @@ export function ConceptDetailPage({ catalog }: Props) {
                         >
                           {peerKey}
                         </Link>
-                      ) : e.target_iri ? (
+                      ) : e.target_iri && isSafeHttpUrl(e.target_iri) ? (
                         <a
                           href={e.target_iri}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-[var(--dm-interactive)] hover:underline inline-flex items-center gap-1 truncate max-w-md"
                         >
                           {e.target_label || e.target_iri}{" "}
                           <ExternalLink className="w-3 h-3 shrink-0" />
                         </a>
+                      ) : e.target_iri ? (
+                        <span className="font-mono text-[var(--dm-text-muted)] truncate max-w-md">
+                          {e.target_label || e.target_iri}
+                        </span>
                       ) : null}
                     </li>
                   );

@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
+  Activity,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   Filter,
@@ -13,7 +15,11 @@ import {
 } from "lucide-react";
 import type { CoreCatalogData } from "../lib/catalogClient";
 import { loadCatalogEdges } from "../lib/catalogClient";
-import type { CatalogSearchEngine } from "../lib/searchEngine";
+import {
+  describeLifecycleEs,
+  describePeriodicityEs,
+  type CatalogSearchEngine,
+} from "../lib/searchEngine";
 import type { CatalogEdgeRow, CatalogNodeRow } from "../types/catalog";
 import { describeEntityTypeEs } from "../lib/dataspaceLabels";
 import { GovernanceBadges } from "../components/GovernanceBadges";
@@ -49,6 +55,13 @@ const ROLE_LABELS: Record<string, string> = {
   custodian: "Custodio",
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  active: "Activo (ODKN)",
+  draft: "Borrador",
+  deprecated: "Deprecado",
+  archived: "Archivado",
+};
+
 export function ExplorePage({ catalog, searchEngine }: Props) {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") || "";
@@ -57,6 +70,13 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
   const bundleSlug = params.get("bundle") || "";
   const author = params.get("author") || "";
   const role = params.get("role") || "";
+  const lifecycle = params.get("lifecycle") || "";
+  const periodicity = params.get("periodicity") || "";
+  const status = params.get("status") || "";
+  const yearFromRaw = params.get("from") || "";
+  const yearToRaw = params.get("to") || "";
+  const yearFrom = /^\d{4}$/.test(yearFromRaw) ? Number(yearFromRaw) : undefined;
+  const yearTo = /^\d{4}$/.test(yearToRaw) ? Number(yearToRaw) : undefined;
   const accessTier = params.get("tier") || "";
   const accessRights = params.get("rights") || "";
   const tlp = params.get("tlp") || "";
@@ -120,6 +140,11 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
         bundleSlug: bundleSlug || undefined,
         author: author || undefined,
         role: role || undefined,
+        lifecycle: lifecycle || undefined,
+        periodicity: periodicity || undefined,
+        status: status || undefined,
+        yearFrom,
+        yearTo,
         accessTier: accessTier || undefined,
         accessRights: accessRights || undefined,
         tlp: tlp || undefined,
@@ -146,6 +171,11 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
       bundleSlug,
       author,
       role,
+      lifecycle,
+      periodicity,
+      status,
+      yearFrom,
+      yearTo,
       accessTier,
       accessRights,
       tlp,
@@ -193,6 +223,13 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
     bundleSlug ? { key: "bundle", label: `Fuente: ${bundleSlug}` } : null,
     author ? { key: "author", label: `Autoría: ${author}` } : null,
     role ? { key: "role", label: `Rol: ${ROLE_LABELS[role] || role}` } : null,
+    lifecycle ? { key: "lifecycle", label: `Vigencia: ${describeLifecycleEs(lifecycle)}` } : null,
+    periodicity
+      ? { key: "periodicity", label: `Periodicidad: ${describePeriodicityEs(periodicity)}` }
+      : null,
+    status ? { key: "status", label: `Estado: ${STATUS_LABELS[status] || status}` } : null,
+    yearFrom !== undefined ? { key: "from", label: `Desde ${yearFrom}` } : null,
+    yearTo !== undefined ? { key: "to", label: `Hasta ${yearTo}` } : null,
     driftBucket ? { key: "drift", label: DRIFT_LABELS[driftBucket] || driftBucket } : null,
     validationStatus
       ? { key: "validation", label: VALIDATION_LABELS[validationStatus] || validationStatus }
@@ -206,7 +243,7 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
     hasTemporal ? { key: "temporal", label: "Cobertura temporal" } : null,
     hasBbox ? { key: "bbox", label: "Cobertura geográfica" } : null,
     hasDeclaredAttributions ? { key: "attributed", label: "Autoría declarada" } : null,
-    hasClassification ? { key: "classified", label: "Clasificación INE" } : null,
+    hasClassification ? { key: "classified", label: "Con clasificación semántica" } : null,
     directL0 ? { key: "direct", label: "Descarga directa L0" } : null,
     hasObservedProfile ? { key: "profiled", label: "Perfil observado" } : null,
     hasPreview ? { key: "preview", label: "Vista previa tabular" } : null,
@@ -276,7 +313,7 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
-        {/* 4 Collapsible Filter Accordions */}
+        {/* 5 Collapsible Filter Accordions */}
         <aside className="lg:col-span-1 owid-paper-sheet p-4 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-[var(--dm-border-subtle)]">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--dm-primary)] flex items-center gap-1.5">
@@ -339,6 +376,65 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
             />
           </AccordionSection>
 
+          <AccordionSection title="Temporalidad y Vigencia" defaultOpen>
+            <FacetGroup
+              title="Estado de serie / Vigencia"
+              entries={facets.lifecycle_state}
+              selected={lifecycle}
+              formatLabel={describeLifecycleEs}
+              onSelect={(v) => setParam("lifecycle", v)}
+            />
+            <FacetGroup
+              title="Periodicidad de actualización"
+              entries={facets.periodicity}
+              selected={periodicity}
+              formatLabel={describePeriodicityEs}
+              onSelect={(v) => setParam("periodicity", v)}
+            />
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--dm-text-subtle)] flex items-center gap-1">
+                <Calendar className="w-3 h-3" />
+                Rango de años
+                {facets.year_bounds.min && facets.year_bounds.max && (
+                  <span className="font-mono font-normal lowercase">
+                    ({facets.year_bounds.min}–{facets.year_bounds.max})
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <input
+                  type="number"
+                  min={1900}
+                  max={2100}
+                  value={yearFromRaw}
+                  onChange={(e) => setParam("from", e.target.value)}
+                  placeholder={facets.year_bounds.min ? String(facets.year_bounds.min) : "Desde"}
+                  aria-label="Año desde"
+                  className="w-full px-2 py-1 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] focus:bg-white text-xs font-mono focus:outline-none focus:border-[var(--dm-interactive)]"
+                />
+                <input
+                  type="number"
+                  min={1900}
+                  max={2100}
+                  value={yearToRaw}
+                  onChange={(e) => setParam("to", e.target.value)}
+                  placeholder={facets.year_bounds.max ? String(facets.year_bounds.max) : "Hasta"}
+                  aria-label="Año hasta"
+                  className="w-full px-2 py-1 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] focus:bg-white text-xs font-mono focus:outline-none focus:border-[var(--dm-interactive)]"
+                />
+              </div>
+            </div>
+            {Object.keys(facets.status).length > 1 && (
+              <FacetGroup
+                title="Estado de ciclo de vida (ODKN)"
+                entries={facets.status}
+                selected={status}
+                formatLabel={(k) => STATUS_LABELS[k] || k}
+                onSelect={(v) => setParam("status", v)}
+              />
+            )}
+          </AccordionSection>
+
           <AccordionSection title="Completitud Declarada">
             <p className="text-[11px] text-[var(--dm-text-muted)] leading-snug">
               Metadatos y contratos declarados en el descriptor ODKN del recurso.
@@ -369,7 +465,7 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
                 onChange={() => toggleFlag("bbox", hasBbox)}
               />
               <QualityToggle
-                label="Con clasificación INE DPA"
+                label="Con clasificación semántica"
                 count={facets.declared_counts.hasClassification}
                 checked={hasClassification}
                 onChange={() => toggleFlag("classified", hasClassification)}
@@ -401,13 +497,15 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
               formatLabel={(k) => VALIDATION_LABELS[k] || k}
               onSelect={(v) => setParam("validation", v)}
             />
-            <FacetGroup
-              title="Vigencia"
-              entries={facets.freshness}
-              selected={freshness}
-              formatLabel={(k) => FRESHNESS_LABELS[k] || k}
-              onSelect={(v) => setParam("freshness", v)}
-            />
+            {Object.keys(facets.freshness).length > 1 && (
+              <FacetGroup
+                title="Actualización / Pulso (is_stale)"
+                entries={facets.freshness}
+                selected={freshness}
+                formatLabel={(k) => FRESHNESS_LABELS[k] || k}
+                onSelect={(v) => setParam("freshness", v)}
+              />
+            )}
             <div className="space-y-1">
               <QualityToggle
                 label="Con perfil observado (.odkn/drift)"
@@ -540,6 +638,39 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
                           <span className="text-xs font-mono text-[var(--dm-text-subtle)]">
                             {hit.bundle_slug}
                           </span>
+                          {hit.lifecycle_state === "live" && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded-[2px] bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">
+                              <Activity className="w-3 h-3" />
+                              Serie viva
+                              {hit.periodicity ? ` · ${describePeriodicityEs(hit.periodicity).split(" ")[0]}` : ""}
+                              {hit.temporal_start_year ? ` (${hit.temporal_start_year}–actual)` : ""}
+                            </span>
+                          )}
+                          {hit.lifecycle_state === "snapshot" && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded-[2px] bg-slate-100 border border-slate-200 text-slate-700 font-semibold">
+                              <Calendar className="w-3 h-3" />
+                              Corte histórico
+                              {hit.temporal_start_year && hit.temporal_end_year
+                                ? hit.temporal_end_year !== hit.temporal_start_year
+                                  ? ` (${hit.temporal_start_year}–${hit.temporal_end_year})`
+                                  : ` (${hit.temporal_start_year})`
+                                : hit.temporal_end_year
+                                  ? ` (${hit.temporal_end_year})`
+                                  : hit.temporal_start_year
+                                    ? ` (${hit.temporal_start_year})`
+                                    : ""}
+                            </span>
+                          )}
+                          {hit.lifecycle_state === "stale" && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded-[2px] bg-amber-50 border border-amber-200 text-amber-800 font-bold">
+                              Desactualizado
+                            </span>
+                          )}
+                          {hit.lifecycle_state === "archived" && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded-[2px] bg-slate-100 border border-slate-300 text-slate-600 font-semibold">
+                              Archivado
+                            </span>
+                          )}
                           {hit.drift_bucket === "ok" && (
                             <span className="inline-flex items-center gap-1 text-[11px] text-[var(--dm-success)] font-bold">
                               <CheckCircle2 className="w-3 h-3" />

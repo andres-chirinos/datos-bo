@@ -109,6 +109,14 @@ export function resolveDistributionUrlForResource(
   };
 }
 
+export interface SharedConceptOption {
+  code: string;
+  canonicalName: string;
+  label: string;
+  aliases: string[];
+  classificationKey: string;
+}
+
 export async function loadCrosswalkPreviews(
   manifest: CatalogManifest,
   nodes: CatalogNodeRow[]
@@ -118,6 +126,116 @@ export async function loadCrosswalkPreviews(
     cwNodes.map(async (cw) => [cw.node_key, await loadPreviewItem(manifest, cw)] as const)
   );
   return new Map(entries);
+}
+
+export async function loadClassificationPreviews(
+  manifest: CatalogManifest,
+  nodes: CatalogNodeRow[]
+): Promise<Map<string, PreviewItem | null>> {
+  const clsNodes = nodes.filter(
+    (n) => n.okf_type === "Classification" || n.preview_pack !== null
+  );
+  const targetNodes = clsNodes.filter(
+    (n) => n.okf_type === "Classification" || n.node_key.endsWith(":departamentos")
+  );
+  const entries = await Promise.all(
+    targetNodes.map(async (cls) => [cls.node_key, await loadPreviewItem(manifest, cls)] as const)
+  );
+  return new Map(entries);
+}
+
+function formatSharedConceptLabel(classificationKey: string, canonicalName: string): string {
+  const clean = canonicalName.trim();
+  if (!clean) return canonicalName;
+  const lower = clean.toLowerCase();
+  if (classificationKey.endsWith(":departamentos")) {
+    return lower.startsWith("departamento") ? clean : `Departamento de ${clean}`;
+  }
+  if (classificationKey.endsWith(":municipios")) {
+    return lower.startsWith("municipio") ? clean : `Municipio de ${clean}`;
+  }
+  if (classificationKey.endsWith(":provincias")) {
+    return lower.startsWith("provincia") ? clean : `Provincia ${clean}`;
+  }
+  return clean;
+}
+
+export function extractSharedConcepts(
+  classificationKey: string,
+  classificationPreview: PreviewItem | null | undefined,
+  nodes: CatalogNodeRow[],
+  edges: CatalogEdgeRow[],
+  crosswalkPreviews: Map<string, PreviewItem | null> = new Map()
+): SharedConceptOption[] {
+  const linkedCwKeys = new Set(
+    edges
+      .filter((e) => e.target_node_key === classificationKey)
+      .map((e) => e.source_node_key)
+  );
+
+  const aliasesByCode = new Map<string, Set<string>>();
+  for (const cw of nodes) {
+    if (cw.okf_type !== "Crosswalk" || !linkedCwKeys.has(cw.node_key)) continue;
+    const preview = crosswalkPreviews.get(cw.node_key);
+    if (!preview || preview.rows.length === 0) continue;
+    const srcIdx = preview.columns.findIndex((c) => c.name === "source_code");
+    const tgtIdx = preview.columns.findIndex((c) => c.name === "target_code");
+    if (srcIdx < 0 || tgtIdx < 0) continue;
+    for (const row of preview.rows) {
+      const src = String(row[srcIdx] ?? "").trim();
+      const tgt = String(row[tgtIdx] ?? "").trim();
+      if (!src || !tgt) continue;
+      const set = aliasesByCode.get(tgt) || new Set<string>();
+      set.add(src);
+      aliasesByCode.set(tgt, set);
+    }
+  }
+
+  const out: SharedConceptOption[] = [];
+  if (classificationPreview && classificationPreview.rows.length > 0) {
+    const colNames = classificationPreview.columns.map((c) => c.name.toLowerCase());
+    let codeIdx = colNames.findIndex((c) =>
+      /^(codigo_ine|cod_ine|codigo|cod|code|id)$/.test(c)
+    );
+    if (codeIdx < 0) codeIdx = 0;
+
+    let labelIdx = colNames.findIndex((c) =>
+      /^(departamento|municipio|provincia|nombre|name|label|titulo|title|descripcion)$/.test(c)
+    );
+    if (labelIdx < 0) labelIdx = colNames.length > 1 ? 1 : 0;
+
+    const seen = new Set<string>();
+    for (const row of classificationPreview.rows) {
+      const code = String(row[codeIdx] ?? "").trim();
+      const canonicalName = String(row[labelIdx] ?? code).trim();
+      if (!code || seen.has(code)) continue;
+      seen.add(code);
+      const aliasSet = new Set<string>(aliasesByCode.get(code) || []);
+      if (canonicalName) aliasSet.add(canonicalName);
+      out.push({
+        code,
+        canonicalName,
+        label: formatSharedConceptLabel(classificationKey, canonicalName),
+        aliases: Array.from(aliasSet),
+        classificationKey,
+      });
+    }
+    return out;
+  }
+
+  // Fallback: derive unique target codes from linked crosswalks
+  for (const [code, aliasSet] of aliasesByCode.entries()) {
+    const aliases = Array.from(aliasSet);
+    const canonicalName = aliases[0] || code;
+    out.push({
+      code,
+      canonicalName,
+      label: formatSharedConceptLabel(classificationKey, canonicalName),
+      aliases,
+      classificationKey,
+    });
+  }
+  return out;
 }
 
 interface EligibleCrosswalk {
@@ -315,10 +433,21 @@ function normSqlExpr(alias: string, fieldName: string, fieldType: string, width:
   return `UPPER(TRIM(CAST(${alias}.${ident} AS VARCHAR)))`;
 }
 
+function escapeSqlLiteral(val: string): string {
+  return val.replace(/'/g, "''");
+}
+
+function sanitizeSqlComment(val: string): string {
+  return String(val ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .trim();
+}
+
 export function buildJoinSql(
   suggestion: JoinSuggestion,
   leftTable: string,
-  rightTable: string
+  rightTable: string,
+  conceptFilter?: { code: string; label: string } | null
 ): string {
   const lTbl = safeSqlTableName(leftTable, "left_dataset");
   let rTbl = safeSqlTableName(rightTable, "right_dataset");
@@ -332,52 +461,88 @@ export function buildJoinSql(
       ? 6
       : 0;
 
-  const header = [
-    `-- source: ${suggestion.sourceNodeKey} (${suggestion.sourcePredicate})`,
-    `-- right: ${suggestion.targetNodeKey} (${suggestion.targetPredicate})`,
-    `-- classification: ${suggestion.classification} (mode=${suggestion.mode})`,
-  ].join("\n");
+  const headerLines = [
+    `-- source: ${sanitizeSqlComment(suggestion.sourceNodeKey)} (${sanitizeSqlComment(suggestion.sourcePredicate)})`,
+    `-- right: ${sanitizeSqlComment(suggestion.targetNodeKey)} (${sanitizeSqlComment(suggestion.targetPredicate)})`,
+    `-- classification: ${sanitizeSqlComment(suggestion.classification)} (mode=${sanitizeSqlComment(suggestion.mode)})`,
+  ];
+  if (conceptFilter?.code) {
+    headerLines.push(
+      `-- concepto compartido: ${sanitizeSqlComment(conceptFilter.label)} (resuelto automáticamente vía crosswalk sin memorizar código)`
+    );
+  }
+  const header = headerLines.join("\n");
+
+  const selectCols = conceptFilter?.code
+    ? `'${escapeSqlLiteral(sanitizeSqlComment(conceptFilter.label))}' AS concepto_compartido, a.*, b.*`
+    : `a.*, b.*`;
+  const cleanCode = conceptFilter?.code ? conceptFilter.code.trim() : "";
+  const codeLit = cleanCode ? `'${escapeSqlLiteral(cleanCode)}'` : "";
 
   const hasLeftCw = Boolean(suggestion.leftCrosswalkNodeKey);
   const hasRightCw = Boolean(suggestion.rightCrosswalkNodeKey);
 
   if (hasLeftCw && !hasRightCw) {
+    const whereClause = codeLit
+      ? `WHERE UPPER(TRIM(CAST(cw.target_code AS VARCHAR))) = UPPER(TRIM(${codeLit}))\n`
+      : "";
     return (
       `${header}\n` +
-      `SELECT a.*, b.*\n` +
+      `SELECT ${selectCols}\n` +
       `FROM "${lTbl}" a\n` +
       `JOIN "cw_left" cw ON UPPER(TRIM(CAST(a.${lf} AS VARCHAR))) = UPPER(TRIM(CAST(cw.source_code AS VARCHAR)))\n` +
       `JOIN "${rTbl}" b ON ${normSqlExpr("b", suggestion.targetField, suggestion.targetFieldType, width)} = CAST(cw.target_code AS VARCHAR)\n` +
+      `${whereClause}` +
       `LIMIT 200;`
     );
   }
   if (hasRightCw && !hasLeftCw) {
+    const whereClause = codeLit
+      ? `WHERE UPPER(TRIM(CAST(cw.target_code AS VARCHAR))) = UPPER(TRIM(${codeLit}))\n`
+      : "";
     return (
       `${header}\n` +
-      `SELECT a.*, b.*\n` +
+      `SELECT ${selectCols}\n` +
       `FROM "${lTbl}" a\n` +
       `JOIN "cw_right" cw ON ${normSqlExpr("a", suggestion.sourceField, suggestion.sourceFieldType, width)} = CAST(cw.target_code AS VARCHAR)\n` +
       `JOIN "${rTbl}" b ON UPPER(TRIM(CAST(b.${rf} AS VARCHAR))) = UPPER(TRIM(CAST(cw.source_code AS VARCHAR)))\n` +
+      `${whereClause}` +
       `LIMIT 200;`
     );
   }
   if (hasLeftCw && hasRightCw) {
+    const whereClause = codeLit
+      ? `WHERE UPPER(TRIM(CAST(cwl.target_code AS VARCHAR))) = UPPER(TRIM(${codeLit}))\n`
+      : "";
     return (
       `${header}\n` +
-      `SELECT a.*, b.*\n` +
+      `SELECT ${selectCols}\n` +
       `FROM "${lTbl}" a\n` +
       `JOIN "cw_left" cwl ON UPPER(TRIM(CAST(a.${lf} AS VARCHAR))) = UPPER(TRIM(CAST(cwl.source_code AS VARCHAR)))\n` +
       `JOIN "cw_right" cwr ON CAST(cwl.target_code AS VARCHAR) = CAST(cwr.target_code AS VARCHAR)\n` +
       `JOIN "${rTbl}" b ON UPPER(TRIM(CAST(b.${rf} AS VARCHAR))) = UPPER(TRIM(CAST(cwr.source_code AS VARCHAR)))\n` +
+      `${whereClause}` +
       `LIMIT 200;`
     );
   }
 
+  let exactCompareLit = codeLit;
+  if (cleanCode) {
+    if (width > 0 && isNumericFieldType(suggestion.sourceFieldType) && /^\d+$/.test(cleanCode)) {
+      exactCompareLit = `'${escapeSqlLiteral(cleanCode.padStart(width, "0"))}'`;
+    } else if (!isNumericFieldType(suggestion.sourceFieldType)) {
+      exactCompareLit = `UPPER(TRIM(${codeLit}))`;
+    }
+  }
+  const whereClause = exactCompareLit
+    ? `WHERE ${normSqlExpr("a", suggestion.sourceField, suggestion.sourceFieldType, width)} = ${exactCompareLit}\n`
+    : "";
   return (
     `${header}\n` +
-    `SELECT a.*, b.*\n` +
+    `SELECT ${selectCols}\n` +
     `FROM "${lTbl}" a\n` +
     `JOIN "${rTbl}" b ON ${normSqlExpr("a", suggestion.sourceField, suggestion.sourceFieldType, width)} = ${normSqlExpr("b", suggestion.targetField, suggestion.targetFieldType, width)}\n` +
+    `${whereClause}` +
     `LIMIT 200;`
   );
 }

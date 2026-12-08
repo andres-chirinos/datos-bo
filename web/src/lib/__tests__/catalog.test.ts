@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CatalogSearchEngine,
+  classifyVariableDimension,
+  computeLifecycleState,
   foldSpanish,
   normalizeDriftBucket,
   VariableSearchEngine,
@@ -15,6 +17,7 @@ import {
   serializeViewToOdknMarkdown,
 } from "../viewContract";
 import { validateSafeSql } from "../duckdbRuntime";
+import { escapeHtml, isSafeHttpUrl } from "../urlSafety";
 import type {
   AttributionsIndex,
   BundleSummaryRow,
@@ -259,9 +262,120 @@ describe("CatalogSearchEngine (Spanish Typesense-like search + facets)", () => {
     ];
     const ve = new VariableSearchEngine(vars);
     expect(ve.search("codigo", { onlyClassified: true })).toHaveLength(1);
+    expect(ve.search("codigo", { classificationKey: "ine-dpa:municipios" })).toHaveLength(1);
+    expect(ve.search("codigo", { dimension: "classification" })).toHaveLength(1);
+    expect(ve.search("codigo", { dimension: "temporal" })).toHaveLength(0);
     expect(ve.search("codigo", { fieldType: "string" })).toHaveLength(1);
     expect(ve.search("codigo", { fieldType: "integer" })).toHaveLength(0);
     expect(ve.search("codigo", { bundleSlug: "bcb-semanal" })).toHaveLength(0);
+
+    // Multi-dimension classification beyond INE DPA (including snake_case & int/bigint)
+    expect(
+      classifyVariableDimension({
+        ...vars[0],
+        classification_node_key: null,
+        field_name: "denuncia_fecha_hora",
+        field_type: "string",
+      })
+    ).toBe("temporal");
+    expect(
+      classifyVariableDimension({
+        ...vars[0],
+        classification_node_key: null,
+        field_name: "M212A_MES",
+        field_type: "string",
+      })
+    ).toBe("temporal");
+    expect(
+      classifyVariableDimension({
+        ...vars[0],
+        classification_node_key: null,
+        field_name: "hecho_departamento",
+        field_type: "string",
+      })
+    ).toBe("geo");
+    expect(
+      classifyVariableDimension({
+        ...vars[0],
+        classification_node_key: null,
+        field_name: "total_casos",
+        field_type: "bigint",
+      })
+    ).toBe("numeric");
+  });
+
+  it("filters by temporality (yearFrom/yearTo, periodicity) and lifecycle state (live, snapshot, stale, archived)", () => {
+    expect(
+      computeLifecycleState({ status: "active", is_stale: false, temporal_start: "2015-01-01", temporal_end: null, periodicity: "P1W" })
+    ).toBe("live");
+    expect(
+      computeLifecycleState({ status: "active", is_stale: false, temporal_start: "2024-01-01", temporal_end: "2024-12-31", periodicity: "P1M" })
+    ).toBe("snapshot");
+    expect(
+      computeLifecycleState({ status: "active", is_stale: true, temporal_start: "2020-01-01", temporal_end: null, periodicity: "P1M" })
+    ).toBe("stale");
+    expect(
+      computeLifecycleState({ status: "deprecated", is_stale: false, temporal_start: "2010-01-01", temporal_end: "2015-12-31", periodicity: null })
+    ).toBe("archived");
+
+    const liveNode: CatalogNodeRow = {
+      ...SAMPLE_NODES[0],
+      node_key: "bcb-semanal:live",
+      temporal_start: "2015-01-01",
+      temporal_end: null,
+      periodicity: "P1W",
+      status: "active",
+      is_stale: false,
+    };
+    const snapshotNode: CatalogNodeRow = {
+      ...SAMPLE_NODES[0],
+      node_key: "bcb-semanal:censo2012",
+      title: "Corte 2012",
+      temporal_start: null,
+      temporal_end: "2012-12-31",
+      periodicity: null,
+      status: "active",
+      is_stale: false,
+    };
+    const archivedNode: CatalogNodeRow = {
+      ...SAMPLE_NODES[0],
+      node_key: "bcb-semanal:legacy",
+      title: "Serie Archivada",
+      temporal_start: "2008-01-01",
+      temporal_end: "2010-12-31",
+      periodicity: null,
+      status: "archived",
+      is_stale: false,
+    };
+
+    const engine = new CatalogSearchEngine(SAMPLE_BUNDLES, [liveNode, snapshotNode, archivedNode]);
+    expect(engine.search("", { lifecycle: "live", entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { lifecycle: "snapshot", entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { lifecycle: "archived", entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { periodicity: "P1W", entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { yearFrom: 2018, entityType: "Dataset" }).total).toBe(1);
+    expect(engine.search("", { yearFrom: 2011, yearTo: 2013, entityType: "Dataset" }).total).toBe(1);
+    // Null temporal_start with temporal_end=2012 must NOT match yearTo=2010
+    expect(engine.search("", { yearTo: 2010, entityType: "Dataset" }).total).toBe(1);
+    // Inverted range returns 0
+    expect(engine.search("", { yearFrom: 2024, yearTo: 2015, entityType: "Dataset" }).total).toBe(0);
+    // year_bounds must remain full available range even when yearFrom/yearTo are active
+    const filteredBounds = engine.search("", {
+      entityType: "Dataset",
+      yearFrom: 2018,
+      yearTo: 2024,
+    }).facets.year_bounds;
+    expect(filteredBounds).toEqual({ min: 2008, max: 2015 });
+  });
+
+  it("enforces safe HTTP(S) URLs and HTML escaping for tooltips/external links", () => {
+    expect(isSafeHttpUrl("https://datos.bo/info")).toBe(true);
+    expect(isSafeHttpUrl("http://example.org")).toBe(true);
+    expect(isSafeHttpUrl("javascript:alert(1)")).toBe(false);
+    expect(isSafeHttpUrl("data:text/html,<script>alert(1)</script>")).toBe(false);
+    expect(escapeHtml(`<a href="x">A & 'B'</a>`)).toBe(
+      "&lt;a href=&quot;x&quot;&gt;A &amp; &#39;B&#39;&lt;/a&gt;"
+    );
   });
 });
 
@@ -434,6 +548,7 @@ describe("viewContract security & round-trip", () => {
 
 import {
   buildJoinSql,
+  extractSharedConcepts,
   findJoinSuggestions,
   resolveDistributionUrlForResource,
 } from "../semanticJoins";
@@ -617,12 +732,67 @@ describe("semanticJoins (domain-agnostic exact, crosswalk & closeMatch guards)",
     expect(uni?.strictAllowed).toBe(false);
     expect(uni?.targetResourceName).toBe("institutos_carreras");
 
-    // SQL generation for 2-hop Crosswalk
+    // SQL generation for 2-hop Crosswalk + human-readable shared concept filter (without memorizing code 02)
     const sql = buildJoinSql(delitos!, "ine_dpa", "delitos_fiscalia");
     expect(sql).toContain('JOIN "cw_right" cw');
     expect(sql).toContain(
       'UPPER(TRIM(CAST(b."hecho_departamento" AS VARCHAR))) = UPPER(TRIM(CAST(cw.source_code AS VARCHAR)))'
     );
+
+    const deptPreview: PreviewItem = {
+      node_key: "ine-dpa:departamentos",
+      source_rel_path: "departamentos.csv",
+      columns: [
+        { name: "codigo_ine", logical_type: "string" },
+        { name: "departamento", logical_type: "string" },
+      ],
+      rows: [
+        ["02", "La Paz"],
+        ["05", "Potosí"],
+      ],
+      rows_sampled: 2,
+      truncated: false,
+    };
+    const sharedConcepts = extractSharedConcepts(
+      "ine-dpa:departamentos",
+      deptPreview,
+      nodes,
+      edges,
+      cwMap
+    );
+    const laPaz = sharedConcepts.find((c) => c.code === "02");
+    expect(laPaz?.label).toBe("Departamento de La Paz");
+    expect(laPaz?.aliases).toContain("LA PAZ");
+
+    const conceptSql = buildJoinSql(delitos!, "ine_dpa", "delitos_fiscalia", {
+      code: laPaz!.code,
+      label: "Departamento de La Paz\nDROP TABLE x;",
+    });
+    expect(conceptSql).toContain("'Departamento de La Paz DROP TABLE x;' AS concepto_compartido");
+    expect(conceptSql).toContain("WHERE UPPER(TRIM(CAST(cw.target_code AS VARCHAR))) = UPPER(TRIM('02'))");
+    expect(() =>
+      validateSafeSql(conceptSql, new Set(["ine_dpa", "delitos_fiscalia", "cw_right"]))
+    ).not.toThrow();
+
+    // Exact string join normalizes with UPPER(TRIM(...))
+    const fin = byTarget.get("financial-entities:dataset")!;
+    const exactStringSql = buildJoinSql(fin, "ine_dpa", "financial_entities", {
+      code: "02",
+      label: "Departamento de La Paz",
+    });
+    expect(exactStringSql).toContain("= UPPER(TRIM('02'))");
+
+    // Exact numeric join zero-pads unpadded code "2" -> "02"
+    const numericExactSql = buildJoinSql(
+      { ...fin, sourceFieldType: "integer" },
+      "financial_entities",
+      "ine_dpa",
+      {
+        code: "2",
+        label: "Departamento de La Paz",
+      }
+    );
+    expect(numericExactSql).toContain("= '02'");
 
     // Restricted Crosswalk (L2/NON_PUBLIC) MUST be skipped
     const restrictedNodes = nodes.map((n) =>
