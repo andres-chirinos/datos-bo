@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import embed from "vega-embed";
 import { expressionInterpreter } from "vega-interpreter";
 import { sanitizeVegaLiteSpec } from "../lib/viewContract";
+import { escapeHtml } from "../lib/urlSafety";
 
 interface Props {
   specText: string;
@@ -157,7 +158,7 @@ export function VegaChart({ specText, rows }: Props) {
       ast: true,
       expr: expressionInterpreter,
       loader: denyAllLoader as never,
-      tooltip: { sanitize: (v: unknown) => String(v ?? "") },
+      tooltip: { sanitize: (v: unknown) => escapeHtml(v) },
     })
       .then((res) => {
         viewCleanup = () => res.view.finalize();

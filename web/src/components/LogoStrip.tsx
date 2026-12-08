@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { publicDiscoveryUrl } from "../lib/catalogClient";
+import { isSafeHttpUrl } from "../lib/urlSafety";
 
 export interface LogoStripItem {
   name: string;
@@ -17,7 +18,17 @@ interface Props {
   showLabelWithLogo?: boolean;
 }
 
-function StripChip({ item, showLabelWithLogo }: { item: LogoStripItem; showLabelWithLogo?: boolean }) {
+function StripChip({
+  item,
+  showLabelWithLogo,
+  onImageLoad,
+  tabIndex,
+}: {
+  item: LogoStripItem;
+  showLabelWithLogo?: boolean;
+  onImageLoad?: () => void;
+  tabIndex?: number;
+}) {
   const inner = item.logoPath ? (
     <span
       title={item.subtitle || item.name}
@@ -26,6 +37,8 @@ function StripChip({ item, showLabelWithLogo }: { item: LogoStripItem; showLabel
       <img
         src={publicDiscoveryUrl(item.logoPath)}
         alt={item.subtitle || item.name}
+        height={28}
+        onLoad={onImageLoad}
         className="h-6 sm:h-7 w-auto max-w-[112px] object-contain"
         loading="lazy"
       />
@@ -46,17 +59,22 @@ function StripChip({ item, showLabelWithLogo }: { item: LogoStripItem; showLabel
 
   if (item.to) {
     return (
-      <Link to={item.to} className="shrink-0 focus:outline-none focus:ring-2 focus:ring-[var(--dm-interactive)] rounded-[2px]">
+      <Link
+        to={item.to}
+        tabIndex={tabIndex}
+        className="shrink-0 focus:outline-none focus:ring-2 focus:ring-[var(--dm-interactive)] rounded-[2px]"
+      >
         {inner}
       </Link>
     );
   }
-  if (item.href) {
+  if (item.href && isSafeHttpUrl(item.href)) {
     return (
       <a
         href={item.href}
         target="_blank"
-        rel="noreferrer"
+        rel="noopener noreferrer"
+        tabIndex={tabIndex}
         className="shrink-0 focus:outline-none focus:ring-2 focus:ring-[var(--dm-interactive)] rounded-[2px]"
       >
         {inner}
@@ -68,9 +86,9 @@ function StripChip({ item, showLabelWithLogo }: { item: LogoStripItem; showLabel
 
 /**
  * Adaptive institutional logo strip:
- * - Static centered flex row when items fit the viewport (<= marqueeThreshold or no overflow).
+ * - Static centered row when items fit the viewport (<= marqueeThreshold or no overflow).
  * - Smooth CSS marquee carousel when overflowing (> 3-4 items depending on screen width),
- *   pausing on hover/focus and disabling motion under `prefers-reduced-motion`.
+ *   pausing on hover/focus and disabling motion + duplicate track under `prefers-reduced-motion`.
  */
 export function LogoStrip({
   label,
@@ -82,27 +100,34 @@ export function LogoStrip({
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [shouldMarquee, setShouldMarquee] = useState(items.length > marqueeThreshold);
 
-  useEffect(() => {
-    const checkOverflow = () => {
-      if (items.length <= 3) {
-        setShouldMarquee(false);
-        return;
-      }
-      const container = containerRef.current;
-      const track = trackRef.current;
-      if (!container || !track) {
-        setShouldMarquee(items.length > marqueeThreshold);
-        return;
-      }
-      setShouldMarquee(track.scrollWidth > container.clientWidth + 8);
-    };
+  const checkOverflow = useCallback(() => {
+    if (items.length <= 3) {
+      setShouldMarquee(false);
+      return;
+    }
+    const container = containerRef.current;
+    const track = trackRef.current;
+    if (!container || !track) {
+      setShouldMarquee(items.length > marqueeThreshold);
+      return;
+    }
+    // Measure intrinsic unwrapped track width so shrinking viewport or lazy img loads can re-enable marquee
+    const childCount = track.children.length;
+    const intrinsicWidth =
+      Array.from(track.children).reduce(
+        (sum, child) => sum + (child as HTMLElement).getBoundingClientRect().width,
+        0
+      ) + Math.max(0, childCount - 1) * 12;
+    setShouldMarquee(intrinsicWidth > container.clientWidth + 8);
+  }, [items.length, marqueeThreshold]);
 
+  useEffect(() => {
     checkOverflow();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(checkOverflow);
     if (containerRef.current) ro.observe(containerRef.current);
     return () => ro.disconnect();
-  }, [items.length, marqueeThreshold]);
+  }, [checkOverflow]);
 
   if (items.length === 0) return null;
 
@@ -115,14 +140,30 @@ export function LogoStrip({
       <div ref={containerRef} className="relative overflow-hidden py-1">
         {shouldMarquee ? (
           <div className="owid-marquee-wrapper flex items-center gap-3 w-max">
-            <div ref={trackRef} className="flex items-center gap-3 shrink-0">
+            <div
+              ref={trackRef}
+              className="flex items-center gap-3 shrink-0 motion-reduce:flex-wrap motion-reduce:justify-center motion-reduce:shrink"
+            >
               {items.map((item) => (
-                <StripChip key={`a-${item.name}`} item={item} showLabelWithLogo={showLabelWithLogo} />
+                <StripChip
+                  key={`a-${item.name}`}
+                  item={item}
+                  showLabelWithLogo={showLabelWithLogo}
+                  onImageLoad={checkOverflow}
+                />
               ))}
             </div>
-            <div className="flex items-center gap-3 shrink-0" aria-hidden="true">
+            <div
+              className="flex items-center gap-3 shrink-0 motion-reduce:hidden"
+              aria-hidden="true"
+            >
               {items.map((item) => (
-                <StripChip key={`b-${item.name}`} item={item} showLabelWithLogo={showLabelWithLogo} />
+                <StripChip
+                  key={`b-${item.name}`}
+                  item={item}
+                  showLabelWithLogo={showLabelWithLogo}
+                  tabIndex={-1}
+                />
               ))}
             </div>
           </div>
@@ -132,7 +173,12 @@ export function LogoStrip({
             className="flex flex-wrap items-center justify-center gap-2.5"
           >
             {items.map((item) => (
-              <StripChip key={item.name} item={item} showLabelWithLogo={showLabelWithLogo} />
+              <StripChip
+                key={item.name}
+                item={item}
+                showLabelWithLogo={showLabelWithLogo}
+                onImageLoad={checkOverflow}
+              />
             ))}
           </div>
         )}

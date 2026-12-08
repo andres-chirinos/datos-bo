@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import type { CatalogEdgeRow, CatalogNodeRow } from "../types/catalog";
+import { isSafeHttpUrl } from "../lib/urlSafety";
 import { describeEntityTypeEs } from "../lib/dataspaceLabels";
 
 interface Props {
@@ -56,6 +57,7 @@ function computeClusteredLayout(
       includeExternal &&
       e.target_kind === "external_iri" &&
       e.target_iri &&
+      isSafeHttpUrl(e.target_iri) &&
       nodeKeySet.has(e.source_node_key) &&
       externalMap.size < 20
     ) {
@@ -363,9 +365,9 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
                   onMouseEnter={() => setHoveredId(n.id)}
                   onMouseLeave={() => setHoveredId(null)}
                   onClick={() => {
-                    if (n.isExternal && n.externalUrl) {
+                    if (n.isExternal && isSafeHttpUrl(n.externalUrl)) {
                       window.open(n.externalUrl, "_blank", "noopener,noreferrer");
-                    } else {
+                    } else if (!n.isExternal) {
                       setFullscreen(false);
                       navigate(`/concepto/${encodeURIComponent(n.id)}`);
                     }

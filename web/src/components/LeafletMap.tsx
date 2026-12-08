@@ -43,11 +43,11 @@ export function LeafletMap({ mapConfig, geojsonText, rows }: Props) {
     const map = L.map(el, {
       center: mapConfig.default_center,
       zoom: mapConfig.default_zoom,
+      attributionControl: false,
     });
     mapRef.current = map;
 
     L.tileLayer(mapConfig.tile_url, {
-      attribution: mapConfig.attribution,
       maxZoom: 19,
     }).addTo(map);
 
@@ -114,8 +114,11 @@ export function LeafletMap({ mapConfig, geojsonText, rows }: Props) {
     };
   }, [mapConfig, geojsonText, rows]);
 
+  const isOsm = /openstreetmap\.org/i.test(mapConfig.tile_url);
+  const plainAttribution = mapConfig.attribution.replace(/<[^>]*>/g, "").replace(/&copy;/gi, "©").trim();
+
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">{error}</div>
       )}
@@ -123,6 +126,21 @@ export function LeafletMap({ mapConfig, geojsonText, rows }: Props) {
         ref={containerRef}
         className="w-full h-[360px] rounded-xl border border-slate-200 overflow-hidden z-0"
       />
+      <div className="text-[11px] text-[var(--dm-text-subtle)] text-right">
+        Mapa:{" "}
+        {isOsm ? (
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-[var(--dm-interactive)]"
+          >
+            © OpenStreetMap contributors
+          </a>
+        ) : (
+          <span>{plainAttribution || "Cartografía abierta"}</span>
+        )}
+      </div>
     </div>
   );
 }
