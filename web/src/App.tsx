@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { HashRouter, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { loadCoreCatalog, type CoreCatalogData } from "./lib/catalogClient";
 import { CatalogSearchEngine } from "./lib/searchEngine";
 import { Layout } from "./components/Layout";
@@ -8,9 +8,16 @@ import { ExplorePage } from "./pages/ExplorePage";
 import { ConceptDetailPage } from "./pages/ConceptDetailPage";
 import { VariablesPage } from "./pages/VariablesPage";
 import { NodesPage } from "./pages/NodesPage";
+import { DocumentacionPage } from "./pages/DocumentacionPage";
+import { AcercaPage } from "./pages/AcercaPage";
 
-// Strictly lazy-loaded so DuckDB-WASM, Vega-Lite, and Leaflet never ship on Inicio/Explorar
+// Strictly lazy-loaded so DuckDB-WASM, Vega-Lite, and Leaflet never ship on Inicio/Buscador/Concepto
 const VistasPage = lazy(() => import("./pages/VistasPage"));
+
+function RedirectPreserveQuery({ to }: { to: string }) {
+  const location = useLocation();
+  return <Navigate to={`${to}${location.search}`} replace />;
+}
 
 export function App() {
   const [catalog, setCatalog] = useState<CoreCatalogData | null>(null);
@@ -23,7 +30,15 @@ export function App() {
   }, []);
 
   const searchEngine = useMemo(
-    () => (catalog ? new CatalogSearchEngine(catalog.bundles, catalog.nodes) : null),
+    () =>
+      catalog
+        ? new CatalogSearchEngine(
+            catalog.bundles,
+            catalog.nodes,
+            catalog.federation?.preflight_summary,
+            catalog.attributionsIndex
+          )
+        : null,
     [catalog]
   );
 
@@ -55,17 +70,18 @@ export function App() {
       <Routes>
         <Route element={<Layout catalog={catalog} />}>
           <Route index element={<HomePage catalog={catalog} searchEngine={searchEngine} />} />
-          <Route path="explorar" element={<ExplorePage searchEngine={searchEngine} />} />
-          <Route path="concepto/:nodeKey" element={<ConceptDetailPage catalog={catalog} />} />
-          <Route path="variables" element={<VariablesPage catalog={catalog} />} />
-          <Route path="nodos" element={<NodesPage catalog={catalog} />} />
           <Route
-            path="vistas"
+            path="buscador"
+            element={<ExplorePage catalog={catalog} searchEngine={searchEngine} />}
+          />
+          <Route path="explorar" element={<RedirectPreserveQuery to="/buscador" />} />
+          <Route
+            path="explorador"
             element={
               <Suspense
                 fallback={
                   <div className="py-12 text-center text-sm text-slate-500">
-                    Cargando estudio de Vistas (DuckDB-WASM + Vega-Lite + Leaflet)...
+                    Cargando Explorador interactivo (DuckDB-WASM + Vega-Lite + Leaflet)...
                   </div>
                 }
               >
@@ -73,6 +89,13 @@ export function App() {
               </Suspense>
             }
           />
+          <Route path="vistas" element={<RedirectPreserveQuery to="/explorador" />} />
+          <Route path="documentacion" element={<DocumentacionPage catalog={catalog} />} />
+          <Route path="acerca" element={<AcercaPage catalog={catalog} />} />
+          <Route path="concepto/:nodeKey" element={<ConceptDetailPage catalog={catalog} />} />
+          <Route path="variables" element={<VariablesPage catalog={catalog} />} />
+          <Route path="fuentes" element={<NodesPage catalog={catalog} />} />
+          <Route path="nodos" element={<NodesPage catalog={catalog} />} />
         </Route>
       </Routes>
     </HashRouter>

@@ -112,9 +112,38 @@ export default function VistasPage({ catalog }: Props) {
   const initialJoinOn = params.get("on") || "";
   const sharedParam = params.get("share") || "";
 
+  const [authorFilter, setAuthorFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+
+  const availableAuthors = useMemo(() => {
+    const set = new Set<string>();
+    for (const entry of Object.values(catalog.attributionsIndex?.by_node || {})) {
+      for (const a of entry.attributions || []) set.add(a.name);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [catalog.attributionsIndex]);
+
+  const matchesAttributionFilter = (nodeKey: string): boolean => {
+    if (!authorFilter && !roleFilter) return true;
+    const attrs = catalog.attributionsIndex?.by_node?.[nodeKey]?.attributions || [];
+    if (authorFilter && roleFilter) {
+      return attrs.some((a) => a.name === authorFilter && a.role === roleFilter);
+    }
+    if (authorFilter) return attrs.some((a) => a.name === authorFilter);
+    return attrs.some((a) => a.role === roleFilter);
+  };
+
+  const [selectedDatasetKey, setSelectedDatasetKey] = useState(
+    initialDatasetKey || "ine-dpa:departamentos"
+  );
+
   const viewNodes = useMemo(
-    () => catalog.nodes.filter((n) => n.okf_type === "View"),
-    [catalog.nodes]
+    () =>
+      catalog.nodes.filter(
+        (n) => n.okf_type === "View" && matchesAttributionFilter(n.node_key)
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [catalog.nodes, catalog.attributionsIndex, authorFilter, roleFilter]
   );
   const datasetNodes = useMemo(
     () =>
@@ -122,9 +151,11 @@ export default function VistasPage({ catalog }: Props) {
         (n) =>
           n.okf_type !== "Crosswalk" &&
           (n.okf_type === "Dataset" || n.preview_pack !== null) &&
-          !isRestrictedNode(n)
+          !isRestrictedNode(n) &&
+          (n.node_key === selectedDatasetKey || matchesAttributionFilter(n.node_key))
       ),
-    [catalog.nodes]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [catalog.nodes, catalog.attributionsIndex, authorFilter, roleFilter, selectedDatasetKey]
   );
 
   const [mode, setMode] = useState<"gallery" | "builder">(
@@ -134,9 +165,6 @@ export default function VistasPage({ catalog }: Props) {
     initialViewKey || viewNodes[0]?.node_key || ""
   );
   const [loadedViewKey, setLoadedViewKey] = useState("");
-  const [selectedDatasetKey, setSelectedDatasetKey] = useState(
-    initialDatasetKey || "ine-dpa:departamentos"
-  );
   const [datasetInfo, setDatasetInfo] = useState<DatasetOption | null>(null);
 
   // Semantic Join state
@@ -598,7 +626,7 @@ export default function VistasPage({ catalog }: Props) {
   });
 
   const handleCopyMarkdown = async () => {
-    const md = serializeViewToOdknMarkdown(exportSpecSnapshot());
+    const md = serializeViewToOdknMarkdown(exportSpecSnapshot(), catalog.config.site_title);
     await navigator.clipboard.writeText(md);
     setCopiedMd(true);
     setStatusMessage(
@@ -608,12 +636,32 @@ export default function VistasPage({ catalog }: Props) {
   };
 
   const handleDownloadMarkdown = () => {
-    const md = serializeViewToOdknMarkdown(exportSpecSnapshot());
+    const md = serializeViewToOdknMarkdown(exportSpecSnapshot(), catalog.config.site_title);
     const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "vista.md";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadCsv = () => {
+    if (!result || result.columns.length === 0) return;
+    const esc = (v: unknown): string => {
+      const s = v === null || v === undefined ? "" : String(v);
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [
+      result.columns.map(esc).join(","),
+      ...result.rows.map((r) => result.columns.map((c) => esc(r[c])).join(",")),
+    ];
+    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const slug = (datasetInfo?.node.bundle_slug || "datos-bolivia").replace(/[^a-zA-Z0-9_-]/g, "_");
+    a.href = url;
+    a.download = `${slug}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -672,17 +720,18 @@ export default function VistasPage({ catalog }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-3 border-b border-[var(--dm-border)]">
         <div>
-          <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--dm-primary)]">
-            Vistas
+          <div className="owid-kicker">Constructor visual, SQL y cruces semánticos</div>
+          <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--dm-primary)] mt-0.5">
+            Explorador
           </h1>
-          <p className="text-sm text-[var(--dm-text-muted)]">
-            Galería ejecutable y constructor interactivo sobre DuckDB-WASM, Vega-Lite y Leaflet (cargado bajo demanda).
+          <p className="text-sm text-[var(--dm-text-muted)] mt-1">
+            Gráficas editoriales, mapas y cruces multi-dataset sobre DuckDB-WASM y Vega-Lite (ejecución local en navegador).
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-medium">
+        <div className="inline-flex rounded-[3px] border border-[var(--dm-border)] bg-white p-0.5 text-xs font-bold">
           <button
             type="button"
             onClick={() => {
@@ -696,8 +745,10 @@ export default function VistasPage({ catalog }: Props) {
               }
               setMode("gallery");
             }}
-            className={`px-3 py-1.5 rounded-lg transition-colors ${
-              mode === "gallery" ? "bg-[var(--dm-primary)] text-white" : "text-slate-600 hover:bg-slate-100"
+            className={`px-3.5 py-1.5 rounded-[2px] transition-colors ${
+              mode === "gallery"
+                ? "bg-[var(--dm-primary)] text-white"
+                : "text-[var(--dm-text-muted)] hover:bg-[var(--dm-surface-low)] hover:text-[var(--dm-primary)]"
             }`}
           >
             Galería ({viewNodes.length})
@@ -705,8 +756,10 @@ export default function VistasPage({ catalog }: Props) {
           <button
             type="button"
             onClick={() => setMode("builder")}
-            className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors ${
-              mode === "builder" ? "bg-[var(--dm-primary)] text-white" : "text-slate-600 hover:bg-slate-100"
+            className={`px-3.5 py-1.5 rounded-[2px] inline-flex items-center gap-1.5 transition-colors ${
+              mode === "builder"
+                ? "bg-[var(--dm-primary)] text-white"
+                : "text-[var(--dm-text-muted)] hover:bg-[var(--dm-surface-low)] hover:text-[var(--dm-primary)]"
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -714,6 +767,49 @@ export default function VistasPage({ catalog }: Props) {
           </button>
         </div>
       </div>
+
+      {availableAuthors.length > 0 && (
+        <div className="owid-paper-sheet px-4 py-2.5 flex flex-wrap items-center gap-3 text-xs">
+          <span className="font-bold text-[var(--dm-primary)]">Filtrar por autoría:</span>
+          <select
+            value={authorFilter}
+            onChange={(e) => setAuthorFilter(e.target.value)}
+            aria-label="Filtrar por autor o institución"
+            className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
+          >
+            <option value="">Todas las instituciones / autores</option>
+            {availableAuthors.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            aria-label="Filtrar por rol"
+            className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
+          >
+            <option value="">Todos los roles</option>
+            <option value="publisher">Publicador</option>
+            <option value="curator">Curador</option>
+            <option value="contributor">Contribuidor</option>
+            <option value="custodian">Custodio</option>
+          </select>
+          {(authorFilter || roleFilter) && (
+            <button
+              type="button"
+              onClick={() => {
+                setAuthorFilter("");
+                setRoleFilter("");
+              }}
+              className="text-[var(--dm-interactive)] font-bold hover:underline"
+            >
+              Limpiar
+            </button>
+          )}
+        </div>
+      )}
 
       {pendingShareConfirm && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2 text-xs text-amber-900">
@@ -752,15 +848,17 @@ export default function VistasPage({ catalog }: Props) {
                   next.set("view", vn.node_key);
                   setParams(next, { replace: true });
                 }}
-                className={`text-left rounded-xl border p-4 transition-all ${
+                className={`text-left owid-paper-sheet p-4 transition-all ${
                   active
-                    ? "border-[var(--dm-accent)] bg-[var(--dm-neutral)] shadow-sm"
-                    : "border-slate-200 bg-white hover:border-[var(--dm-accent)]"
+                    ? "border-[var(--dm-primary)] border-t-2 border-t-[var(--dm-accent)] bg-white"
+                    : "bg-[#fcfbf8] hover:bg-white hover:border-[var(--dm-primary)]"
                 }`}
               >
-                <div className="text-[11px] font-mono text-slate-400">{vn.bundle_slug}</div>
-                <div className="font-semibold text-sm text-slate-900 mt-0.5">{vn.title}</div>
-                <div className="text-xs text-slate-600 line-clamp-2 mt-1">{vn.summary}</div>
+                <div className="text-[11px] font-mono text-[var(--dm-text-subtle)]">{vn.bundle_slug}</div>
+                <div className="font-editorial font-semibold text-base text-[var(--dm-primary)] mt-0.5 leading-snug">
+                  {vn.title}
+                </div>
+                <div className="text-xs text-[var(--dm-text-muted)] line-clamp-2 mt-1">{vn.summary}</div>
               </button>
             );
           })}
@@ -768,7 +866,7 @@ export default function VistasPage({ catalog }: Props) {
       )}
 
       {mode === "builder" && (
-        <section className="rounded-xl border border-[var(--dm-border)] bg-white p-5 space-y-4">
+        <section className="owid-paper-sheet p-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="block space-y-1 text-xs">
               <span className="font-semibold text-slate-700">Título de la vista</span>
@@ -1069,32 +1167,142 @@ export default function VistasPage({ catalog }: Props) {
         </section>
       )}
 
-      {/* Output panel */}
-      <section className="rounded-2xl border border-[var(--dm-border)] bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">{spec.title}</h2>
-            {result && (
-              <div className="text-xs text-slate-500">
-                {result.rowCount} filas · {result.elapsedMs} ms
-                {result.truncatedPreview && (
-                  <span className="ml-2 px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">
-                    Muestra truncada (no es el dataset completo)
-                  </span>
-                )}
-              </div>
-            )}
+      {/* OWID Grapher style publication paper frame */}
+      <section className="owid-grapher-frame overflow-hidden">
+        {/* Paper Header */}
+        <div className="px-5 sm:px-7 pt-6 pb-4 border-b border-[var(--dm-border-subtle)] flex items-start justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <h2 className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] leading-tight">
+              {spec.title}
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--dm-text-muted)]">
+              {datasetInfo ? datasetInfo.node.title : selectedDatasetKey}
+              {rightDatasetInfo ? ` × ${rightDatasetInfo.node.title}` : ""}
+              {activeJoinSuggestion ? ` · Clasificación: ${activeJoinSuggestion.classification}` : ""}
+            </p>
           </div>
+          <div className="hidden sm:block text-right shrink-0">
+            <div className="font-editorial text-xs font-bold tracking-tight text-[var(--dm-primary)]">
+              {catalog.config.site_title}
+            </div>
+            <div className="text-[10px] uppercase tracking-widest text-[var(--dm-text-subtle)]">
+              Catálogo ODKN
+            </div>
+          </div>
+        </div>
 
-          <div className="flex items-center gap-1 text-xs">
+        {/* Paper Canvas Body */}
+        <div className="px-5 sm:px-7 py-5 bg-white">
+          {running && (
+            <div className="py-12 text-center text-sm text-[var(--dm-text-muted)]">
+              Inicializando motor DuckDB-WASM (single-thread) y ejecutando consulta...
+            </div>
+          )}
+
+          {execError && (
+            <div className="rounded-[3px] border border-[#e6bfb2] bg-[var(--dm-danger-soft)] p-4 space-y-2 text-xs text-[var(--dm-danger)]">
+              <div className="font-bold">
+                Error [{execError.kind}]: {execError.message}
+              </div>
+              {execError.cliFallback && (
+                <div className="space-y-1">
+                  <span>Alternativa local en terminal:</span>
+                  <pre className="p-2.5 rounded-[2px] bg-[#142030] text-[#f2f0e9] overflow-x-auto">
+                    <code>{execError.cliFallback}</code>
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!running && !execError && (
+            <>
+              {activeOutputTab === "chart" && spec.vegaLite.trim() && result && (
+                <VegaChart specText={spec.vegaLite} rows={result.rows} />
+              )}
+
+              {activeOutputTab === "map" && hasGeoOutput && (
+                <LeafletMap
+                  mapConfig={catalog.config.map}
+                  geojsonText={spec.geojson}
+                  rows={result?.rows || []}
+                />
+              )}
+
+              {activeOutputTab === "table" && result && (
+                <div className="overflow-x-auto border-y border-[var(--dm-border)] max-h-[420px] overflow-y-auto">
+                  <table className="w-full text-xs tabular-nums">
+                    <thead className="bg-[var(--dm-surface-low)] sticky top-0 border-b border-[var(--dm-border)]">
+                      <tr>
+                        {result.columns.map((c) => (
+                          <th
+                            key={c}
+                            className="text-left px-3 py-2 font-bold text-[var(--dm-primary)] whitespace-nowrap"
+                          >
+                            {c}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--dm-border-subtle)]">
+                      {result.rows.slice(0, 100).map((r, i) => (
+                        <tr key={i} className="hover:bg-[#fbfaf6]">
+                          {result.columns.map((c) => (
+                            <td
+                              key={c}
+                              className="px-3 py-1.5 text-[var(--dm-text)] whitespace-nowrap max-w-xs truncate"
+                            >
+                              {String(r[c] ?? "")}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Provenance & Citation Footnote (OWID style) */}
+        <div className="px-5 sm:px-7 py-2.5 bg-white border-t border-[var(--dm-border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--dm-text-muted)]">
+          <div>
+            <strong>Fuente:</strong>{" "}
+            <span className="font-mono">{datasetInfo?.node.node_key || selectedDatasetKey}</span>
+            {rightDatasetInfo && (
+              <>
+                {" "}× <span className="font-mono">{rightDatasetInfo.node.node_key}</span>
+              </>
+            )}
+            {" · "}
+            {catalog.config.site_title} (ODKN)
+          </div>
+          {result && (
+            <div className="tabular-nums flex items-center gap-2">
+              <span>
+                {result.rowCount} filas · {result.elapsedMs} ms
+              </span>
+              {result.truncatedPreview && (
+                <span className="px-2 py-0.5 rounded-[2px] bg-[var(--dm-warn-soft)] text-[var(--dm-warn)] font-bold">
+                  Muestra truncada
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Authentic OWID Grapher Bottom Tab & Export Chrome */}
+        <div className="bg-[var(--dm-surface-low)] border-t border-[var(--dm-border)] px-3 sm:px-5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-stretch text-xs">
             {spec.vegaLite.trim() && (
               <button
                 type="button"
                 onClick={() => setActiveOutputTab("chart")}
-                className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1 font-medium ${
+                className={`px-3.5 py-2.5 inline-flex items-center gap-1.5 transition-colors border-t-2 -mt-[1px] ${
                   activeOutputTab === "chart"
-                    ? "bg-[var(--dm-accent-soft)] text-[var(--dm-primary)]"
-                    : "text-slate-600 hover:bg-slate-100"
+                    ? "bg-white border-[var(--dm-accent)] text-[var(--dm-primary)] font-bold"
+                    : "border-transparent text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)]"
                 }`}
               >
                 <BarChart3 className="w-3.5 h-3.5" /> Gráfica
@@ -1104,10 +1312,10 @@ export default function VistasPage({ catalog }: Props) {
               <button
                 type="button"
                 onClick={() => setActiveOutputTab("map")}
-                className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1 font-medium ${
+                className={`px-3.5 py-2.5 inline-flex items-center gap-1.5 transition-colors border-t-2 -mt-[1px] ${
                   activeOutputTab === "map"
-                    ? "bg-[var(--dm-accent-soft)] text-[var(--dm-primary)]"
-                    : "text-slate-600 hover:bg-slate-100"
+                    ? "bg-white border-[var(--dm-accent)] text-[var(--dm-primary)] font-bold"
+                    : "border-transparent text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)]"
                 }`}
               >
                 <MapIcon className="w-3.5 h-3.5" /> Mapa
@@ -1116,87 +1324,42 @@ export default function VistasPage({ catalog }: Props) {
             <button
               type="button"
               onClick={() => setActiveOutputTab("table")}
-              className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1 font-medium ${
+              className={`px-3.5 py-2.5 inline-flex items-center gap-1.5 transition-colors border-t-2 -mt-[1px] ${
                 activeOutputTab === "table"
-                  ? "bg-[var(--dm-accent-soft)] text-[var(--dm-primary)]"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-white border-[var(--dm-accent)] text-[var(--dm-primary)] font-bold"
+                  : "border-transparent text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)]"
               }`}
             >
               <Table2 className="w-3.5 h-3.5" /> Tabla
             </button>
           </div>
+
+          <div className="flex items-center gap-1.5 py-1.5 text-[11px] font-medium">
+            {result && result.rows.length > 0 && (
+              <button
+                type="button"
+                onClick={handleDownloadCsv}
+                className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-primary)] text-[var(--dm-primary)] inline-flex items-center gap-1"
+              >
+                <Download className="w-3 h-3" /> CSV
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleDownloadMarkdown}
+              className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-primary)] text-[var(--dm-primary)] inline-flex items-center gap-1"
+            >
+              <Download className="w-3 h-3" /> ODKN .md
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleShareUrl()}
+              className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-primary)] text-[var(--dm-primary)] inline-flex items-center gap-1"
+            >
+              <Share2 className="w-3 h-3" /> Compartir
+            </button>
+          </div>
         </div>
-
-        {running && (
-          <div className="py-10 text-center text-sm text-slate-500">
-            Inicializando motor DuckDB-WASM (single-thread) y ejecutando consulta...
-          </div>
-        )}
-
-        {execError && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4 space-y-2 text-xs text-red-900">
-            <div className="font-semibold">
-              Error [{execError.kind}]: {execError.message}
-            </div>
-            {execError.cliFallback && (
-              <div className="space-y-1">
-                <span className="text-red-800">Alternativa local en terminal:</span>
-                <pre className="p-2.5 rounded bg-slate-900 text-slate-100 overflow-x-auto">
-                  <code>{execError.cliFallback}</code>
-                </pre>
-              </div>
-            )}
-          </div>
-        )}
-
-        {!running && !execError && (
-          <>
-            {activeOutputTab === "chart" && spec.vegaLite.trim() && result && (
-              <VegaChart specText={spec.vegaLite} rows={result.rows} />
-            )}
-
-            {activeOutputTab === "map" && hasGeoOutput && (
-              <LeafletMap
-                mapConfig={catalog.config.map}
-                geojsonText={spec.geojson}
-                rows={result?.rows || []}
-              />
-            )}
-
-            {activeOutputTab === "table" && result && (
-              <div className="overflow-x-auto border border-slate-200 rounded-lg max-h-96 overflow-y-auto">
-                <table className="w-full text-xs">
-                  <thead className="bg-slate-50 sticky top-0 border-b border-slate-200">
-                    <tr>
-                      {result.columns.map((c) => (
-                        <th
-                          key={c}
-                          className="text-left px-3 py-2 font-semibold text-slate-700 whitespace-nowrap"
-                        >
-                          {c}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {result.rows.slice(0, 100).map((r, i) => (
-                      <tr key={i} className="hover:bg-slate-50">
-                        {result.columns.map((c) => (
-                          <td
-                            key={c}
-                            className="px-3 py-1.5 text-slate-700 whitespace-nowrap max-w-xs truncate"
-                          >
-                            {String(r[c] ?? "")}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </>
-        )}
       </section>
     </div>
   );

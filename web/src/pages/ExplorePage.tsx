@@ -1,22 +1,100 @@
-import { useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Filter, RotateCcw, Search } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  Filter,
+  GitBranch,
+  List,
+  RotateCcw,
+  Search,
+  UserCheck,
+  X,
+} from "lucide-react";
+import type { CoreCatalogData } from "../lib/catalogClient";
+import { loadCatalogEdges } from "../lib/catalogClient";
 import type { CatalogSearchEngine } from "../lib/searchEngine";
+import type { CatalogEdgeRow, CatalogNodeRow } from "../types/catalog";
 import { describeEntityTypeEs } from "../lib/dataspaceLabels";
 import { GovernanceBadges } from "../components/GovernanceBadges";
+import { PreprocessedPaperChart } from "../components/PreprocessedPaperChart";
+
+const KnowledgeGraphView = lazy(() => import("../components/KnowledgeGraphView"));
 
 interface Props {
+  catalog: CoreCatalogData;
   searchEngine: CatalogSearchEngine;
 }
 
-export function ExplorePage({ searchEngine }: Props) {
+const VALIDATION_LABELS: Record<string, string> = {
+  clean: "Sin advertencias ODKN",
+  warnings: "Con advertencias",
+};
+
+const FRESHNESS_LABELS: Record<string, string> = {
+  current: "Vigente",
+  stale: "Desactualizado",
+};
+
+const DRIFT_LABELS: Record<string, string> = {
+  ok: "Perfilado sin drift",
+  unknown: "Sin perfil local (remoto)",
+  drift: "Drift o error detectado",
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  publisher: "Publicador",
+  curator: "Curador",
+  contributor: "Contribuidor",
+  custodian: "Custodio",
+};
+
+export function ExplorePage({ catalog, searchEngine }: Props) {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") || "";
+  const viewMode = params.get("mode") === "grafo" ? "grafo" : "lista";
   const entityType = params.get("type") || "";
   const bundleSlug = params.get("bundle") || "";
+  const author = params.get("author") || "";
+  const role = params.get("role") || "";
   const accessTier = params.get("tier") || "";
   const accessRights = params.get("rights") || "";
   const tlp = params.get("tlp") || "";
+  const validationStatus = params.get("validation") || "";
+  const freshness = params.get("freshness") || "";
+  const driftBucket = params.get("drift") || "";
+  const trustTier = params.get("trust") || "";
+
+  // Declared completeness flags
+  const hasContract = params.get("contract") === "1";
+  const hasTemporal = params.get("temporal") === "1";
+  const hasBbox = params.get("bbox") === "1";
+  const hasDeclaredAttributions = params.get("attributed") === "1";
+  const hasClassification = params.get("classified") === "1";
+  const directL0 = params.get("direct") === "1";
+
+  // Observed completeness & governance flags
+  const hasObservedProfile = params.get("profiled") === "1";
+  const hasPreview = params.get("preview") === "1";
+  const cryptoVerified = params.get("signed") === "1";
+  const allowLlm = params.get("llm") === "1";
+  const hasOdrl = params.get("odrl") === "1";
+
+  const [authorSearch, setAuthorSearch] = useState("");
+  const [edges, setEdges] = useState<CatalogEdgeRow[]>([]);
+
+  useEffect(() => {
+    if (viewMode !== "grafo" || edges.length > 0) return;
+    let cancelled = false;
+    loadCatalogEdges(catalog.manifest)
+      .then((loaded) => {
+        if (!cancelled) setEdges(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [catalog.manifest, edges.length, viewMode]);
 
   const setParam = (key: string, val: string) => {
     const next = new URLSearchParams(params);
@@ -25,43 +103,191 @@ export function ExplorePage({ searchEngine }: Props) {
     setParams(next, { replace: true });
   };
 
-  const resetFilters = () => setParams(new URLSearchParams(), { replace: true });
+  const toggleFlag = (key: string, current: boolean) => {
+    setParam(key, current ? "" : "1");
+  };
+
+  const resetFilters = () => {
+    const next = new URLSearchParams();
+    if (viewMode === "grafo") next.set("mode", "grafo");
+    setParams(next, { replace: true });
+  };
 
   const { hits, facets, total } = useMemo(
     () =>
       searchEngine.search(q, {
         entityType: entityType || undefined,
         bundleSlug: bundleSlug || undefined,
+        author: author || undefined,
+        role: role || undefined,
         accessTier: accessTier || undefined,
         accessRights: accessRights || undefined,
         tlp: tlp || undefined,
+        validationStatus: validationStatus || undefined,
+        freshness: freshness || undefined,
+        driftBucket: driftBucket || undefined,
+        trustTier: trustTier || undefined,
+        hasContract: hasContract || undefined,
+        hasTemporal: hasTemporal || undefined,
+        hasBbox: hasBbox || undefined,
+        hasDeclaredAttributions: hasDeclaredAttributions || undefined,
+        hasClassification: hasClassification || undefined,
+        directL0: directL0 || undefined,
+        hasObservedProfile: hasObservedProfile || undefined,
+        hasPreview: hasPreview || undefined,
+        cryptoVerified: cryptoVerified || undefined,
+        allowLlm: allowLlm || undefined,
+        hasOdrl: hasOdrl || undefined,
       }),
-    [searchEngine, q, entityType, bundleSlug, accessTier, accessRights, tlp]
+    [
+      searchEngine,
+      q,
+      entityType,
+      bundleSlug,
+      author,
+      role,
+      accessTier,
+      accessRights,
+      tlp,
+      validationStatus,
+      freshness,
+      driftBucket,
+      trustTier,
+      hasContract,
+      hasTemporal,
+      hasBbox,
+      hasDeclaredAttributions,
+      hasClassification,
+      directL0,
+      hasObservedProfile,
+      hasPreview,
+      cryptoVerified,
+      allowLlm,
+      hasOdrl,
+    ]
   );
 
-  const hasFilters = Boolean(q || entityType || bundleSlug || accessTier || accessRights || tlp);
+  // Scope Knowledge Graph nodes strictly to the current Buscador filtered hits
+  const graphNodes: CatalogNodeRow[] = useMemo(() => {
+    const map = new Map<string, CatalogNodeRow>();
+    const matchedBundles = new Set<string>();
+    for (const h of hits) {
+      if (h.node) {
+        map.set(h.node.node_key, h.node);
+      } else if (h.bundle) {
+        matchedBundles.add(h.bundle.bundle_slug);
+      }
+    }
+    if (map.size === 0 && matchedBundles.size > 0) {
+      for (const n of catalog.nodes) {
+        if (matchedBundles.has(n.bundle_slug)) {
+          map.set(n.node_key, n);
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [catalog.nodes, hits]);
+
+  const activeChips: Array<{ key: string; label: string }> = [
+    entityType ? { key: "type", label: `Tipo: ${describeEntityTypeEs(entityType)}` } : null,
+    bundleSlug ? { key: "bundle", label: `Fuente: ${bundleSlug}` } : null,
+    author ? { key: "author", label: `Autoría: ${author}` } : null,
+    role ? { key: "role", label: `Rol: ${ROLE_LABELS[role] || role}` } : null,
+    driftBucket ? { key: "drift", label: DRIFT_LABELS[driftBucket] || driftBucket } : null,
+    validationStatus
+      ? { key: "validation", label: VALIDATION_LABELS[validationStatus] || validationStatus }
+      : null,
+    freshness ? { key: "freshness", label: FRESHNESS_LABELS[freshness] || freshness } : null,
+    trustTier ? { key: "trust", label: `Confianza: ${trustTier}` } : null,
+    accessTier ? { key: "tier", label: `Dataspace: ${accessTier}` } : null,
+    accessRights ? { key: "rights", label: `Derechos: ${accessRights}` } : null,
+    tlp ? { key: "tlp", label: tlp } : null,
+    hasContract ? { key: "contract", label: "Con contrato" } : null,
+    hasTemporal ? { key: "temporal", label: "Cobertura temporal" } : null,
+    hasBbox ? { key: "bbox", label: "Cobertura geográfica" } : null,
+    hasDeclaredAttributions ? { key: "attributed", label: "Autoría declarada" } : null,
+    hasClassification ? { key: "classified", label: "Clasificación INE" } : null,
+    directL0 ? { key: "direct", label: "Descarga directa L0" } : null,
+    hasObservedProfile ? { key: "profiled", label: "Perfil observado" } : null,
+    hasPreview ? { key: "preview", label: "Vista previa tabular" } : null,
+    cryptoVerified ? { key: "signed", label: "Firma verificada" } : null,
+    allowLlm ? { key: "llm", label: "Apto IA/LLM" } : null,
+    hasOdrl ? { key: "odrl", label: "Política ODRL" } : null,
+  ].filter((x): x is { key: string; label: string } => x !== null);
+
+  const hasFilters = Boolean(q || activeChips.length > 0);
+
+  const filteredAuthorEntries = useMemo(() => {
+    const needle = authorSearch.trim().toLowerCase();
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(facets.authors)) {
+      if (!needle || k.toLowerCase().includes(needle)) out[k] = v;
+    }
+    return out;
+  }, [authorSearch, facets.authors]);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--dm-primary)]">Explorar</h1>
-        <p className="text-sm text-[var(--dm-text-muted)]">
-          Búsqueda instantánea y filtros facetados sobre todos los nodos (bundles) y conceptos compilados.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-3 border-b border-[var(--dm-border)]">
+        <div>
+          <div className="owid-kicker">Catálogo semántico y validaciones de calidad</div>
+          <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--dm-primary)] mt-0.5">
+            Buscador
+          </h1>
+          <p className="text-sm text-[var(--dm-text-muted)] mt-1">
+            Filtra conceptos, fuentes y vistas por autoría, completitud declarada y perfilado observado.{" "}
+            <Link to="/fuentes" className="text-[var(--dm-interactive)] hover:underline font-medium">
+              Ver directorio de Fuentes
+            </Link>{" "}
+            ·{" "}
+            <Link to="/variables" className="text-[var(--dm-interactive)] hover:underline font-medium">
+              Diccionario de Variables
+            </Link>
+          </p>
+        </div>
+
+        {/* Lista | Grafo Toggle */}
+        <div className="inline-flex rounded-[3px] border border-[var(--dm-border)] bg-white p-0.5 text-xs font-bold shrink-0">
+          <button
+            type="button"
+            onClick={() => setParam("mode", "")}
+            className={`px-3 py-1.5 rounded-[2px] inline-flex items-center gap-1.5 transition-colors ${
+              viewMode === "lista"
+                ? "bg-[var(--dm-primary)] text-white"
+                : "text-[var(--dm-text-muted)] hover:bg-[var(--dm-surface-low)] hover:text-[var(--dm-primary)]"
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            Lista
+          </button>
+          <button
+            type="button"
+            onClick={() => setParam("mode", "grafo")}
+            className={`px-3 py-1.5 rounded-[2px] inline-flex items-center gap-1.5 transition-colors ${
+              viewMode === "grafo"
+                ? "bg-[var(--dm-interactive)] text-white"
+                : "text-[var(--dm-text-muted)] hover:bg-[var(--dm-surface-low)] hover:text-[var(--dm-primary)]"
+            }`}
+          >
+            <GitBranch className="w-3.5 h-3.5" />
+            Grafo ({graphNodes.length})
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
-        <aside className="lg:col-span-1 rounded-xl border border-[var(--dm-border)] bg-white p-4 space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-              <Filter className="w-3.5 h-3.5" />
+        {/* 4 Collapsible Filter Accordions */}
+        <aside className="lg:col-span-1 owid-paper-sheet p-4 space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-[var(--dm-border-subtle)]">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--dm-primary)] flex items-center gap-1.5">
+              <Filter className="w-3.5 h-3.5 text-[var(--dm-accent)]" />
               Filtros
             </h2>
             {hasFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="text-xs text-[var(--dm-accent)] hover:underline inline-flex items-center gap-1"
+                className="text-xs font-bold text-[var(--dm-interactive)] hover:underline inline-flex items-center gap-1"
               >
                 <RotateCcw className="w-3 h-3" />
                 Limpiar
@@ -69,125 +295,384 @@ export function ExplorePage({ searchEngine }: Props) {
             )}
           </div>
 
-          <FacetGroup
-            title="Tipo"
-            entries={facets.entity_type}
-            selected={entityType}
-            formatLabel={describeEntityTypeEs}
-            onSelect={(v) => setParam("type", v)}
-          />
+          <AccordionSection title="Tipo y Fuente" defaultOpen>
+            <FacetGroup
+              title="Tipo de recurso"
+              entries={facets.entity_type}
+              selected={entityType}
+              formatLabel={describeEntityTypeEs}
+              onSelect={(v) => setParam("type", v)}
+            />
+            <FacetGroup
+              title="Fuente / Colección"
+              entries={facets.bundle_slug}
+              selected={bundleSlug}
+              maxItems={10}
+              onSelect={(v) => setParam("bundle", v)}
+            />
+          </AccordionSection>
 
-          <FacetGroup
-            title="Nivel Dataspace"
-            entries={facets.access_tier_hint}
-            selected={accessTier}
-            onSelect={(v) => setParam("tier", v)}
-          />
+          <AccordionSection title="Autoría y Rol (OpenAlex)" defaultOpen>
+            <div className="relative">
+              <UserCheck className="w-3.5 h-3.5 text-[var(--dm-text-subtle)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={authorSearch}
+                onChange={(e) => setAuthorSearch(e.target.value)}
+                placeholder="Buscar institución o autor..."
+                className="w-full pl-8 pr-2.5 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] focus:bg-white text-xs focus:outline-none focus:border-[var(--dm-interactive)]"
+              />
+            </div>
+            <FacetGroup
+              title="Autor / Institución"
+              entries={filteredAuthorEntries}
+              selected={author}
+              maxItems={10}
+              onSelect={(v) => setParam("author", v)}
+            />
+            <FacetGroup
+              title="Rol"
+              entries={facets.roles}
+              selected={role}
+              formatLabel={(k) => ROLE_LABELS[k] || k}
+              onSelect={(v) => setParam("role", v)}
+            />
+          </AccordionSection>
 
-          <FacetGroup
-            title="Derechos de acceso"
-            entries={facets.access_rights}
-            selected={accessRights}
-            onSelect={(v) => setParam("rights", v)}
-          />
+          <AccordionSection title="Completitud Declarada">
+            <p className="text-[11px] text-[var(--dm-text-muted)] leading-snug">
+              Metadatos y contratos declarados en el descriptor ODKN del recurso.
+            </p>
+            <div className="space-y-1">
+              <QualityToggle
+                label="Con contrato / esquema"
+                count={facets.declared_counts.hasContract}
+                checked={hasContract}
+                onChange={() => toggleFlag("contract", hasContract)}
+              />
+              <QualityToggle
+                label="Descarga directa L0 (CSV/Parquet)"
+                count={facets.declared_counts.directL0}
+                checked={directL0}
+                onChange={() => toggleFlag("direct", directL0)}
+              />
+              <QualityToggle
+                label="Con cobertura temporal"
+                count={facets.declared_counts.hasTemporal}
+                checked={hasTemporal}
+                onChange={() => toggleFlag("temporal", hasTemporal)}
+              />
+              <QualityToggle
+                label="Con cobertura geográfica (bbox)"
+                count={facets.declared_counts.hasBbox}
+                checked={hasBbox}
+                onChange={() => toggleFlag("bbox", hasBbox)}
+              />
+              <QualityToggle
+                label="Con clasificación INE DPA"
+                count={facets.declared_counts.hasClassification}
+                checked={hasClassification}
+                onChange={() => toggleFlag("classified", hasClassification)}
+              />
+              <QualityToggle
+                label="Con autoría declarada"
+                count={facets.declared_counts.hasDeclaredAttributions}
+                checked={hasDeclaredAttributions}
+                onChange={() => toggleFlag("attributed", hasDeclaredAttributions)}
+              />
+            </div>
+          </AccordionSection>
 
-          <FacetGroup
-            title="Visibilidad TLP"
-            entries={facets.effective_tlp}
-            selected={tlp}
-            onSelect={(v) => setParam("tlp", v)}
-          />
-
-          <FacetGroup
-            title="Nodo / Bundle"
-            entries={facets.bundle_slug}
-            selected={bundleSlug}
-            maxItems={12}
-            onSelect={(v) => setParam("bundle", v)}
-          />
+          <AccordionSection title="Completitud Observada y Gobernanza">
+            <p className="text-[11px] text-[var(--dm-text-muted)] leading-snug">
+              Evidencia verificada por <code>odkn profile</code>, validación pre-flight y firmas DSSE.
+            </p>
+            <FacetGroup
+              title="Perfilado y drift (odkn profile)"
+              entries={facets.drift_bucket}
+              selected={driftBucket}
+              formatLabel={(k) => DRIFT_LABELS[k] || k}
+              onSelect={(v) => setParam("drift", v)}
+            />
+            <FacetGroup
+              title="Validación ODKN"
+              entries={facets.validation_status}
+              selected={validationStatus}
+              formatLabel={(k) => VALIDATION_LABELS[k] || k}
+              onSelect={(v) => setParam("validation", v)}
+            />
+            <FacetGroup
+              title="Vigencia"
+              entries={facets.freshness}
+              selected={freshness}
+              formatLabel={(k) => FRESHNESS_LABELS[k] || k}
+              onSelect={(v) => setParam("freshness", v)}
+            />
+            <div className="space-y-1">
+              <QualityToggle
+                label="Con perfil observado (.odkn/drift)"
+                count={facets.observed_counts.hasObservedProfile}
+                checked={hasObservedProfile}
+                onChange={() => toggleFlag("profiled", hasObservedProfile)}
+              />
+              <QualityToggle
+                label="Con vista previa tabular"
+                count={facets.observed_counts.hasPreview}
+                checked={hasPreview}
+                onChange={() => toggleFlag("preview", hasPreview)}
+              />
+              <QualityToggle
+                label="Firma criptográfica verificada"
+                count={facets.observed_counts.cryptoVerified}
+                checked={cryptoVerified}
+                onChange={() => toggleFlag("signed", cryptoVerified)}
+              />
+              <QualityToggle
+                label="Apto para IA / LLM"
+                count={facets.observed_counts.allowLlm}
+                checked={allowLlm}
+                onChange={() => toggleFlag("llm", allowLlm)}
+              />
+              <QualityToggle
+                label="Con política ODRL"
+                count={facets.observed_counts.hasOdrl}
+                checked={hasOdrl}
+                onChange={() => toggleFlag("odrl", hasOdrl)}
+              />
+            </div>
+            <FacetGroup
+              title="Nivel Dataspace"
+              entries={facets.access_tier_hint}
+              selected={accessTier}
+              onSelect={(v) => setParam("tier", v)}
+            />
+            <FacetGroup
+              title="Derechos de acceso"
+              entries={facets.access_rights}
+              selected={accessRights}
+              onSelect={(v) => setParam("rights", v)}
+            />
+            <FacetGroup
+              title="Visibilidad TLP"
+              entries={facets.effective_tlp}
+              selected={tlp}
+              onSelect={(v) => setParam("tlp", v)}
+            />
+          </AccordionSection>
         </aside>
 
         <div className="lg:col-span-3 space-y-4">
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[var(--dm-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
+              id="main-search-input"
               type="search"
               value={q}
               onChange={(e) => setParam("q", e.target.value)}
-              placeholder="Filtrar por título, descripción, etiqueta o bundle..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[var(--dm-accent)]"
+              placeholder="Buscar por título, autor, institución, etiqueta o fuente..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-[3px] border border-[#bfbba9] bg-white text-sm focus:outline-none focus:border-[var(--dm-interactive)] focus:ring-2 focus:ring-[#004ac6]/15"
             />
           </div>
 
-          <div className="text-xs text-slate-500">
-            Mostrando <strong className="text-slate-800">{total}</strong> resultado{total === 1 ? "" : "s"}
+          {/* Active filter chips bar */}
+          {activeChips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {activeChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => setParam(chip.key, "")}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-[var(--dm-interactive-soft)] border border-[#bfd1f7] text-[var(--dm-interactive)] text-xs font-bold hover:bg-[#dfe9ff]"
+                >
+                  {chip.label}
+                  <X className="w-3 h-3" />
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="text-xs text-[var(--dm-text-muted)] tabular-nums">
+            Mostrando <strong className="text-[var(--dm-primary)]">{total}</strong> resultado
+            {total === 1 ? "" : "s"}
           </div>
 
-          {hits.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-              No se encontraron nodos ni conceptos con los filtros activos.
+          {viewMode === "grafo" ? (
+            <Suspense
+              fallback={
+                <div className="owid-paper-sheet p-12 text-center text-sm text-[var(--dm-text-muted)]">
+                  Cargando grafo de conocimiento interactivo...
+                </div>
+              }
+            >
+              <KnowledgeGraphView nodes={graphNodes} edges={edges} />
+            </Suspense>
+          ) : hits.length === 0 ? (
+            <div className="owid-paper-sheet border-dashed p-8 text-center text-sm text-[var(--dm-text-muted)]">
+              No se encontraron fuentes ni conceptos con los filtros activos.
             </div>
           ) : (
             <div className="space-y-3">
-              {hits.map((hit) => (
-                <Link
-                  key={hit.id}
-                  to={hit.route}
-                  className="block rounded-xl border border-[var(--dm-border)] bg-white p-4 hover:border-[var(--dm-accent)] hover:shadow-sm transition-all"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`px-2 py-0.5 rounded text-xs font-medium ${
-                          hit.kind === "bundle"
-                            ? "bg-indigo-50 text-indigo-700"
-                            : hit.entity_type === "View"
-                              ? "bg-[var(--dm-primary)] text-white"
-                              : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {describeEntityTypeEs(hit.entity_type)}
-                      </span>
-                      <span className="text-xs font-mono text-slate-400">{hit.bundle_slug}</span>
+              {hits.map((hit) => {
+                const viewPreview =
+                  hit.node && hit.entity_type === "View"
+                    ? catalog.viewPreviews?.items?.[hit.node.node_key]
+                    : undefined;
+                return (
+                  <Link
+                    key={hit.id}
+                    to={hit.route}
+                    className="group block owid-paper-sheet overflow-hidden hover:border-[var(--dm-interactive)] transition-colors"
+                  >
+                    <div className="p-4 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-[2px] text-[11px] font-bold uppercase tracking-wider ${
+                              hit.kind === "bundle"
+                                ? "bg-[var(--dm-surface-low)] text-[var(--dm-primary)] border border-[var(--dm-border)]"
+                                : hit.entity_type === "View"
+                                  ? "bg-[var(--dm-interactive)] text-white"
+                                  : "bg-[var(--dm-neutral)] text-[var(--dm-secondary)]"
+                            }`}
+                          >
+                            {describeEntityTypeEs(hit.entity_type)}
+                          </span>
+                          <span className="text-xs font-mono text-[var(--dm-text-subtle)]">
+                            {hit.bundle_slug}
+                          </span>
+                          {hit.drift_bucket === "ok" && (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-[var(--dm-success)] font-bold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Perfilado sin drift
+                            </span>
+                          )}
+                          {hit.has_preview && (
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-interactive-soft)] text-[var(--dm-interactive)] font-medium">
+                              Vista previa
+                            </span>
+                          )}
+                        </div>
+
+                        {hit.node ? (
+                          <GovernanceBadges
+                            accessTier={hit.node.access_tier_hint}
+                            accessRights={hit.node.access_rights}
+                            trustTier={hit.node.trust_tier}
+                            cryptoVerified={hit.node.crypto_verified}
+                            effectiveTlp={hit.node.effective_tlp}
+                          />
+                        ) : (
+                          <span className="text-xs text-[var(--dm-text-muted)] tabular-nums">
+                            {hit.bundle?.concept_count ?? 0} concepto(s) ·{" "}
+                            {hit.bundle?.variable_count ?? 0} variable(s)
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="font-editorial text-lg font-semibold text-[var(--dm-primary)] group-hover:text-[var(--dm-interactive)] leading-snug">
+                        {hit.title}
+                      </h3>
+                      {hit.summary && (
+                        <p className="text-xs text-[var(--dm-text-muted)] line-clamp-2 leading-relaxed">
+                          {hit.summary}
+                        </p>
+                      )}
+
+                      {hit.attributions.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+                          {hit.attributions.slice(0, 3).map((a) => (
+                            <span
+                              key={`${a.name}-${a.role}`}
+                              className="px-2 py-0.5 rounded-[2px] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] text-[var(--dm-text)]"
+                            >
+                              <strong>{a.name}</strong>{" "}
+                              <span className="text-[var(--dm-text-subtle)]">
+                                ({ROLE_LABELS[a.role] || a.role})
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {hit.tags.length > 0 && (
+                        <div className="pt-1 flex flex-wrap gap-1">
+                          {hit.tags.slice(0, 5).map((tag) => (
+                            <span
+                              key={tag}
+                              className="px-2 py-0.5 rounded-[2px] bg-white border border-[var(--dm-border-subtle)] text-[10.5px] text-[var(--dm-text-muted)]"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
-                    {hit.node ? (
-                      <GovernanceBadges
-                        accessTier={hit.node.access_tier_hint}
-                        accessRights={hit.node.access_rights}
-                        trustTier={hit.node.trust_tier}
-                        cryptoVerified={hit.node.crypto_verified}
-                        effectiveTlp={hit.node.effective_tlp}
-                      />
-                    ) : (
-                      <span className="text-xs text-slate-500">
-                        {hit.bundle?.concept_count ?? 0} concepto(s) · {hit.bundle?.variable_count ?? 0} variable(s)
-                      </span>
+                    {/* Inline pre-processed paper chart preview for View hits (0 KB WASM) */}
+                    {hit.entity_type === "View" && (
+                      <PreprocessedPaperChart preview={viewPreview} compact />
                     )}
-                  </div>
-
-                  <h3 className="font-semibold text-slate-900">{hit.title}</h3>
-                  {hit.summary && <p className="mt-1 text-xs text-slate-600 line-clamp-2">{hit.summary}</p>}
-
-                  {hit.tags.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap gap-1">
-                      {hit.tags.slice(0, 6).map((tag) => (
-                        <span
-                          key={tag}
-                          className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-600"
-                        >
-                          #{tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function AccordionSection({
+  title,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <details open={defaultOpen} className="group border-b border-[var(--dm-border-subtle)] pb-3 last:border-b-0 last:pb-0">
+      <summary className="list-none cursor-pointer flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[var(--dm-primary)] py-1 select-none">
+        <span>{title}</span>
+        <ChevronDown className="w-3.5 h-3.5 text-[var(--dm-text-subtle)] transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="mt-2.5 space-y-3">{children}</div>
+    </details>
+  );
+}
+
+function QualityToggle({
+  label,
+  count,
+  checked,
+  onChange,
+}: {
+  label: string;
+  count: number;
+  checked: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <label className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-[2px] hover:bg-[var(--dm-surface-low)] cursor-pointer text-xs">
+      <span className="inline-flex items-center gap-2 min-w-0">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={onChange}
+          className="rounded-[2px] border-[#bfbba9] accent-[var(--dm-interactive)]"
+        />
+        <span
+          className={`truncate ${
+            checked ? "font-bold text-[var(--dm-interactive)]" : "text-[var(--dm-text)]"
+          }`}
+        >
+          {label}
+        </span>
+      </span>
+      <span className="text-[11px] text-[var(--dm-text-subtle)] tabular-nums">{count}</span>
+    </label>
   );
 }
 
@@ -214,9 +699,9 @@ function FacetGroup({
   if (sorted.length === 0) return null;
 
   return (
-    <div className="space-y-1.5">
-      <div className="text-xs font-semibold text-slate-700">{title}</div>
-      <div className="space-y-1">
+    <div className="space-y-1">
+      <div className="text-[11.5px] font-bold text-[var(--dm-text-muted)]">{title}</div>
+      <div className="space-y-0.5">
         {sorted.map(([key, count]) => {
           const active = selected === key;
           return (
@@ -224,14 +709,20 @@ function FacetGroup({
               key={key}
               type="button"
               onClick={() => onSelect(active ? "" : key)}
-              className={`w-full flex items-center justify-between px-2 py-1 rounded text-xs text-left transition-colors ${
+              className={`w-full flex items-center justify-between px-2 py-1 rounded-[2px] text-xs text-left transition-colors ${
                 active
-                  ? "bg-[var(--dm-accent-soft)] text-[var(--dm-accent-hover)] font-medium"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-[var(--dm-interactive)] text-white font-bold"
+                  : "text-[var(--dm-text)] hover:bg-[var(--dm-surface-low)]"
               }`}
             >
               <span className="truncate">{formatLabel ? formatLabel(key) : key}</span>
-              <span className="text-[11px] text-slate-400 ml-2">{count}</span>
+              <span
+                className={`text-[11px] ml-2 tabular-nums ${
+                  active ? "text-[#cddcff]" : "text-[var(--dm-text-subtle)]"
+                }`}
+              >
+                {count}
+              </span>
             </button>
           );
         })}
