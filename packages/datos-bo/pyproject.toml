@@ -1,0 +1,92 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "datos-bo"
+version = "0.2.0"
+description = "Extensión Python de ODKN para Datos Bolivia: carga en 1-2 líneas, cruces semánticos con Crosswalks, presets institucionales y proveedores bolivianos."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Andres Chirinos" },
+]
+keywords = [
+    "bolivia",
+    "open-data",
+    "datos-abiertos",
+    "odkn",
+    "okf",
+    "datamesh",
+    "ine",
+    "crosswalk",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Natural Language :: Spanish",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+dependencies = [
+    "odkn>=0.5.0",
+]
+
+[project.urls]
+Homepage = "https://datos-bolivia.github.io/catalogo-datamesh"
+Catalog = "https://datos-bolivia.github.io/catalogo-datamesh"
+Repository = "https://github.com/datos-bolivia/catalogo-datamesh"
+Documentation = "https://github.com/datos-bolivia/catalogo-datamesh/blob/main/packages/datos-bo/README.md"
+Issues = "https://github.com/datos-bolivia/catalogo-datamesh/issues"
+
+[project.optional-dependencies]
+pandas = ["pandas>=2.0"]
+polars = ["polars>=1.0"]
+duckdb = ["duckdb>=1.0"]
+all = ["pandas>=2.0", "polars>=1.0", "duckdb>=1.0"]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "build>=1.2",
+]
+
+[project.entry-points."odkn.providers"]
+"firmadigital.bo" = "datos_bo.providers:FirmaDigitalBOProvider"
+"ciudadaniadigital.bo" = "datos_bo.providers:CiudadaniaDigitalBOProvider"
+"datos-bo-community" = "datos_bo.providers:DatosBoCommunityProvider"
+
+[project.scripts]
+datos-bo = "datos_bo.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/datos_bo"]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src/datos_bo",
+    "README.md",
+    "LICENSE",
+    "pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP"]
+ignore = ["E501"]
