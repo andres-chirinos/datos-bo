@@ -237,6 +237,7 @@ export interface NodeQualityAndAttributionEntry {
 }
 
 export interface AttributionsIndex {
+  schema_version?: string;
   generated_at: string;
   by_node: Record<string, NodeQualityAndAttributionEntry>;
   by_bundle: Record<string, DeclaredAttribution[]>;
@@ -313,6 +314,7 @@ export interface PortalConfig {
   site_subtitle: string;
   organization: string;
   catalog_url?: string;
+  mcp_url?: string;
   repository_url: string;
   doi_url: string;
   locale: string;
@@ -385,6 +387,7 @@ export interface ViewPreviewItem {
 }
 
 export interface ViewPreviewBundle {
+  schema_version?: string;
   generated_at: string;
   items: Record<string, ViewPreviewItem>;
 }

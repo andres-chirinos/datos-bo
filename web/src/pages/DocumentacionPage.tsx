@@ -1,13 +1,16 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import type { CoreCatalogData } from "../lib/catalogClient";
+import { buildClientSnippets } from "../lib/mcpLinks";
 import { isSafeHttpUrl } from "../lib/urlSafety";
 
 interface DocumentacionPageProps {
   catalog: CoreCatalogData;
 }
 
-type DocTab = "cli" | "artefactos" | "replicar";
+type DocTab = "cli" | "artefactos" | "replicar" | "ia";
+
+const VALID_DOC_TABS = new Set<DocTab>(["cli", "artefactos", "replicar", "ia"]);
 
 function CodeBlock({ code, label }: { code: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -106,6 +109,13 @@ const ARTIFACT_TABLE: Array<{
       "Índice de autorías declaradas (x-datos-bo.attributions con rol) y señales de completitud declarada vs. observada.",
   },
   {
+    path: "join_graph.json",
+    producer: "scripts/build_catalog.py",
+    format: "JSON (schema v1.0.0)",
+    purpose:
+      "Grafo precomputado de clasificaciones, conceptos compartidos (p. ej. Departamento de La Paz) y pares de cruce con SQL CTE reproducible para agentes MCP.",
+  },
+  {
     path: "federation_status.json",
     producer: "scripts/build_catalog.py",
     format: "JSON",
@@ -113,20 +123,40 @@ const ARTIFACT_TABLE: Array<{
       "Resultados de validación estática (odkn validate --check-crosswalk --json) por bundle: errores, advertencias y estado ok.",
   },
   {
-    path: ".well-known/odkn.json · catalog.jsonld · llms.txt",
-    producer: "odkn catalog export",
+    path: ".well-known/odkn.json · catalog.jsonld · llms.txt · llms-full.txt",
+    producer: "odkn catalog export + scripts/build_catalog.py",
     format: "JSON-LD / Texto",
     purpose:
-      "Descubrimiento federado, interoperabilidad DCAT-AP / Schema.org e índice listo para agentes LLM.",
+      "Descubrimiento federado, interoperabilidad DCAT-AP / Schema.org e índices LLM con URLs absolutas listas para copiar en Gemini, Claude o ChatGPT.",
   },
 ];
 
 export function DocumentacionPage({ catalog }: DocumentacionPageProps) {
-  const [tab, setTab] = useState<DocTab>("cli");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get("tab");
+  const tab: DocTab =
+    rawTab && VALID_DOC_TABS.has(rawTab as DocTab) ? (rawTab as DocTab) : "cli";
+
+  useEffect(() => {
+    if (rawTab && !VALID_DOC_TABS.has(rawTab as DocTab)) {
+      setSearchParams({ tab: "cli" }, { replace: true });
+    }
+  }, [rawTab, setSearchParams]);
+
+  const setTab = (next: DocTab) => {
+    setSearchParams({ tab: next });
+  };
+
   const catalogUrl = catalog.config.catalog_url || "https://datos-bolivia.github.io/catalogo-datamesh";
   const repoUrl = catalog.config.repository_url || "https://github.com/datos-bolivia/catalogo-datamesh";
   const odknVer = catalog.manifest.odkn_version ?? "0.5.0";
   const okfVer = catalog.manifest.okf_schema_version ?? "0.3";
+  const mcpSnippets = buildClientSnippets({
+    siteTitle: catalog.config.site_title,
+    catalogUrl,
+    mcpUrl: catalog.config.mcp_url,
+    repositoryUrl: repoUrl,
+  });
 
   return (
     <div className="space-y-8">
@@ -155,6 +185,7 @@ export function DocumentacionPage({ catalog }: DocumentacionPageProps) {
             { id: "cli" as const, label: "1. CLI y Python (datos-bo)" },
             { id: "artefactos" as const, label: "2. Artefactos ODKN (construye tu propia UI)" },
             { id: "replicar" as const, label: "3. Replicar esta plantilla (Fork)" },
+            { id: "ia" as const, label: "4. Agentes IA y MCP" },
           ].map((item) => (
             <button
               key={item.id}
@@ -485,6 +516,246 @@ npm --prefix web run dev`}
                 Probar en el Buscador →
               </Link>
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 4: AI AGENTS & MCP */}
+      {tab === "ia" && (
+        <section className="space-y-6">
+          <div className="owid-paper-sheet p-6 space-y-4">
+            <p className="owid-kicker">Model Context Protocol (MCP) · Sin backend de cómputo</p>
+            <h2 className="text-xl font-bold text-[var(--dm-primary)]">
+              Conectar agentes de IA con {catalog.config.site_title}
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              El catálogo expone metadatos públicos <code className="font-mono text-xs">TLP:CLEAR</code>{" "}
+              en tres modalidades complementarias: <strong>MCP Local (<code className="font-mono text-xs">datos-bo mcp</code>)</strong>{" "}
+              para IDEs y agentes en tu máquina con descarga/cruces acotados,{" "}
+              <strong><code className="font-mono text-xs">llms.txt</code></strong> estático para chats web sin conectores MCP,{" "}
+              {mcpSnippets.hasRemoteMcp
+                ? "y el servidor MCP Remoto de solo lectura para Claude Web y ChatGPT Web."
+                : "(en forks estáticos sin Cloudflare Worker, los conectores remotos se ocultan automáticamente)."}
+            </p>
+
+            {/* Comparison Matrix */}
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider text-[10px]">
+                  <tr>
+                    <th className="px-4 py-2.5">Modo</th>
+                    <th className="px-4 py-2.5">Clientes</th>
+                    <th className="px-4 py-2.5">Capacidades</th>
+                    <th className="px-4 py-2.5">Infraestructura</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {mcpSnippets.hasRemoteMcp && (
+                    <tr>
+                      <td className="px-4 py-2.5 font-semibold text-[var(--dm-primary)]">MCP Remoto (Web)</td>
+                      <td className="px-4 py-2.5">Claude Web, ChatGPT Web, Gemini Web, Cursor, VS Code, Claude Code, Gemini CLI</td>
+                      <td className="px-4 py-2.5">6 herramientas de lectura: búsqueda, conceptos, variables, cruces, SQL CTE y métricas precalculadas</td>
+                      <td className="px-4 py-2.5">Cloudflare Worker sobre GitHub Pages (0 DuckDB en servidor)</td>
+                    </tr>
+                  )}
+                  <tr>
+                    <td className="px-4 py-2.5 font-semibold text-[var(--dm-primary)]">MCP Local (<code className="font-mono">datos-bo mcp</code>)</td>
+                    <td className="px-4 py-2.5">Antigravity, Codex CLI, Claude Code, Cursor, VS Code, Gemini CLI</td>
+                    <td className="px-4 py-2.5">6 herramientas compartidas + 2 herramientas locales acotadas (<code className="font-mono">catalog_load_data</code>, <code className="font-mono">catalog_join_data</code>)</td>
+                    <td className="px-4 py-2.5">100 % local por stdio (Python stdlib, SSRF/50 MiB, sin backend)</td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2.5 font-semibold text-[var(--dm-primary)]"><code className="font-mono">llms.txt</code> estático</td>
+                    <td className="px-4 py-2.5">Gemini Web, ChatGPT, Claude y cualquier chat web</td>
+                    <td className="px-4 py-2.5">Índice de artefactos y URLs absolutas a cada concepto público + <code className="font-mono">llms-full.txt</code></td>
+                    <td className="px-4 py-2.5">100 % estático en GitHub Pages</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Remote Web Connectors (hidden when mcp_url is unset) */}
+          {mcpSnippets.hasRemoteMcp && mcpSnippets.remoteMcpUrl && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="owid-paper-sheet p-6 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="owid-kicker">MCP Remoto · Streamable HTTP</p>
+                    <h3 className="text-lg font-bold text-[var(--dm-primary)]">Claude Web</h3>
+                  </div>
+                  {mcpSnippets.claudeWebUrl && (
+                    <a
+                      href={mcpSnippets.claudeWebUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        navigator.clipboard?.writeText(mcpSnippets.remoteMcpUrl!).catch(() => undefined)
+                      }
+                      className="px-3.5 py-1.5 rounded-lg bg-[var(--dm-interactive)] text-white text-xs font-semibold hover:opacity-95 transition"
+                    >
+                      Abrir Claude (copia URL) ↗
+                    </a>
+                  )}
+                </div>
+                <CodeBlock label="URL MCP" code={mcpSnippets.remoteMcpUrl} />
+                {mcpSnippets.claudeWebSteps && (
+                  <CodeBlock label="Pasos Claude Web" code={mcpSnippets.claudeWebSteps} />
+                )}
+              </div>
+              <div className="owid-paper-sheet p-6 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="owid-kicker">MCP Remoto · Streamable HTTP</p>
+                    <h3 className="text-lg font-bold text-[var(--dm-primary)]">ChatGPT Web</h3>
+                  </div>
+                  {mcpSnippets.chatgptWebUrl && (
+                    <a
+                      href={mcpSnippets.chatgptWebUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        navigator.clipboard?.writeText(mcpSnippets.remoteMcpUrl!).catch(() => undefined)
+                      }
+                      className="px-3.5 py-1.5 rounded-lg bg-[var(--dm-interactive)] text-white text-xs font-semibold hover:opacity-95 transition"
+                    >
+                      Abrir ChatGPT (copia URL) ↗
+                    </a>
+                  )}
+                </div>
+                <CodeBlock label="URL MCP" code={mcpSnippets.remoteMcpUrl} />
+                {mcpSnippets.chatgptWebSteps && (
+                  <CodeBlock label="Pasos ChatGPT Web" code={mcpSnippets.chatgptWebSteps} />
+                )}
+              </div>
+              <div className="owid-paper-sheet p-6 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="owid-kicker">MCP Remoto · Streamable HTTP</p>
+                    <h3 className="text-lg font-bold text-[var(--dm-primary)]">Gemini Web</h3>
+                  </div>
+                  <a
+                    href={mcpSnippets.geminiWebUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() =>
+                      navigator.clipboard?.writeText(mcpSnippets.remoteMcpUrl!).catch(() => undefined)
+                    }
+                    className="px-3.5 py-1.5 rounded-lg bg-[var(--dm-interactive)] text-white text-xs font-semibold hover:opacity-95 transition"
+                  >
+                    Abrir Gemini (copia URL) ↗
+                  </a>
+                </div>
+                <CodeBlock label="URL MCP" code={mcpSnippets.remoteMcpUrl} />
+                {mcpSnippets.geminiWebSteps && (
+                  <CodeBlock label="Pasos Gemini Web" code={mcpSnippets.geminiWebSteps} />
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Static llms.txt fallback for any web chat or static fork */}
+          <div className="owid-paper-sheet p-6 space-y-3">
+            <div>
+              <p className="owid-kicker">Contexto estático · Sin conectores</p>
+              <h3 className="text-lg font-bold text-[var(--dm-primary)]">
+                Alternativa universal para cualquier chat web (<code className="font-mono text-base">llms.txt</code>)
+              </h3>
+            </div>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Copia la URL de <code className="font-mono text-xs">llms.txt</code> (o el prompt listo) para dar contexto
+              inmediato con enlaces absolutos a todos los conceptos públicos del catálogo, incluso en forks sin Worker MCP.
+            </p>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <CodeBlock label="URL llms.txt" code={mcpSnippets.llmsTxtUrl} />
+              <CodeBlock label="Prompt listo con llms.txt" code={mcpSnippets.geminiWebPrompt} />
+            </div>
+          </div>
+
+          {/* Cursor & VS Code Deep-Links + JSON */}
+          <div className="owid-paper-sheet p-6 space-y-4">
+            <p className="owid-kicker">IDEs con instalación directa</p>
+            <h3 className="text-lg font-bold text-[var(--dm-primary)]">
+              Cursor y Visual Studio Code
+            </h3>
+            <div className="flex flex-wrap gap-3">
+              {mcpSnippets.cursorRemoteDeepLink && (
+                <a
+                  href={mcpSnippets.cursorRemoteDeepLink}
+                  className="px-4 py-2 rounded-lg bg-[var(--dm-interactive)] text-white text-sm font-semibold hover:opacity-95 transition"
+                >
+                  Instalar MCP Remoto en Cursor ↗
+                </a>
+              )}
+              {mcpSnippets.cursorLocalDeepLink && (
+                <a
+                  href={mcpSnippets.cursorLocalDeepLink}
+                  className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-[var(--dm-primary)] text-sm font-semibold hover:bg-slate-50 transition"
+                >
+                  Instalar MCP Local en Cursor ↗
+                </a>
+              )}
+              {mcpSnippets.vscodeRemoteDeepLink && (
+                <a
+                  href={mcpSnippets.vscodeRemoteDeepLink}
+                  className="px-4 py-2 rounded-lg bg-[var(--dm-primary)] text-white text-sm font-semibold hover:opacity-95 transition"
+                >
+                  Instalar MCP Remoto en VS Code ↗
+                </a>
+              )}
+              {mcpSnippets.vscodeLocalDeepLink && (
+                <a
+                  href={mcpSnippets.vscodeLocalDeepLink}
+                  className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-[var(--dm-primary)] text-sm font-semibold hover:bg-slate-50 transition"
+                >
+                  Instalar MCP Local en VS Code ↗
+                </a>
+              )}
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <CodeBlock label=".cursor/mcp.json" code={mcpSnippets.cursorJson} />
+              <CodeBlock label=".vscode/mcp.json" code={mcpSnippets.vscodeJson} />
+            </div>
+          </div>
+
+          {/* Local Harnesses: Antigravity, Codex CLI, Claude Code, Gemini CLI */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="owid-paper-sheet p-6 space-y-3">
+              <p className="owid-kicker">MCP Local · stdio</p>
+              <h3 className="text-lg font-bold text-[var(--dm-primary)]">Antigravity (mcp_config.json)</h3>
+              <CodeBlock label="mcp_config.json" code={mcpSnippets.antigravityJson} />
+            </div>
+            <div className="owid-paper-sheet p-6 space-y-3">
+              <p className="owid-kicker">MCP Local · stdio</p>
+              <h3 className="text-lg font-bold text-[var(--dm-primary)]">Codex CLI (~/.codex/config.toml)</h3>
+              <CodeBlock label="config.toml" code={mcpSnippets.codexToml} />
+            </div>
+            <div className="owid-paper-sheet p-6 space-y-3">
+              <p className="owid-kicker">CLI · Claude Code</p>
+              <h3 className="text-lg font-bold text-[var(--dm-primary)]">Claude Code</h3>
+              <CodeBlock label="Terminal" code={mcpSnippets.claudeCodeCli} />
+            </div>
+            <div className="owid-paper-sheet p-6 space-y-3">
+              <p className="owid-kicker">CLI · Gemini CLI</p>
+              <h3 className="text-lg font-bold text-[var(--dm-primary)]">Gemini CLI (~/.gemini/settings.json)</h3>
+              <CodeBlock label="settings.json" code={mcpSnippets.geminiCliJson} />
+            </div>
+          </div>
+
+          {/* Pre-PyPI fallback & fork note */}
+          <div className="owid-paper-sheet p-6 space-y-3">
+            <p className="owid-kicker">Pre-lanzamiento PyPI y Forks</p>
+            <h3 className="text-lg font-bold text-[var(--dm-primary)]">
+              Ejecución directa desde Git y apuntado a otros catálogos
+            </h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Antes de la publicación en PyPI de <code className="font-mono text-xs">odkn&gt;=0.5.0</code> y{" "}
+              <code className="font-mono text-xs">datos-bo&gt;=0.3.0</code>, ejecuta el servidor local directamente con{" "}
+              <code className="font-mono text-xs">uvx</code> desde Git. En cualquier fork puedes apuntar a tu catálogo con{" "}
+              <code className="font-mono text-xs">DATOS_BO_CATALOG_URL</code> o{" "}
+              <code className="font-mono text-xs">--source</code>.
+            </p>
+            <CodeBlock label="Fallback pre-PyPI (uvx desde Git)" code={mcpSnippets.prePypiFallbackCmd} />
           </div>
         </section>
       )}

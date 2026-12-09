@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { buildClientSnippets, buildCursorDeepLink, buildVsCodeDeepLink } from "../mcpLinks";
+import { isSafeHttpsUrl } from "../urlSafety";
 import {
   CatalogSearchEngine,
   classifyVariableDimension,
@@ -864,5 +866,75 @@ describe("semanticJoins (domain-agnostic exact, crosswalk & closeMatch guards)",
     expect(resolveDistributionUrlForResource(parquetDoc, null).url).toBe(
       "https://raw.githubusercontent.com/org/repo/main/elecciones.parquet"
     );
+  });
+
+  it("validates HTTPS URLs strictly and builds safe MCP deep-links and fork-safe client snippets", () => {
+    expect(isSafeHttpsUrl("https://mcp-datos-bo.andreschirinos.com/mcp")).toBe(true);
+    expect(isSafeHttpsUrl("http://mcp-datos-bo.andreschirinos.com/mcp")).toBe(false);
+    expect(isSafeHttpsUrl("javascript:alert(1)")).toBe(false);
+    expect(isSafeHttpsUrl("data:text/html,hi")).toBe(false);
+    expect(isSafeHttpsUrl("https://user:pass@mcp-datos-bo.andreschirinos.com/mcp")).toBe(false);
+
+    // Invalid non-empty mcpUrl returns null even if localCommand is passed
+    expect(
+      buildCursorDeepLink({
+        name: "datos-bo",
+        mcpUrl: "http://insecure.local/mcp",
+        localCommand: { command: "uvx", args: ["datos-bo", "mcp"] },
+      })
+    ).toBeNull();
+    expect(
+      buildVsCodeDeepLink({
+        name: "datos-bo",
+        mcpUrl: "javascript:alert(1)",
+        localCommand: { command: "uvx", args: ["datos-bo", "mcp"] },
+      })
+    ).toBeNull();
+
+    // Valid remote HTTPS URL produces verified Cursor and VS Code install deep-links
+    const cursorRemote = buildCursorDeepLink({
+      name: "datos-bolivia",
+      mcpUrl: "https://mcp-datos-bo.andreschirinos.com/mcp",
+    });
+    expect(cursorRemote).toMatch(/^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=datos-bolivia&config=/);
+    const vscodeRemote = buildVsCodeDeepLink({
+      name: "datos-bolivia",
+      mcpUrl: "https://mcp-datos-bo.andreschirinos.com/mcp",
+    });
+    expect(vscodeRemote).toMatch(/^vscode:mcp\/install\?/);
+    expect(decodeURIComponent(vscodeRemote!.split("?")[1])).toContain('"type":"http"');
+
+    // Fork with empty mcpUrl hides all remote endpoints while keeping llms.txt and local datos-bo mcp
+    const forkSnippets = buildClientSnippets({
+      siteTitle: "Catálogo Municipal",
+      catalogUrl: "https://mi-org.github.io/mi-catalogo/",
+      mcpUrl: "",
+      repositoryUrl: "https://github.com/mi-org/mi-catalogo",
+    });
+    expect(forkSnippets.hasRemoteMcp).toBe(false);
+    expect(forkSnippets.remoteMcpUrl).toBeNull();
+    expect(forkSnippets.cursorRemoteDeepLink).toBeNull();
+    expect(forkSnippets.vscodeRemoteDeepLink).toBeNull();
+    expect(forkSnippets.claudeWebSteps).toBeNull();
+    expect(forkSnippets.chatgptWebSteps).toBeNull();
+    expect(forkSnippets.claudeWebUrl).toBeNull();
+    expect(forkSnippets.chatgptWebUrl).toBeNull();
+    expect(forkSnippets.geminiWebUrl).toBe("https://gemini.google.com/customize/connectors");
+    expect(forkSnippets.llmsTxtUrl).toBe("https://mi-org.github.io/mi-catalogo/llms.txt");
+
+    const liveSnippets = buildClientSnippets({
+      siteTitle: "Datos Bolivia",
+      catalogUrl: "https://andreschirinos.com/datos-bo",
+      mcpUrl: "https://mcp-datos-bo.andreschirinos.com/mcp",
+      repositoryUrl: "https://github.com/andres-chirinos/datos-bo",
+    });
+    expect(liveSnippets.hasRemoteMcp).toBe(true);
+    expect(liveSnippets.claudeWebUrl).toBe("https://claude.ai/settings/connectors");
+    expect(liveSnippets.chatgptWebUrl).toBe("https://chatgpt.com/#settings/Connectors");
+    expect(liveSnippets.geminiWebUrl).toBe("https://gemini.google.com/customize/connectors");
+    expect(liveSnippets.geminiWebSteps).toContain("customize/connectors");
+    expect(forkSnippets.antigravityJson).toContain("DATOS_BO_CATALOG_URL");
+    expect(forkSnippets.prePypiFallbackCmd).toContain("andres-chirinos/odkn.git@03e9f60");
+    expect(forkSnippets.prePypiFallbackCmd).toContain("mi-org/mi-catalogo.git");
   });
 });

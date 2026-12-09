@@ -5,6 +5,7 @@ import type { CatalogSearchEngine } from "../lib/searchEngine";
 import { describeEntityTypeEs } from "../lib/dataspaceLabels";
 import { GovernanceBadges } from "../components/GovernanceBadges";
 import { TypesenseSearchBox } from "../components/TypesenseSearchBox";
+import { AiQuickConnectBar } from "../components/AiQuickConnectBar";
 import { PreprocessedPaperChart } from "../components/PreprocessedPaperChart";
 import { LogoStrip, type LogoStripItem } from "../components/LogoStrip";
 
@@ -67,6 +68,7 @@ export function HomePage({ catalog, searchEngine }: Props) {
 
           <div className="pt-3 max-w-2xl mx-auto">
             <TypesenseSearchBox engine={searchEngine} />
+            <AiQuickConnectBar catalog={catalog} />
           </div>
         </div>
 
