@@ -145,7 +145,11 @@ export async function loadClassificationPreviews(
     (n) => n.okf_type === "Classification" || n.preview_pack !== null
   );
   const targetNodes = clsNodes.filter(
-    (n) => n.okf_type === "Classification" || n.node_key.endsWith(":departamentos")
+    (n) =>
+      n.okf_type === "Classification" ||
+      n.node_key.endsWith(":departamentos") ||
+      n.node_key.endsWith(":provincias") ||
+      n.node_key.endsWith(":municipios")
   );
   const entries = await Promise.all(
     targetNodes.map(async (cls) => [cls.node_key, await loadPreviewItem(manifest, cls)] as const)
@@ -526,9 +530,11 @@ export function buildJoinSql(
   const rf = quoteSqlIdent(suggestion.targetField);
   const width = suggestion.classification.endsWith(":departamentos")
     ? 2
-    : suggestion.classification.endsWith(":municipios")
-      ? 6
-      : 0;
+    : suggestion.classification.endsWith(":provincias")
+      ? 4
+      : suggestion.classification.endsWith(":municipios")
+        ? 6
+        : 0;
 
   const headerLines = [
     `-- source: ${sanitizeSqlComment(suggestion.sourceNodeKey)} (${sanitizeSqlComment(suggestion.sourcePredicate)})`,

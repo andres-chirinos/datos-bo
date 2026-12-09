@@ -2,25 +2,38 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Activity,
+  ArrowRight,
+  BarChart3,
   Calendar,
   CheckCircle2,
   ChevronDown,
+  Database,
   Filter,
   GitBranch,
+  GitMerge,
   List,
+  MapPin,
   RotateCcw,
   Search,
   UserCheck,
   X,
 } from "lucide-react";
 import type { CoreCatalogData } from "../lib/catalogClient";
-import { loadCatalogEdges } from "../lib/catalogClient";
+import { loadCatalogEdges, loadJoinGraph } from "../lib/catalogClient";
+import {
+  getClassificationMatchingNodeKeys,
+  getConceptSituation,
+  getJoinPairsForConcept,
+  listEntityClassifications,
+  searchConceptsInClassification,
+  shortClassificationLabel,
+} from "../lib/entityCoverage";
 import {
   describeLifecycleEs,
   describePeriodicityEs,
   type CatalogSearchEngine,
 } from "../lib/searchEngine";
-import type { CatalogEdgeRow, CatalogNodeRow } from "../types/catalog";
+import type { CatalogEdgeRow, CatalogNodeRow, JoinGraph } from "../types/catalog";
 import { describeEntityTypeEs } from "../lib/dataspaceLabels";
 import { GovernanceBadges } from "../components/GovernanceBadges";
 import { PreprocessedPaperChart } from "../components/PreprocessedPaperChart";
@@ -101,8 +114,26 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
   const allowLlm = params.get("llm") === "1";
   const hasOdrl = params.get("odrl") === "1";
 
+  // Entity / Shared Concept coverage filter (URL-synced)
+  const classificationKey = params.get("classification") || "";
+  const conceptCode = params.get("concept") || "";
+
   const [authorSearch, setAuthorSearch] = useState("");
+  const [entitySearch, setEntitySearch] = useState("");
   const [edges, setEdges] = useState<CatalogEdgeRow[]>([]);
+  const [joinGraph, setJoinGraph] = useState<JoinGraph | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadJoinGraph(catalog.manifest)
+      .then((jg) => {
+        if (!cancelled) setJoinGraph(jg);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [catalog.manifest]);
 
   useEffect(() => {
     if (viewMode !== "grafo" || edges.length > 0) return;
@@ -121,6 +152,18 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
     const next = new URLSearchParams(params);
     if (val) next.set(key, val);
     else next.delete(key);
+    if (key === "classification") {
+      next.delete("concept");
+    }
+    setParams(next, { replace: true });
+  };
+
+  const setEntitySelection = (clsKey: string, code: string) => {
+    const next = new URLSearchParams(params);
+    if (clsKey) next.set("classification", clsKey);
+    else next.delete("classification");
+    if (clsKey && code) next.set("concept", code);
+    else next.delete("concept");
     setParams(next, { replace: true });
   };
 
@@ -131,8 +174,57 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
   const resetFilters = () => {
     const next = new URLSearchParams();
     if (viewMode === "grafo") next.set("mode", "grafo");
+    setEntitySearch("");
     setParams(next, { replace: true });
   };
+
+  const entityClassifications = useMemo(
+    () => listEntityClassifications(joinGraph),
+    [joinGraph]
+  );
+
+  const conceptSituation = useMemo(
+    () =>
+      classificationKey && conceptCode
+        ? getConceptSituation(joinGraph, classificationKey, conceptCode)
+        : null,
+    [classificationKey, conceptCode, joinGraph]
+  );
+
+  const entityCandidates = useMemo(() => {
+    if (!classificationKey) return [];
+    const base = searchConceptsInClassification(joinGraph, classificationKey, entitySearch, 40);
+    if (
+      conceptSituation &&
+      !entitySearch.trim() &&
+      !base.some((c) => c.code === conceptSituation.concept.code)
+    ) {
+      return [conceptSituation.concept, ...base];
+    }
+    return base;
+  }, [classificationKey, conceptSituation, entitySearch, joinGraph]);
+
+  const conceptJoinPairs = useMemo(
+    () =>
+      conceptSituation
+        ? getJoinPairsForConcept(
+            joinGraph,
+            conceptSituation.classificationKey,
+            conceptSituation.concept.code
+          )
+        : [],
+    [conceptSituation, joinGraph]
+  );
+
+  const allowedNodeKeys = useMemo(() => {
+    if (!classificationKey || !joinGraph) return undefined;
+    const keys = getClassificationMatchingNodeKeys(
+      joinGraph,
+      classificationKey,
+      conceptCode || undefined
+    );
+    return keys;
+  }, [classificationKey, conceptCode, joinGraph]);
 
   const { hits, facets, total } = useMemo(
     () =>
@@ -165,6 +257,7 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
         cryptoVerified: cryptoVerified || undefined,
         allowLlm: allowLlm || undefined,
         hasOdrl: hasOdrl || undefined,
+        allowedNodeKeys,
       }),
     [
       searchEngine,
@@ -197,6 +290,7 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
       cryptoVerified,
       allowLlm,
       hasOdrl,
+      allowedNodeKeys,
     ]
   );
 
@@ -222,6 +316,21 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
   }, [catalog.nodes, hits]);
 
   const activeChips: Array<{ key: string; label: string }> = [
+    classificationKey
+      ? {
+          key: "classification",
+          label: `Clasificación: ${shortClassificationLabel(
+            classificationKey,
+            joinGraph?.classifications?.[classificationKey]?.title
+          )}`,
+        }
+      : null,
+    conceptCode
+      ? {
+          key: "concept",
+          label: `Entidad: ${conceptSituation?.concept.label || conceptCode}`,
+        }
+      : null,
     entityType ? { key: "type", label: `Tipo: ${describeEntityTypeEs(entityType)}` } : null,
     bundleSlug ? { key: "bundle", label: `Fuente: ${bundleSlug}` } : null,
     tag ? { key: "tag", label: `Tema: ${tag}` } : null,
@@ -335,6 +444,112 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
               </button>
             )}
           </div>
+
+          {entityClassifications.length > 0 && (
+            <AccordionSection title="Entidad / Concepto compartido" defaultOpen>
+              <p className="text-[11px] text-[var(--dm-text-muted)] leading-snug">
+                Filtra datasets y vistas que contienen un municipio, departamento, moneda o entidad
+                específica.
+              </p>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--dm-text-subtle)] block">
+                  Clasificación
+                </label>
+                <select
+                  value={classificationKey}
+                  onChange={(e) => {
+                    setEntitySearch("");
+                    setEntitySelection(e.target.value, "");
+                  }}
+                  aria-label="Filtrar por clasificación de entidad"
+                  className="w-full px-2.5 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] focus:bg-white text-xs focus:outline-none focus:border-[var(--dm-interactive)]"
+                >
+                  <option value="">Todas las clasificaciones</option>
+                  {entityClassifications.map((cls) => (
+                    <option key={cls.key} value={cls.key}>
+                      {cls.shortLabel} ({cls.datasetCount} datasets · {cls.conceptCount})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {classificationKey && (
+                <div className="space-y-2 pt-1">
+                  <div className="relative">
+                    <MapPin className="w-3.5 h-3.5 text-[var(--dm-text-subtle)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="search"
+                      value={entitySearch}
+                      onChange={(e) => setEntitySearch(e.target.value)}
+                      placeholder={`Buscar en ${shortClassificationLabel(
+                        classificationKey,
+                        joinGraph?.classifications?.[classificationKey]?.title
+                      ).toLowerCase()} o código...`}
+                      aria-label="Buscar entidad o concepto compartido"
+                      className="w-full pl-8 pr-2.5 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] focus:bg-white text-xs focus:outline-none focus:border-[var(--dm-interactive)]"
+                    />
+                  </div>
+                  <div className="max-h-52 overflow-y-auto space-y-0.5 pr-0.5">
+                    {entityCandidates.length === 0 ? (
+                      <div className="text-[11px] text-[var(--dm-text-muted)] px-2 py-1.5">
+                        Sin coincidencias para &ldquo;{entitySearch}&rdquo;.
+                      </div>
+                    ) : (
+                      entityCandidates.map((c) => {
+                        const active =
+                          conceptSituation?.concept.code === c.code || conceptCode === c.code;
+                        const totalDs = c.coverage?.total_datasets ?? c.present_in?.length ?? 0;
+                        const obsDs = c.coverage?.observed_datasets ?? 0;
+                        return (
+                          <button
+                            key={c.code}
+                            type="button"
+                            onClick={() =>
+                              setEntitySelection(classificationKey, active ? "" : c.code)
+                            }
+                            className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-[2px] text-xs text-left transition-colors cursor-pointer ${
+                              active
+                                ? "bg-[var(--dm-interactive)] text-white font-bold"
+                                : "text-[var(--dm-text)] hover:bg-[var(--dm-surface-low)]"
+                            }`}
+                          >
+                            <span className="truncate min-w-0">
+                              {c.canonical_name}{" "}
+                              <span
+                                className={`font-mono text-[10px] ${
+                                  active ? "text-[#cddcff]" : "text-[var(--dm-text-subtle)]"
+                                }`}
+                              >
+                                {c.code}
+                              </span>
+                            </span>
+                            {totalDs > 0 && (
+                              <span
+                                className={`text-[10.5px] shrink-0 tabular-nums ${
+                                  active
+                                    ? "text-[#cddcff]"
+                                    : obsDs > 0
+                                      ? "text-emerald-700 font-semibold"
+                                      : "text-[var(--dm-text-subtle)]"
+                                }`}
+                                title={
+                                  obsDs > 0
+                                    ? `${obsDs} observado(s) de ${totalDs} dataset(s)`
+                                    : `${totalDs} dataset(s) declarados`
+                                }
+                              >
+                                {totalDs}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </AccordionSection>
+          )}
 
           <AccordionSection title="Tipo y Fuente" defaultOpen>
             <FacetGroup
@@ -593,6 +808,120 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
             </div>
           )}
 
+          {/* Compact Entity / Municipality Situation Banner */}
+          {conceptSituation && (
+            <section className="owid-grapher-frame p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="owid-kicker flex items-center gap-1.5">
+                    <MapPin className="w-3 h-3" />
+                    Situación de entidad · {conceptSituation.classificationShortLabel}
+                  </div>
+                  <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)] leading-snug">
+                    Situación de {conceptSituation.concept.label}{" "}
+                    <span className="font-mono text-xs font-normal text-[var(--dm-text-subtle)]">
+                      ({conceptSituation.concept.code})
+                    </span>
+                  </h2>
+                  <p className="text-xs text-[var(--dm-text-muted)]">
+                    Presente en{" "}
+                    <strong className="text-[var(--dm-primary)]">
+                      {conceptSituation.counts.totalDatasets} dataset
+                      {conceptSituation.counts.totalDatasets === 1 ? "" : "s"}
+                    </strong>{" "}
+                    ({conceptSituation.counts.observedDatasets} observado
+                    {conceptSituation.counts.observedDatasets === 1 ? "" : "s"} ·{" "}
+                    {conceptSituation.counts.declaredDatasets} declarado
+                    {conceptSituation.counts.declaredDatasets === 1 ? "" : "s"}) y{" "}
+                    <strong className="text-[var(--dm-primary)]">
+                      {conceptSituation.counts.totalViews} vista
+                      {conceptSituation.counts.totalViews === 1 ? "" : "s"}
+                    </strong>
+                    {conceptSituation.counts.totalObservedRows > 0 && (
+                      <>
+                        {" "}
+                        ·{" "}
+                        <span className="tabular-nums font-medium text-emerald-800">
+                          {conceptSituation.counts.totalObservedRows.toLocaleString("es-BO")} filas
+                          observadas
+                        </span>
+                      </>
+                    )}
+                    .
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
+                  <Link
+                    to={`/explorador?classification=${encodeURIComponent(
+                      conceptSituation.classificationKey
+                    )}&concept=${encodeURIComponent(conceptSituation.concept.code)}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[var(--dm-interactive)] hover:bg-[var(--dm-interactive-hover)] text-white font-bold transition-colors"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" />
+                    Abrir en Explorador
+                  </Link>
+                  <Link
+                    to={`/variables?classification=${encodeURIComponent(
+                      conceptSituation.classificationKey
+                    )}&concept=${encodeURIComponent(conceptSituation.concept.code)}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-[var(--dm-primary)] font-bold transition-colors"
+                  >
+                    <Database className="w-3.5 h-3.5 text-[var(--dm-accent)]" />
+                    Ver cobertura detallada
+                  </Link>
+                </div>
+              </div>
+
+              {/* 1-click links to cross-dataset views or instant pair joins */}
+              {(conceptSituation.views.length > 0 || conceptJoinPairs.length > 0) && (
+                <div className="pt-2.5 border-t border-[var(--dm-border-subtle)] flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--dm-text-subtle)] mr-1">
+                    Vistas y cruces:
+                  </span>
+                  {conceptSituation.views.slice(0, 3).map((v) => {
+                    const isCross = Boolean(
+                      v.is_cross_dataset || (v.source_node_keys?.length ?? 0) > 1
+                    );
+                    return (
+                      <Link
+                        key={v.node_key}
+                        to={`/explorador?view=${encodeURIComponent(
+                          v.node_key
+                        )}&on=${encodeURIComponent(
+                          conceptSituation.classificationKey
+                        )}&concept=${encodeURIComponent(conceptSituation.concept.code)}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] hover:border-[var(--dm-interactive)] text-[var(--dm-primary)] font-medium transition-colors"
+                      >
+                        {isCross && <GitMerge className="w-3 h-3 text-[var(--dm-accent)]" />}
+                        <span className="truncate max-w-[220px]">{v.title}</span>
+                        <ArrowRight className="w-3 h-3 text-[var(--dm-interactive)] shrink-0" />
+                      </Link>
+                    );
+                  })}
+                  {conceptSituation.views.length === 0 &&
+                    conceptJoinPairs.slice(0, 2).map((p) => (
+                      <Link
+                        key={`${p.source_node_key}-${p.target_node_key}`}
+                        to={`/explorador?dataset=${encodeURIComponent(
+                          p.source_node_key
+                        )}&join=${encodeURIComponent(p.target_node_key)}&on=${encodeURIComponent(
+                          conceptSituation.classificationKey
+                        )}&concept=${encodeURIComponent(conceptSituation.concept.code)}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] hover:border-[var(--dm-interactive)] text-[var(--dm-primary)] font-medium transition-colors"
+                      >
+                        <GitMerge className="w-3 h-3 text-[var(--dm-accent)]" />
+                        <span>
+                          {p.source_node_key.split(":")[0]} × {p.target_node_key.split(":")[0]}
+                        </span>
+                        <ArrowRight className="w-3 h-3 text-[var(--dm-interactive)] shrink-0" />
+                      </Link>
+                    ))}
+                </div>
+              )}
+            </section>
+          )}
+
           <div className="text-xs text-[var(--dm-text-muted)] tabular-nums">
             Mostrando <strong className="text-[var(--dm-primary)]">{total}</strong> resultado
             {total === 1 ? "" : "s"}
@@ -618,6 +947,10 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
                 const viewPreview =
                   hit.node && hit.entity_type === "View"
                     ? catalog.viewPreviews?.items?.[hit.node.node_key]
+                    : undefined;
+                const entityCoverage =
+                  hit.node && conceptSituation
+                    ? conceptSituation.datasetPresenceByNodeKey.get(hit.node.node_key)
                     : undefined;
                 return (
                   <Link
@@ -684,6 +1017,21 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
                           {hit.has_preview && (
                             <span className="text-[10.5px] px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-interactive-soft)] text-[var(--dm-interactive)] font-medium">
                               Vista previa
+                            </span>
+                          )}
+                          {entityCoverage && (
+                            <span
+                              className={`text-[10.5px] px-1.5 py-0.5 rounded-[2px] font-bold tabular-nums border ${
+                                entityCoverage.coverage_mode === "observed"
+                                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                  : "bg-[#f5f3ec] border-[var(--dm-border)] text-[var(--dm-text-muted)]"
+                              }`}
+                            >
+                              {entityCoverage.coverage_mode === "observed"
+                                ? entityCoverage.observed_rows !== null
+                                  ? `Observado · ${entityCoverage.observed_rows.toLocaleString("es-BO")} fila${entityCoverage.observed_rows === 1 ? "" : "s"}`
+                                  : "Observado"
+                                : "Cobertura declarada"}
                             </span>
                           )}
                         </div>

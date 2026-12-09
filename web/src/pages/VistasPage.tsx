@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   BarChart3,
@@ -7,8 +7,10 @@ import {
   Code2,
   Copy,
   Download,
+  Filter,
   GitMerge,
   Map as MapIcon,
+  MapPin,
   Play,
   Share2,
   SlidersHorizontal,
@@ -19,8 +21,19 @@ import {
   loadCatalogEdges,
   loadCatalogVariables,
   loadDocItem,
+  loadJoinGraph,
   loadPreviewItem,
 } from "../lib/catalogClient";
+import {
+  getClassificationBadgesForView,
+  getConceptSituation,
+  getJoinPairsForConcept,
+  getViewsForClassificationOrConcept,
+  joinGraphConceptsToSharedOptions,
+  listEntityClassifications,
+  searchConceptsInClassification,
+  shortClassificationLabel,
+} from "../lib/entityCoverage";
 import {
   decodeShareState,
   encodeShareState,
@@ -53,6 +66,7 @@ import type {
   CatalogNodeRow,
   CatalogVariableRow,
   DocItem,
+  JoinGraph,
   PreviewItem,
 } from "../types/catalog";
 import { VegaChart } from "../components/VegaChart";
@@ -115,11 +129,18 @@ export default function VistasPage({ catalog }: Props) {
   const initialDatasetKey = params.get("dataset") || "";
   const initialJoinKey = params.get("join") || "";
   const initialJoinOn = params.get("on") || "";
+  const initialClassification = params.get("classification") || initialJoinOn || "";
   const initialConceptCode = params.get("concept") || "";
   const sharedParam = params.get("share") || "";
 
   const [authorFilter, setAuthorFilter] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
+  const [viewKindFilter, setViewKindFilter] = useState<"all" | "cross" | "single">("all");
+  const [classificationFilter, setClassificationFilter] = useState(initialClassification);
+  const [entityConceptFilter, setEntityConceptFilter] = useState(initialConceptCode);
+  const [entityFilterSearch, setEntityFilterSearch] = useState("");
+  const [builderConceptSearch, setBuilderConceptSearch] = useState("");
+  const [joinGraph, setJoinGraph] = useState<JoinGraph | null>(null);
 
   const availableAuthors = useMemo(() => {
     const set = new Set<string>();
@@ -143,13 +164,87 @@ export default function VistasPage({ catalog }: Props) {
     initialDatasetKey || "ine-dpa:departamentos"
   );
 
+  const entityClassifications = useMemo(
+    () => listEntityClassifications(joinGraph),
+    [joinGraph]
+  );
+
+  const galleryConceptSituation = useMemo(
+    () =>
+      classificationFilter && entityConceptFilter
+        ? getConceptSituation(joinGraph, classificationFilter, entityConceptFilter)
+        : null,
+    [classificationFilter, entityConceptFilter, joinGraph]
+  );
+
+  const galleryConceptCandidates = useMemo(() => {
+    if (!classificationFilter) return [];
+    const base = searchConceptsInClassification(
+      joinGraph,
+      classificationFilter,
+      entityFilterSearch,
+      50
+    );
+    if (
+      galleryConceptSituation &&
+      !base.some((c) => c.code === galleryConceptSituation.concept.code)
+    ) {
+      return [galleryConceptSituation.concept, ...base];
+    }
+    return base;
+  }, [classificationFilter, entityFilterSearch, galleryConceptSituation, joinGraph]);
+
+  const galleryAllowedViewKeys = useMemo(() => {
+    if (!classificationFilter) return null;
+    if (joinGraph) {
+      const views = getViewsForClassificationOrConcept(
+        joinGraph,
+        classificationFilter,
+        entityConceptFilter || undefined
+      );
+      const keys = new Set(views.map((v) => v.node_key));
+      // Also include any view whose view_previews metadata explicitly declares this classification
+      for (const [vk, vp] of Object.entries(catalog.viewPreviews?.items || {})) {
+        if (vp.classification === classificationFilter && !entityConceptFilter) {
+          keys.add(vk);
+        }
+      }
+      return keys;
+    }
+    return null;
+  }, [catalog.viewPreviews, classificationFilter, entityConceptFilter, joinGraph]);
+
+  const isViewCrossDataset = (viewKey: string): boolean => {
+    const badges = getClassificationBadgesForView(joinGraph, viewKey);
+    if (badges.some((b) => b.isCrossDataset)) return true;
+    const preview = catalog.viewPreviews?.items?.[viewKey];
+    if (preview?.source_node_keys && preview.source_node_keys.length > 1) return true;
+    return viewKey.includes("cruce_") || viewKey.includes("join_");
+  };
+
   const viewNodes = useMemo(
     () =>
-      catalog.nodes.filter(
-        (n) => n.okf_type === "View" && matchesAttributionFilter(n.node_key)
-      ),
+      catalog.nodes.filter((n) => {
+        if (n.okf_type !== "View") return false;
+        if (!matchesAttributionFilter(n.node_key)) return false;
+        if (galleryAllowedViewKeys && !galleryAllowedViewKeys.has(n.node_key)) {
+          return false;
+        }
+        if (viewKindFilter === "cross" && !isViewCrossDataset(n.node_key)) return false;
+        if (viewKindFilter === "single" && isViewCrossDataset(n.node_key)) return false;
+        return true;
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [catalog.nodes, catalog.attributionsIndex, authorFilter, roleFilter]
+    [
+      catalog.nodes,
+      catalog.attributionsIndex,
+      catalog.viewPreviews,
+      authorFilter,
+      roleFilter,
+      galleryAllowedViewKeys,
+      viewKindFilter,
+      joinGraph,
+    ]
   );
   const datasetNodes = useMemo(
     () =>
@@ -213,7 +308,7 @@ export default function VistasPage({ catalog }: Props) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [copiedMd, setCopiedMd] = useState(false);
 
-  // Load semantic graph tables + Crosswalk previews once for Builder join suggestions
+  // Load semantic graph tables + Crosswalk previews + join_graph.json once
   useEffect(() => {
     let cancelled = false;
     Promise.all([
@@ -221,13 +316,15 @@ export default function VistasPage({ catalog }: Props) {
       loadCatalogEdges(catalog.manifest),
       loadCrosswalkPreviews(catalog.manifest, catalog.nodes),
       loadClassificationPreviews(catalog.manifest, catalog.nodes),
+      loadJoinGraph(catalog.manifest),
     ])
-      .then(([vars, edges, previews, classificationPreviews]) => {
+      .then(([vars, edges, previews, classificationPreviews, loadedJoinGraph]) => {
         if (cancelled) return;
         setAllVariables(vars);
         setAllEdges(edges);
         setCwPreviews(previews);
         setClsPreviews(classificationPreviews);
+        setJoinGraph(loadedJoinGraph);
       })
       .catch(() => {
         // Non-fatal: join suggestions simply stay empty if graph tables fail
@@ -264,6 +361,8 @@ export default function VistasPage({ catalog }: Props) {
   const sharedConceptOptions: SharedConceptOption[] = useMemo(() => {
     if (!activeJoinSuggestion) return [];
     const clsKey = activeJoinSuggestion.classification;
+    const fromJoinGraph = joinGraphConceptsToSharedOptions(joinGraph, clsKey);
+    if (fromJoinGraph.length > 0) return fromJoinGraph;
     return extractSharedConcepts(
       clsKey,
       clsPreviews.get(clsKey),
@@ -271,15 +370,42 @@ export default function VistasPage({ catalog }: Props) {
       allEdges,
       cwPreviews
     );
-  }, [activeJoinSuggestion, allEdges, catalog.nodes, clsPreviews, cwPreviews]);
+  }, [activeJoinSuggestion, allEdges, catalog.nodes, clsPreviews, cwPreviews, joinGraph]);
+
+  const filteredBuilderConceptOptions = useMemo(() => {
+    const needle = builderConceptSearch.trim().toLowerCase();
+    const list = !needle
+      ? sharedConceptOptions
+      : sharedConceptOptions.filter(
+          (c) =>
+            c.label.toLowerCase().includes(needle) ||
+            c.canonicalName.toLowerCase().includes(needle) ||
+            c.code.toLowerCase().includes(needle) ||
+            c.aliases.some((al) => al.toLowerCase().includes(needle))
+        );
+    const sliced = list.slice(0, 120);
+    if (selectedConceptCode && !sliced.some((c) => c.code === selectedConceptCode)) {
+      const selected = sharedConceptOptions.find(
+        (c) => c.code.toUpperCase() === selectedConceptCode.trim().toUpperCase()
+      );
+      if (selected) return [selected, ...sliced];
+    }
+    return sliced;
+  }, [builderConceptSearch, selectedConceptCode, sharedConceptOptions]);
 
   const activeSharedConcept: SharedConceptOption | null = useMemo(() => {
     if (!selectedConceptCode) return null;
-    return sharedConceptOptions.find((c) => c.code === selectedConceptCode) || null;
+    return (
+      sharedConceptOptions.find((c) => c.code === selectedConceptCode) ||
+      sharedConceptOptions.find(
+        (c) => c.code.toUpperCase() === selectedConceptCode.trim().toUpperCase()
+      ) ||
+      null
+    );
   }, [selectedConceptCode, sharedConceptOptions]);
 
   // Keep URL query params reactive when navigating between /explorador?... links while mounted
-  const paramsKey = `${initialViewKey}|${initialDatasetKey}|${initialJoinKey}|${initialJoinOn}|${initialConceptCode}|${sharedParam}`;
+  const paramsKey = `${initialViewKey}|${initialDatasetKey}|${initialJoinKey}|${initialJoinOn}|${initialClassification}|${initialConceptCode}|${sharedParam}`;
   const lastParamsKeyRef = useRef<string>(paramsKey);
   useEffect(() => {
     if (lastParamsKeyRef.current === paramsKey) return;
@@ -287,6 +413,8 @@ export default function VistasPage({ catalog }: Props) {
     if (sharedParam) return;
     if (initialDatasetKey) setSelectedDatasetKey(initialDatasetKey);
     setSelectedConceptCode(initialConceptCode);
+    setClassificationFilter(initialClassification);
+    setEntityConceptFilter(initialConceptCode);
     if (initialJoinKey) {
       setInitializedUrlJoin(false);
       setMode("builder");
@@ -299,9 +427,12 @@ export default function VistasPage({ catalog }: Props) {
         setSelectedJoinPair("");
       }
       setMode("gallery");
+    } else if (initialClassification || initialConceptCode) {
+      setMode("gallery");
     }
   }, [
     activeViewKey,
+    initialClassification,
     initialConceptCode,
     initialDatasetKey,
     initialJoinKey,
@@ -378,7 +509,12 @@ export default function VistasPage({ catalog }: Props) {
       const hasJoin = Boolean(extracted.joinNodeKey && extracted.joinOn);
       suppressNextAutoJoinSqlRef.current = hasJoin;
       setSpec(extracted);
-      setSelectedConceptCode("");
+      // Preserve active entity filter when loading a view on the matching classification
+      if (entityConceptFilter && (!extracted.joinOn || extracted.joinOn === classificationFilter)) {
+        setSelectedConceptCode(entityConceptFilter);
+      } else {
+        setSelectedConceptCode("");
+      }
       if (extracted.sourceNodeKey) {
         setSelectedDatasetKey(extracted.sourceNodeKey);
       }
@@ -825,6 +961,40 @@ export default function VistasPage({ catalog }: Props) {
     activeJoinSuggestion && !activeJoinSuggestion.strictAllowed && !allowCloseMatch
   );
 
+  const launchBuilderForActiveEntity = () => {
+    if (!galleryConceptSituation) return;
+    const clsKey = galleryConceptSituation.classificationKey;
+    const code = galleryConceptSituation.concept.code;
+    // If currently inspecting a curated cross-dataset view on this classification, keep its exact pair
+    if (spec.sourceNodeKey && spec.joinNodeKey && spec.joinOn === clsKey) {
+      suppressNextAutoJoinSqlRef.current = false;
+      setSelectedDatasetKey(spec.sourceNodeKey);
+      setSelectedJoinPair(`${spec.joinNodeKey}::${clsKey}`);
+      setSelectedConceptCode(code);
+      setMode("builder");
+      setActiveOutputTab("table");
+      return;
+    }
+    const pairs = getJoinPairsForConcept(joinGraph, clsKey, code);
+    const bestPair = pairs[0];
+    if (bestPair) {
+      suppressNextAutoJoinSqlRef.current = false;
+      setSelectedDatasetKey(bestPair.source_node_key);
+      setSelectedJoinPair(`${bestPair.target_node_key}::${clsKey}`);
+      setSelectedConceptCode(code);
+      setMode("builder");
+      setActiveOutputTab("table");
+      return;
+    }
+    const firstDs = galleryConceptSituation.datasets[0];
+    if (firstDs) {
+      setSelectedDatasetKey(firstDs.node_key);
+      setSelectedJoinPair("");
+      setSelectedConceptCode(code);
+      setMode("builder");
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 pb-3 border-b border-[var(--dm-border)]">
@@ -843,12 +1013,13 @@ export default function VistasPage({ catalog }: Props) {
             type="button"
             onClick={() => {
               setSelectedJoinPair("");
-              setSelectedConceptCode("");
               setAllowCloseMatch(false);
               setPendingShareConfirm(false);
               if (sharedParam) {
                 const next = new URLSearchParams();
                 if (activeViewKey) next.set("view", activeViewKey);
+                if (classificationFilter) next.set("classification", classificationFilter);
+                if (entityConceptFilter) next.set("concept", entityConceptFilter);
                 setParams(next, { replace: true });
               }
               setMode("gallery");
@@ -876,48 +1047,203 @@ export default function VistasPage({ catalog }: Props) {
         </div>
       </div>
 
-      {availableAuthors.length > 0 && (
-        <div className="owid-paper-sheet px-4 py-2.5 flex flex-wrap items-center gap-3 text-xs">
-          <span className="font-bold text-[var(--dm-primary)]">Filtrar por autoría:</span>
-          <select
-            value={authorFilter}
-            onChange={(e) => setAuthorFilter(e.target.value)}
-            aria-label="Filtrar por autor o institución"
-            className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
-          >
-            <option value="">Todas las instituciones / autores</option>
-            {availableAuthors.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            aria-label="Filtrar por rol"
-            className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
-          >
-            <option value="">Todos los roles</option>
-            <option value="publisher">Publicador</option>
-            <option value="curator">Curador</option>
-            <option value="contributor">Contribuidor</option>
-            <option value="custodian">Custodio</option>
-          </select>
-          {(authorFilter || roleFilter) && (
+      {/* Unified Discovery & Entity Filter Bar */}
+      <div className="owid-paper-sheet px-4 py-3 space-y-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {mode === "gallery" && (
+            <div className="inline-flex rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] p-0.5 font-bold">
+              {(
+                [
+                  ["all", "Todas"],
+                  ["cross", "Cruces multi-dataset"],
+                  ["single", "Dataset único"],
+                ] as const
+              ).map(([val, lbl]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setViewKindFilter(val)}
+                  className={`px-2.5 py-1 rounded-[2px] transition-colors cursor-pointer ${
+                    viewKindFilter === val
+                      ? "bg-[var(--dm-primary)] text-white"
+                      : "text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)]"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {entityClassifications.length > 0 && (
+            <>
+              <span className="font-bold text-[var(--dm-primary)] inline-flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-[var(--dm-accent)]" />
+                Entidad:
+              </span>
+              <select
+                value={classificationFilter}
+                onChange={(e) => {
+                  const cls = e.target.value;
+                  setClassificationFilter(cls);
+                  setEntityConceptFilter("");
+                  setEntityFilterSearch("");
+                  const next = new URLSearchParams(params);
+                  if (cls) next.set("classification", cls);
+                  else next.delete("classification");
+                  next.delete("concept");
+                  setParams(next, { replace: true });
+                }}
+                aria-label="Filtrar vistas por clasificación"
+                className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
+              >
+                <option value="">Todas las clasificaciones</option>
+                {entityClassifications.map((cls) => (
+                  <option key={cls.key} value={cls.key}>
+                    {cls.shortLabel} ({cls.viewCount} vistas)
+                  </option>
+                ))}
+              </select>
+
+              {classificationFilter && (
+                <>
+                  <input
+                    type="search"
+                    value={entityFilterSearch}
+                    onChange={(e) => setEntityFilterSearch(e.target.value)}
+                    placeholder={`Buscar ${shortClassificationLabel(
+                      classificationFilter,
+                      joinGraph?.classifications?.[classificationFilter]?.title
+                    ).toLowerCase()}...`}
+                    aria-label="Buscar entidad específica en Explorador"
+                    className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] focus:bg-white text-xs w-44 focus:outline-none focus:border-[var(--dm-interactive)]"
+                  />
+                  <select
+                    value={entityConceptFilter}
+                    onChange={(e) => {
+                      const code = e.target.value;
+                      setEntityConceptFilter(code);
+                      setSelectedConceptCode(code);
+                      const next = new URLSearchParams(params);
+                      next.set("classification", classificationFilter);
+                      if (code) next.set("concept", code);
+                      else next.delete("concept");
+                      setParams(next, { replace: true });
+                    }}
+                    aria-label="Seleccionar entidad específica"
+                    className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs max-w-[220px]"
+                  >
+                    <option value="">
+                      Todos ({joinGraph?.classifications?.[classificationFilter]?.concepts.length ?? 0})
+                    </option>
+                    {galleryConceptCandidates.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.canonical_name} ({c.code})
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </>
+          )}
+
+          {availableAuthors.length > 0 && (
+            <>
+              <select
+                value={authorFilter}
+                onChange={(e) => setAuthorFilter(e.target.value)}
+                aria-label="Filtrar por autor o institución"
+                className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
+              >
+                <option value="">Todas las instituciones</option>
+                {availableAuthors.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                aria-label="Filtrar por rol"
+                className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
+              >
+                <option value="">Todos los roles</option>
+                <option value="publisher">Publicador</option>
+                <option value="curator">Curador</option>
+                <option value="contributor">Contribuidor</option>
+                <option value="custodian">Custodio</option>
+              </select>
+            </>
+          )}
+
+          {(authorFilter ||
+            roleFilter ||
+            classificationFilter ||
+            entityConceptFilter ||
+            viewKindFilter !== "all") && (
             <button
               type="button"
               onClick={() => {
                 setAuthorFilter("");
                 setRoleFilter("");
+                setClassificationFilter("");
+                setEntityConceptFilter("");
+                setEntityFilterSearch("");
+                setViewKindFilter("all");
+                const next = new URLSearchParams(params);
+                next.delete("classification");
+                next.delete("concept");
+                setParams(next, { replace: true });
               }}
               className="text-[var(--dm-interactive)] font-bold hover:underline"
             >
-              Limpiar
+              Limpiar filtros
             </button>
           )}
         </div>
-      )}
+
+        {/* Active Entity Context Banner in Explorador */}
+        {galleryConceptSituation && (
+          <div className="pt-2.5 border-t border-[var(--dm-border-subtle)] flex flex-wrap items-center justify-between gap-2 bg-[var(--dm-surface-low)] -mx-4 -mb-3 px-4 py-2.5">
+            <div className="space-y-0.5">
+              <div className="font-bold text-[var(--dm-primary)]">
+                Situación activa: {galleryConceptSituation.concept.label}{" "}
+                <span className="font-mono font-normal text-[var(--dm-text-subtle)]">
+                  ({galleryConceptSituation.concept.code})
+                </span>
+              </div>
+              <div className="text-[11px] text-[var(--dm-text-muted)]">
+                Presente en {galleryConceptSituation.counts.totalDatasets} dataset(s) (
+                {galleryConceptSituation.counts.observedDatasets} observados ·{" "}
+                {galleryConceptSituation.counts.declaredDatasets} declarados) y{" "}
+                {galleryConceptSituation.counts.totalViews} vista(s) curadas.
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {galleryConceptSituation.datasets.length >= 1 && (
+                <button
+                  type="button"
+                  onClick={launchBuilderForActiveEntity}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[var(--dm-interactive)] hover:bg-[var(--dm-interactive-hover)] text-white font-bold cursor-pointer"
+                >
+                  <GitMerge className="w-3.5 h-3.5" />
+                  Cruzar / filtrar en Constructor
+                </button>
+              )}
+              <Link
+                to={`/buscador?classification=${encodeURIComponent(
+                  galleryConceptSituation.classificationKey
+                )}&concept=${encodeURIComponent(galleryConceptSituation.concept.code)}`}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-[var(--dm-primary)] font-bold"
+              >
+                <Filter className="w-3 h-3" />
+                Ver en Buscador
+              </Link>
+            </div>
+          </div>
+        )}
+      </div>
 
       {pendingShareConfirm && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2 text-xs text-amber-900">
@@ -941,37 +1267,77 @@ export default function VistasPage({ catalog }: Props) {
       )}
 
       {mode === "gallery" && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {viewNodes.map((vn) => {
-            const active = activeViewKey === vn.node_key;
-            return (
+        viewNodes.length === 0 ? (
+          <div className="owid-paper-sheet border-dashed p-8 text-center space-y-3 text-sm text-[var(--dm-text-muted)]">
+            <p>No hay vistas curadas que coincidan con los filtros activos.</p>
+            {galleryConceptSituation && (
               <button
-                key={vn.node_key}
                 type="button"
-                onClick={() => {
-                  setActiveViewKey(vn.node_key);
-                  setSelectedJoinPair("");
-                  setSelectedConceptCode("");
-                  setPendingShareConfirm(false);
-                  const next = new URLSearchParams();
-                  next.set("view", vn.node_key);
-                  setParams(next, { replace: true });
-                }}
-                className={`text-left owid-paper-sheet p-4 transition-all ${
-                  active
-                    ? "border-[var(--dm-primary)] border-t-2 border-t-[var(--dm-accent)] bg-white"
-                    : "bg-[#fcfbf8] hover:bg-white hover:border-[var(--dm-primary)]"
-                }`}
+                onClick={launchBuilderForActiveEntity}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[3px] bg-[var(--dm-interactive)] text-white text-xs font-bold cursor-pointer"
               >
-                <div className="text-[11px] font-mono text-[var(--dm-text-subtle)]">{vn.bundle_slug}</div>
-                <div className="font-editorial font-semibold text-base text-[var(--dm-primary)] mt-0.5 leading-snug">
-                  {vn.title}
-                </div>
-                <div className="text-xs text-[var(--dm-text-muted)] line-clamp-2 mt-1">{vn.summary}</div>
+                <GitMerge className="w-3.5 h-3.5" />
+                Generar cruce en Constructor para {galleryConceptSituation.concept.label}
               </button>
-            );
-          })}
-        </div>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {viewNodes.map((vn) => {
+              const active = activeViewKey === vn.node_key;
+              const viewBadges = getClassificationBadgesForView(joinGraph, vn.node_key);
+              const cross = isViewCrossDataset(vn.node_key);
+              return (
+                <button
+                  key={vn.node_key}
+                  type="button"
+                  onClick={() => {
+                    setActiveViewKey(vn.node_key);
+                    setSelectedJoinPair("");
+                    setPendingShareConfirm(false);
+                    const next = new URLSearchParams();
+                    next.set("view", vn.node_key);
+                    if (classificationFilter) next.set("classification", classificationFilter);
+                    if (entityConceptFilter) next.set("concept", entityConceptFilter);
+                    setParams(next, { replace: true });
+                  }}
+                  className={`text-left owid-paper-sheet p-4 transition-all cursor-pointer ${
+                    active
+                      ? "border-[var(--dm-primary)] border-t-2 border-t-[var(--dm-accent)] bg-white"
+                      : "bg-[#fcfbf8] hover:bg-white hover:border-[var(--dm-primary)]"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-[11px] font-mono text-[var(--dm-text-subtle)]">
+                      {vn.bundle_slug}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {cross && (
+                        <span className="px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-interactive-soft)] text-[var(--dm-interactive)] text-[10px] font-bold uppercase">
+                          Cruce
+                        </span>
+                      )}
+                      {viewBadges.slice(0, 1).map((b) => (
+                        <span
+                          key={b.classificationKey}
+                          className="px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] text-[var(--dm-primary)] text-[10px] font-semibold"
+                        >
+                          {b.shortLabel}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="font-editorial font-semibold text-base text-[var(--dm-primary)] mt-1 leading-snug">
+                    {vn.title}
+                  </div>
+                  <div className="text-xs text-[var(--dm-text-muted)] line-clamp-2 mt-1">
+                    {vn.summary}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )
       )}
 
       {mode === "builder" && (
@@ -1157,6 +1523,16 @@ export default function VistasPage({ catalog }: Props) {
                       Filtra ambos datasets por concepto canónico vía crosswalk
                     </span>
                   </div>
+                  {sharedConceptOptions.length > 20 && (
+                    <input
+                      type="search"
+                      value={builderConceptSearch}
+                      onChange={(e) => setBuilderConceptSearch(e.target.value)}
+                      placeholder="Buscar municipio, departamento o código..."
+                      aria-label="Buscar concepto compartido en constructor"
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-[var(--dm-surface-low)] focus:bg-white text-xs"
+                    />
+                  )}
                   <select
                     value={selectedConceptCode}
                     onChange={(e) => {
@@ -1169,9 +1545,9 @@ export default function VistasPage({ catalog }: Props) {
                     <option value="">
                       Todos los conceptos compartidos ({sharedConceptOptions.length})
                     </option>
-                    {sharedConceptOptions.map((c) => (
+                    {filteredBuilderConceptOptions.map((c) => (
                       <option key={c.code} value={c.code}>
-                        {c.label}
+                        {c.label} ({c.code})
                       </option>
                     ))}
                   </select>
@@ -1372,6 +1748,7 @@ export default function VistasPage({ catalog }: Props) {
       )}
 
       {/* OWID Grapher style publication paper frame */}
+      {!(mode === "gallery" && viewNodes.length === 0) && (
       <section className="owid-grapher-frame overflow-hidden">
         {/* Paper Header */}
         <div className="px-5 sm:px-7 pt-6 pb-4 border-b border-[var(--dm-border-subtle)] flex items-start justify-between gap-4">
@@ -1565,6 +1942,7 @@ export default function VistasPage({ catalog }: Props) {
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }

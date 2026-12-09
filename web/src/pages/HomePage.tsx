@@ -150,6 +150,10 @@ export function HomePage({ catalog, searchEngine }: Props) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {resolvedViews.map((view) => {
             const precomputed = catalog.viewPreviews?.items?.[view.node_key];
+            const isCross = Boolean(
+              (precomputed?.source_node_keys && precomputed.source_node_keys.length > 1) ||
+                view.node_key.includes("cruce_")
+            );
             return (
               <Link
                 key={view.node_key}
@@ -159,7 +163,11 @@ export function HomePage({ catalog, searchEngine }: Props) {
                 <div className="p-5 pb-3 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="uppercase tracking-wider font-bold text-[var(--dm-accent)]">
-                      {precomputed?.status === "ready" ? "Datos preprocesados" : "Gráfica interactiva"}
+                      {isCross
+                        ? "Cruce multi-dataset"
+                        : precomputed?.status === "ready"
+                          ? "Datos preprocesados"
+                          : "Gráfica interactiva"}
                     </span>
                     <span className="font-mono text-[var(--dm-text-subtle)]">{view.bundle_slug}</span>
                   </div>

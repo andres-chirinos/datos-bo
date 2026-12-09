@@ -15,10 +15,12 @@ import {
   Download,
   ExternalLink,
   FileCheck2,
+  Filter,
   GitBranch,
   GitMerge,
   Globe2,
   Lock,
+  MapPin,
   ShieldCheck,
   Table2,
   Terminal,
@@ -319,6 +321,44 @@ export function ConceptDetailPage({ catalog }: Props) {
           </div>
         )}
       </header>
+
+      {/* Classification quick entry into Entity/Municipality Situation Explorer (0 KB WASM) */}
+      {node.okf_type === "Classification" && !isRestrictedTier && (
+        <section className="owid-paper-sheet p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-[var(--dm-interactive)]">
+          <div className="space-y-0.5">
+            <div className="owid-kicker flex items-center gap-1.5">
+              <MapPin className="w-3 h-3" />
+              Explorador de situación por entidad
+            </div>
+            <p className="text-xs text-[var(--dm-text-muted)]">
+              Filtra datasets y vistas por cualquier concepto de esta clasificación para conocer su
+              cobertura y cruzar fuentes.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Link
+              to={`/buscador?classification=${encodeURIComponent(node.node_key)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-white font-bold transition-colors"
+            >
+              <Filter className="w-3.5 h-3.5" />
+              Filtrar en Buscador
+            </Link>
+            <Link
+              to={`/variables?classification=${encodeURIComponent(node.node_key)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[var(--dm-interactive)] hover:bg-[var(--dm-interactive-hover)] text-white font-bold transition-colors"
+            >
+              ¿En qué datos está cada concepto?
+            </Link>
+            <Link
+              to={`/explorador?classification=${encodeURIComponent(node.node_key)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-[var(--dm-primary)] font-bold transition-colors"
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              Vistas
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* Pre-processed paper chart preview for `type: View` concepts (0 KB WASM) */}
       {node.okf_type === "View" && !isRestrictedTier && (

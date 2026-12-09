@@ -938,3 +938,342 @@ describe("semanticJoins (domain-agnostic exact, crosswalk & closeMatch guards)",
     expect(forkSnippets.prePypiFallbackCmd).toContain("mi-org/mi-catalogo.git");
   });
 });
+
+import {
+  findConceptByCodeOrQuery,
+  getClassificationBadgesForView,
+  getClassificationMatchingNodeKeys,
+  getConceptSituation,
+  getJoinPairsForConcept,
+  getViewsForClassificationOrConcept,
+  joinGraphConceptsToSharedOptions,
+  listEntityClassifications,
+  searchConceptsInClassification,
+  shortClassificationLabel,
+} from "../entityCoverage";
+import type { JoinGraph } from "../../types/catalog";
+
+describe("entityCoverage (join_graph.json entity/municipality lookup & filtering)", () => {
+  const SAMPLE_JOIN_GRAPH: JoinGraph = {
+    schema_version: "1.0.0",
+    generated_at: "2026-12-09T00:00:00Z",
+    classifications: {
+      "dolares:classifications/monedas": {
+        title: "Monedas y Activos de Referencia",
+        bundle_slug: "dolares",
+        datasets: [
+          {
+            node_key: "dolares:dataset",
+            bundle_slug: "dolares",
+            title: "Tipo de Cambio Paralelo",
+            okf_type: "Dataset",
+            field_name: "moneda",
+            resource_name: "dolares",
+            predicate: "skos:exactMatch",
+            mode: "exact",
+            crosswalk_node_key: null,
+            coverage_mode: "observed",
+          },
+        ],
+        views: [],
+        concepts: [
+          {
+            code: "BOB",
+            canonical_name: "Boliviano",
+            label: "Boliviano",
+            aliases: ["Bs", "BOB", "Bolivianos"],
+            present_in: [
+              {
+                node_key: "dolares:dataset",
+                bundle_slug: "dolares",
+                title: "Tipo de Cambio Paralelo",
+                field_name: "moneda",
+                coverage_mode: "observed",
+                observed_rows: 120,
+              },
+            ],
+            view_node_keys: [],
+            coverage: {
+              observed_datasets: 1,
+              declared_datasets: 0,
+              total_datasets: 1,
+              total_observed_rows: 120,
+              total_views: 0,
+            },
+          },
+        ],
+      },
+      "ine-dpa:municipios": {
+        title: "Municipios de Bolivia (INE DPA)",
+        bundle_slug: "ine-dpa",
+        datasets: [
+          {
+            node_key: "ine-dpa:municipios",
+            bundle_slug: "ine-dpa",
+            title: "Municipios de Bolivia",
+            okf_type: "Classification",
+            field_name: "codigo_ine",
+            resource_name: "municipios",
+            predicate: "skos:exactMatch",
+            mode: "exact",
+            crosswalk_node_key: null,
+            coverage_mode: "observed",
+          },
+          {
+            node_key: "bo-mortalidad:dataset",
+            bundle_slug: "bo-mortalidad",
+            title: "Mortalidad Municipal (Bolivia)",
+            okf_type: "Dataset",
+            field_name: "cod_ine",
+            resource_name: "mortalidad",
+            predicate: "skos:exactMatch",
+            mode: "exact",
+            crosswalk_node_key: null,
+            coverage_mode: "observed",
+          },
+          {
+            node_key: "presupuesto-abierto:dataset",
+            bundle_slug: "presupuesto-abierto",
+            title: "Presupuesto Público Municipal",
+            okf_type: "Dataset",
+            field_name: "municipio",
+            resource_name: "presupuesto",
+            predicate: "skos:closeMatch",
+            mode: "crosswalk",
+            crosswalk_node_key: "ine-dpa:crosswalks/municipios_a_ine",
+            coverage_mode: "declared",
+          },
+        ],
+        views: [
+          {
+            node_key: "bo-mortalidad:views/mortalidad_por_municipio",
+            bundle_slug: "bo-mortalidad",
+            title: "Mortalidad por Municipio",
+            source_node_keys: ["bo-mortalidad:dataset"],
+            is_cross_dataset: false,
+          },
+          {
+            node_key: "ine-dpa:views/cruce_municipios_mortalidad",
+            bundle_slug: "ine-dpa",
+            title: "Cruce Población vs Mortalidad Municipal",
+            source_node_keys: ["ine-dpa:municipios", "bo-mortalidad:dataset"],
+            is_cross_dataset: true,
+          },
+        ],
+        concepts: [
+          {
+            code: "020101",
+            canonical_name: "La Paz",
+            label: "Municipio de La Paz",
+            aliases: ["La Paz", "LA PAZ", "Nuestra Señora de La Paz"],
+            present_in: [
+              {
+                node_key: "bo-mortalidad:dataset",
+                bundle_slug: "bo-mortalidad",
+                title: "Mortalidad Municipal (Bolivia)",
+                field_name: "cod_ine",
+                coverage_mode: "observed",
+                observed_rows: 48,
+              },
+              {
+                node_key: "ine-dpa:municipios",
+                bundle_slug: "ine-dpa",
+                title: "Municipios de Bolivia",
+                field_name: "codigo_ine",
+                coverage_mode: "observed",
+                observed_rows: 1,
+              },
+              {
+                node_key: "presupuesto-abierto:dataset",
+                bundle_slug: "presupuesto-abierto",
+                title: "Presupuesto Público Municipal",
+                field_name: "municipio",
+                coverage_mode: "declared",
+                observed_rows: null,
+              },
+            ],
+            view_node_keys: [
+              "bo-mortalidad:views/mortalidad_por_municipio",
+              "ine-dpa:views/cruce_municipios_mortalidad",
+            ],
+            coverage: {
+              observed_datasets: 2,
+              declared_datasets: 1,
+              total_datasets: 3,
+              total_observed_rows: 49,
+              total_views: 2,
+            },
+          },
+          {
+            code: "050101",
+            canonical_name: "Potosí",
+            label: "Municipio de Potosí",
+            aliases: ["Potosí", "POTOSI"],
+            present_in: [
+              {
+                node_key: "ine-dpa:municipios",
+                bundle_slug: "ine-dpa",
+                title: "Municipios de Bolivia",
+                field_name: "codigo_ine",
+                coverage_mode: "observed",
+                observed_rows: 1,
+              },
+            ],
+            view_node_keys: ["ine-dpa:views/cruce_municipios_mortalidad"],
+            coverage: {
+              observed_datasets: 1,
+              declared_datasets: 0,
+              total_datasets: 1,
+              total_observed_rows: 1,
+              total_views: 1,
+            },
+          },
+        ],
+      },
+    },
+    pairs: [
+      {
+        classification: "ine-dpa:municipios",
+        source_node_key: "ine-dpa:municipios",
+        target_node_key: "bo-mortalidad:dataset",
+        mode: "exact",
+        strict_allowed: true,
+      },
+      {
+        classification: "ine-dpa:municipios",
+        source_node_key: "bo-mortalidad:dataset",
+        target_node_key: "ine-dpa:municipios",
+        mode: "exact",
+        strict_allowed: true,
+      },
+    ],
+  };
+
+  it("prioritizes Municipios first and supports accent-insensitive Spanish concept search", () => {
+    expect(listEntityClassifications(null)).toEqual([]);
+    const list = listEntityClassifications(SAMPLE_JOIN_GRAPH);
+    expect(list.map((c) => c.shortLabel)).toEqual(["Municipios", "Monedas"]);
+    expect(list[0].datasetCount).toBe(3);
+    expect(list[0].viewCount).toBe(2);
+
+    // Accent-insensitive search & code lookup
+    const byAccent = searchConceptsInClassification(SAMPLE_JOIN_GRAPH, "ine-dpa:municipios", "potosi");
+    expect(byAccent).toHaveLength(1);
+    expect(byAccent[0].code).toBe("050101");
+
+    const byCode = searchConceptsInClassification(SAMPLE_JOIN_GRAPH, "ine-dpa:municipios", "020101");
+    expect(byCode).toHaveLength(1);
+    expect(byCode[0].canonical_name).toBe("La Paz");
+
+    // Zero-padded code resolution
+    expect(findConceptByCodeOrQuery(SAMPLE_JOIN_GRAPH, "ine-dpa:municipios", "20101")?.code).toBe(
+      "020101"
+    );
+    expect(findConceptByCodeOrQuery(SAMPLE_JOIN_GRAPH, "dolares:classifications/monedas", "bs")?.code).toBe(
+      "BOB"
+    );
+    expect(shortClassificationLabel("datos-gob-bo:classifications/entidades_publicas")).toBe(
+      "Entidades públicas"
+    );
+    expect(shortClassificationLabel("ine-dpa:provincias")).toBe("Provincias");
+  });
+
+  it("computes observed vs declared situation, prioritizes cross-dataset views, and scopes CatalogSearchEngine", () => {
+    const sit = getConceptSituation(SAMPLE_JOIN_GRAPH, "ine-dpa:municipios", "020101");
+    expect(sit).not.toBeNull();
+    expect(sit!.counts).toEqual({
+      observedDatasets: 2,
+      declaredDatasets: 1,
+      totalDatasets: 3,
+      totalObservedRows: 49,
+      totalViews: 2,
+      crossDatasetViews: 1,
+    });
+    // Observed datasets sorted by observed_rows DESC before declared
+    expect(sit!.datasets.map((d) => d.node_key)).toEqual([
+      "bo-mortalidad:dataset",
+      "ine-dpa:municipios",
+      "presupuesto-abierto:dataset",
+    ]);
+    // Cross-dataset view sorted first
+    expect(sit!.views[0].node_key).toBe("ine-dpa:views/cruce_municipios_mortalidad");
+    expect(sit!.datasetPresenceByNodeKey.get("bo-mortalidad:dataset")?.observed_rows).toBe(48);
+    expect(sit!.datasetPresenceByNodeKey.get("presupuesto-abierto:dataset")?.coverage_mode).toBe(
+      "declared"
+    );
+
+    // Deduplicated join pairs for concept
+    const pairs = getJoinPairsForConcept(SAMPLE_JOIN_GRAPH, "ine-dpa:municipios", "020101");
+    expect(pairs).toHaveLength(1);
+
+    // View badges & concept view filter
+    const badges = getClassificationBadgesForView(
+      SAMPLE_JOIN_GRAPH,
+      "ine-dpa:views/cruce_municipios_mortalidad"
+    );
+    expect(badges).toHaveLength(1);
+    expect(badges[0].isCrossDataset).toBe(true);
+    expect(badges[0].shortLabel).toBe("Municipios");
+
+    const potosiViews = getViewsForClassificationOrConcept(
+      SAMPLE_JOIN_GRAPH,
+      "ine-dpa:municipios",
+      "050101"
+    );
+    expect(potosiViews.map((v) => v.node_key)).toEqual(["ine-dpa:views/cruce_municipios_mortalidad"]);
+
+    // SharedConceptOption adapter
+    expect(joinGraphConceptsToSharedOptions(SAMPLE_JOIN_GRAPH, "ine-dpa:municipios")).toHaveLength(2);
+
+    // Scoped CatalogSearchEngine filtering by allowedNodeKeys
+    const muniNodes: CatalogNodeRow[] = [
+      { ...SAMPLE_NODES[0], node_key: "bo-mortalidad:dataset", bundle_slug: "bo-mortalidad", title: "Mortalidad Municipal" },
+      { ...SAMPLE_NODES[1], node_key: "ine-dpa:views/cruce_municipios_mortalidad", bundle_slug: "ine-dpa", title: "Cruce Municipal" },
+      { ...SAMPLE_NODES[0], node_key: "bcb-semanal:dataset", bundle_slug: "bcb-semanal", title: "Reservas BCB" },
+    ];
+    const engine = new CatalogSearchEngine(SAMPLE_BUNDLES, muniNodes);
+    const allowed = getClassificationMatchingNodeKeys(SAMPLE_JOIN_GRAPH, "ine-dpa:municipios", "020101");
+    const filtered = engine.search("", { allowedNodeKeys: allowed });
+    expect(filtered.total).toBe(2);
+    expect(filtered.hits.map((h) => h.node?.node_key).sort()).toEqual([
+      "bo-mortalidad:dataset",
+      "ine-dpa:views/cruce_municipios_mortalidad",
+    ]);
+    expect(filtered.facets.entity_type["Dataset"]).toBe(1);
+    expect(filtered.facets.entity_type["View"]).toBe(1);
+  });
+
+  it("gracefully degrades on legacy join_graph.json missing present_in/datasets/views", () => {
+    const legacy: JoinGraph = {
+      schema_version: "1.0.0",
+      classifications: {
+        "ine-dpa:departamentos": {
+          title: "Departamentos",
+          concepts: [
+            {
+              code: "02",
+              canonical_name: "La Paz",
+              label: "Departamento de La Paz",
+              aliases: ["LPZ"],
+            },
+          ],
+        },
+      },
+      pairs: [
+        {
+          classification: "ine-dpa:departamentos",
+          source_node_key: "ine-dpa:departamentos",
+          target_node_key: "financial-entities:dataset",
+          target_title: "Entidades Financieras",
+          mode: "exact",
+          strict_allowed: true,
+        },
+      ],
+    };
+    const sit = getConceptSituation(legacy, "ine-dpa:departamentos", "02");
+    expect(sit).not.toBeNull();
+    expect(sit!.counts.declaredDatasets).toBe(2);
+    expect(sit!.counts.observedDatasets).toBe(0);
+    expect(sit!.counts.totalViews).toBe(0);
+  });
+});

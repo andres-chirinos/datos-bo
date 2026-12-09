@@ -8,6 +8,7 @@ import type {
   DocItem,
   DocPack,
   FederationStatus,
+  JoinGraph,
   PortalConfig,
   PreviewItem,
   PreviewPack,
@@ -48,6 +49,7 @@ const docPackCache = new Map<string, Promise<DocPack>>();
 const previewPackCache = new Map<string, Promise<PreviewPack>>();
 let variablesCache: Promise<CatalogVariableRow[]> | null = null;
 let edgesCache: Promise<CatalogEdgeRow[]> | null = null;
+let joinGraphCache: Promise<JoinGraph | null> | null = null;
 let coreCache: Promise<CoreCatalogData> | null = null;
 
 async function fetchJson<T>(url: string, label: string): Promise<T> {
@@ -131,6 +133,16 @@ export function loadCatalogEdges(manifest: CatalogManifest): Promise<CatalogEdge
     "catalog_edges.ndjson"
   ).then((raw) => parseNdjson<CatalogEdgeRow>(raw));
   return edgesCache;
+}
+
+export function loadJoinGraph(manifest?: CatalogManifest): Promise<JoinGraph | null> {
+  if (joinGraphCache) return joinGraphCache;
+  const versionTag = manifest?.tables?.catalog_nodes?.sha256;
+  joinGraphCache = fetchJson<JoinGraph>(
+    assetUrl("join_graph.json", versionTag),
+    "join_graph.json"
+  ).catch(() => null);
+  return joinGraphCache;
 }
 
 export function loadDocItem(manifest: CatalogManifest, node: CatalogNodeRow): Promise<DocItem | null> {

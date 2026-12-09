@@ -128,6 +128,8 @@ export interface SearchFilters {
   cryptoVerified?: boolean;
   allowLlm?: boolean;
   hasOdrl?: boolean;
+  // Entity / Shared Concept coverage scoping (from join_graph.json)
+  allowedNodeKeys?: Set<string>;
 }
 
 export function foldSpanish(text: string): string {
@@ -610,6 +612,9 @@ export class CatalogSearchEngine {
       if (omitKey !== "cryptoVerified" && filters.cryptoVerified && !d.crypto_verified) return false;
       if (omitKey !== "allowLlm" && filters.allowLlm && !d.allow_llm) return false;
       if (omitKey !== "hasOdrl" && filters.hasOdrl && !d.has_odrl) return false;
+      if (omitKey !== "allowedNodeKeys" && filters.allowedNodeKeys) {
+        if (!d.node || !filters.allowedNodeKeys.has(d.node.node_key)) return false;
+      }
       return true;
     };
 

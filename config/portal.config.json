@@ -17,9 +17,12 @@
     "elecciones-bolivia:dataset"
   ],
   "featured_view_keys": [
-    "ine-dpa:views/mapa_departamentos",
-    "datos-gob-bo:views/top_instituciones_datos",
-    "geobolivia-geoserver:views/capas_geobolivia"
+    "ine-dpa:views/cruce_mortalidad_municipios",
+    "ine-dpa:views/cruce_cartera_departamentos",
+    "datos-gob-bo:views/cruce_entidades_datos_tramites",
+    "ine-dpa:views/cruce_elecciones_provincias",
+    "dolares:views/cruce_monedas_reservas_bcb",
+    "ine-dpa:views/mapa_departamentos"
   ],
   "supporters": [
     {

@@ -376,6 +376,8 @@ export interface ViewPreviewSeries {
 export interface ViewPreviewItem {
   view_key: string;
   source_node_key: string;
+  source_node_keys?: string[];
+  classification?: string | null;
   status: string;
   origin?: string;
   chart_kind: "hbar" | "bar" | "line";
@@ -390,4 +392,89 @@ export interface ViewPreviewBundle {
   schema_version?: string;
   generated_at: string;
   items: Record<string, ViewPreviewItem>;
+}
+
+export type CoverageMode = "observed" | "declared";
+
+export interface JoinGraphClassificationDataset {
+  node_key: string;
+  bundle_slug: string;
+  title: string;
+  okf_type?: string;
+  field_name?: string;
+  resource_name?: string | null;
+  predicate?: string;
+  mode?: "exact" | "crosswalk" | "close_match_approx" | string;
+  crosswalk_node_key?: string | null;
+  coverage_mode?: CoverageMode;
+}
+
+export interface JoinGraphClassificationView {
+  node_key: string;
+  bundle_slug: string;
+  title: string;
+  source_node_keys: string[];
+  is_cross_dataset?: boolean;
+}
+
+export interface JoinGraphConceptPresence {
+  node_key: string;
+  bundle_slug?: string;
+  title?: string;
+  field_name?: string;
+  coverage_mode: CoverageMode;
+  observed_rows: number | null;
+}
+
+export interface JoinGraphConceptCoverage {
+  observed_datasets: number;
+  declared_datasets: number;
+  total_datasets: number;
+  total_observed_rows?: number;
+  total_views: number;
+}
+
+export interface JoinGraphConcept {
+  code: string;
+  canonical_name: string;
+  label: string;
+  aliases: string[];
+  present_in?: JoinGraphConceptPresence[];
+  view_node_keys?: string[];
+  coverage?: JoinGraphConceptCoverage;
+}
+
+export interface JoinGraphClassification {
+  title: string;
+  bundle_slug?: string;
+  concepts: JoinGraphConcept[];
+  datasets?: JoinGraphClassificationDataset[];
+  views?: JoinGraphClassificationView[];
+}
+
+export interface JoinGraphPair {
+  classification: string;
+  source_node_key: string;
+  target_node_key: string;
+  target_title?: string;
+  source_field?: string;
+  target_field?: string;
+  mode: string;
+  strict_allowed: boolean;
+  left_crosswalk_node_key?: string | null;
+  right_crosswalk_node_key?: string | null;
+  left_metric_field?: string | null;
+  right_metric_field?: string | null;
+  non_bijective_cardinalities?: string[];
+  cte_sql?: string;
+  cte_concept_sql_template?: string;
+  raw_sql?: string;
+  raw_concept_sql_template?: string;
+}
+
+export interface JoinGraph {
+  schema_version?: string;
+  generated_at?: string;
+  classifications: Record<string, JoinGraphClassification>;
+  pairs?: JoinGraphPair[];
 }
