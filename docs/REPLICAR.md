@@ -24,6 +24,7 @@ Edita [`config/portal.config.json`](../config/portal.config.json):
 
 - `site_title`, `site_tagline`, `site_subtitle`: textos de cabecera, portada y `Acerca de`.
 - `catalog_url`, `repository_url`, `doi_url`: URLs públicas y cita académica.
+- `mcp_url` *(opcional)*: URL `https://` de un servidor MCP remoto (Cloudflare Worker independiente, p. ej. `datos-bo-mcp-worker`). **En forks estáticos sin Worker, omite o deja vacío `mcp_url`**: todos los botones de MCP remoto se ocultarán automáticamente mientras siguen activos `llms.txt` y `datos-bo mcp --source <tu_catalog_url>`.
 - `featured_concept_keys`, `featured_view_keys`: conceptos y vistas destacados en la portada.
 - `supporters[]`: instituciones colaboradoras con respaldo oficial (puedes añadir `logo_path: "logos/mi-logo.svg"`).
 - `source_institutions[]`: instituciones públicas de las que se recopila información (cada badge enlaza a `/buscador?author=<inst>`).
@@ -103,10 +104,11 @@ npm --prefix web run build
 | `tables/catalog_variables.ndjson` | `odkn catalog export` | Columnas/variables de contratos Table Schema y su clasificación |
 | `packs/docs-<slug>-000.json` | `odkn catalog export` | Documentación completa, contratos, SQL/Vega-Lite, `observed_profile` y firmas DSSE (carga bajo demanda) |
 | `packs/previews-<slug>-000.json` | `odkn catalog export` | Muestras tabulares ligeras de CSV locales y crosswalks |
-| `view_previews.json` | `scripts/build_catalog.py` | Series preprocesadas para renderizar vistas con 0 KB de WASM |
-| `attributions_index.json` | `scripts/build_catalog.py` | Índice de autorías/roles y señales de completitud declarada vs. observada |
+| `view_previews.json` | `scripts/build_catalog.py` | Series preprocesadas (`schema_version: "1.0.0"`) para renderizar vistas con 0 KB de WASM |
+| `attributions_index.json` | `scripts/build_catalog.py` | Índice (`schema_version: "1.0.0"`) de autorías/roles y señales de completitud declarada vs. observada |
+| `join_graph.json` | `scripts/build_catalog.py` | Grafo precomputado (`schema_version: "1.0.0"`) de clasificaciones, conceptos compartidos y pares con SQL CTE reproducible para MCP |
 | `federation_status.json` | `scripts/build_catalog.py` | Resumen de validación pre-flight (`odkn validate --check-crosswalk --json`) por bundle |
-| `.well-known/odkn.json`, `catalog.jsonld`, `llms.txt` | `odkn catalog export` | Descubrimiento federado, DCAT-AP / Schema.org e índice LLM |
+| `.well-known/odkn.json`, `catalog.jsonld`, `llms.txt`, `llms-full.txt` | `odkn catalog export` + `scripts/build_catalog.py` | Descubrimiento federado, DCAT-AP / Schema.org e índices LLM con URLs absolutas y paridad SHA-256 |
 
 ---
 

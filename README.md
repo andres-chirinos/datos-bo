@@ -28,10 +28,10 @@ catalogo-datamesh/
 
 ## Rutas de Navegación
 
-- **`Inicio` (`/`):** hero editorial **Datos Bolivia**, buscador instantáneo client-side tipo Typesense (MiniSearch con plegado de acentos y `⌘K`), franjas duales de logos (colaboradores e instituciones fuente), **Conceptos destacados** y **Vistas preprocesadas** (0 KB WASM).
+- **`Inicio` (`/`):** hero editorial **Datos Bolivia**, buscador instantáneo client-side tipo Typesense (MiniSearch con plegado de acentos y `⌘K`), barra compacta de conexión rápida con agentes IA (`Copiar MCP URL` si `mcp_url` está configurado, `Copiar llms.txt`, enlace a `/documentacion?tab=ia`), franjas duales de logos (colaboradores e instituciones fuente), **Conceptos destacados** y **Vistas preprocesadas** (0 KB WASM).
 - **`Buscador` (`/buscador`):** vistas `Lista` y `Grafo` (SVG lazy en pantalla completa) con filtros facetados por tipo, fuente, autoría y rol estilo OpenAlex, **Temporalidad y Vigencia** (`¿Sigue vivo?`, periodicidad, rango de años), **Completitud Declarada** y **Completitud Observada / Gobernanza** (`odkn profile`, `drift_status`, `L0`–`L3`, `TLP`).
 - **`Explorador` (`/explorador`):** galería ejecutable y **Constructor de cruces** cargado bajo demanda (*lazy*) con **DuckDB-WASM**, **Vega-Lite** (`vega-interpreter`, CSP-safe) y **Leaflet + OpenStreetMap**. Permite unir datasets por conceptos compartidos humanos (p. ej. `Departamento de La Paz`) vía *Crosswalks* sin memorizar códigos, y exportar Markdown ODKN `type: View` o enlaces compartibles con confirmación previa.
-- **`Documentación` (`/documentacion`):** guías interactivas de la CLI/SDK `datos-bo`, mapa completo de artefactos ODKN para construir tu propia UI y checklist de réplica.
+- **`Documentación` (`/documentacion`):** guías interactivas de la CLI/SDK `datos-bo`, mapa completo de artefactos ODKN (`join_graph.json`, `llms.txt`), checklist de réplica y referencia completa **Agentes IA y MCP** (`?tab=ia`).
 - **`Acerca de` (`/acerca`):** misión, pilares, colaboradores (`DataUMSA`), instituciones fuente y cita académica.
 - **Directorios auxiliares:** **`Variables`** (`/variables`, diccionario multi-dimensión y explorador de conceptos compartidos) y **`Fuentes`** (`/fuentes`, directorio de bundles activos y federación).
 
@@ -63,3 +63,15 @@ hits = db.search("inflacion", entity_type="Dataset")
 db.joinable("ine-dpa:departamentos")
 cruce = db.join("delitos-fiscalia", "ine-dpa:departamentos", on="ine-dpa:departamentos")
 ```
+
+## Servidor MCP Local y Agentes IA
+
+```bash
+# Iniciar servidor MCP local (stdio JSON-RPC 2.0, solo stdlib, fail-closed L0/L1 PUBLIC)
+datos-bo mcp
+
+# Apuntar a un fork o directorio compilado local
+datos-bo mcp --source https://tu-org.github.io/tu-catalogo
+```
+
+El endpoint remoto de solo lectura para chats web (Claude Web, ChatGPT Web) se despliega desde el repositorio independiente `datos-bo-mcp-worker` (Cloudflare Worker) y se habilita opcionalmente mediante `mcp_url` en `config/portal.config.json`.
