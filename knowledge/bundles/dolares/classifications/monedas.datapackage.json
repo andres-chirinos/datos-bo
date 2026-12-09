@@ -1,0 +1,43 @@
+{
+  "name": "bolivia-monedas",
+  "title": "Clasificador de Monedas y Activos de Referencia (Bolivia)",
+  "resources": [
+    {
+      "name": "monedas",
+      "path": "monedas.csv",
+      "profile": "tabular-data-resource",
+      "schema": {
+        "fields": [
+          {
+            "name": "codigo_iso",
+            "type": "string",
+            "title": "Código ISO 4217 / Activo",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "nombre",
+            "type": "string",
+            "title": "Nombre canónico"
+          },
+          {
+            "name": "simbolo",
+            "type": "string",
+            "title": "Símbolo"
+          },
+          {
+            "name": "tipo",
+            "type": "string",
+            "title": "Tipo de activo"
+          },
+          {
+            "name": "emisor",
+            "type": "string",
+            "title": "Emisor o referencia"
+          }
+        ]
+      }
+    }
+  ]
+}

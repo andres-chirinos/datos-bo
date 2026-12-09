@@ -1,0 +1,7 @@
+codigo_iso,nombre,simbolo,tipo,emisor
+BOB,Boliviano,Bs,fiat,Banco Central de Bolivia
+USD,Dólar Estadounidense,US$,fiat,Reserva Federal (EE. UU.)
+USDT,Tether USD,USDT,stablecoin,Tether Ltd.
+EUR,Euro,€,fiat,Banco Central Europeo
+UFV,Unidad de Fomento de Vivienda,UFV,unidad_indexada,Banco Central de Bolivia
+XAU,Oro Monetario,XAU,commodity_reserva,Mercado Internacional / BCB

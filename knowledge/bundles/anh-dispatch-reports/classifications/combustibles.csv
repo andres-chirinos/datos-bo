@@ -1,0 +1,6 @@
+codigo_anh,nombre,categoria,unidad_comercial
+GE,Gasolina Especial,combustible_liquido,litros
+GP,Gasolina Premium,combustible_liquido,litros
+DO,Diésel Oíl,combustible_liquido,litros
+GNV,Gas Natural Vehicular,combustible_gaseoso,m3
+GLP,Gas Licuado de Petróleo,combustible_gaseoso,kg

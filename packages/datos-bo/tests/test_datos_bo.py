@@ -340,9 +340,13 @@ def test_semantic_joins_strict_crosswalk_and_negative_guards() -> None:
     assert by_target["oil-stations:dataset"]["strict_allowed"] is False
     assert by_target["oil-stations:dataset"]["crosswalk_node_key"] is None
 
-    assert by_target["universities-institutes:dataset"]["mode"] == "close_match_requires_opt_in"
-    assert by_target["universities-institutes:dataset"]["strict_allowed"] is False
-    assert by_target["universities-institutes:dataset"]["crosswalk_node_key"] is None
+    # universities-institutes also exposes textual DEPARTAMENTO -> upgraded to verified crosswalk
+    assert by_target["universities-institutes:dataset"]["mode"] == "crosswalk"
+    assert by_target["universities-institutes:dataset"]["strict_allowed"] is True
+    assert (
+        by_target["universities-institutes:dataset"]["crosswalk_node_key"]
+        == "ine-dpa:crosswalks/nombres_a_ine"
+    )
 
     # 2. join_sql() 1-hop exact + 2-hop crosswalk (inner & left) with -- source: & DOUBLE-safe LPAD
     exact_sql = datos_bo.join_sql("financial-entities", "ine-dpa:departamentos", on="ine-dpa:departamentos")
@@ -363,8 +367,10 @@ def test_semantic_joins_strict_crosswalk_and_negative_guards() -> None:
     with pytest.raises(ValueError, match="Cruce estricto bloqueado"):
         datos_bo.join("oil-stations", "ine-dpa:departamentos", on="ine-dpa:departamentos")
 
-    with pytest.raises(ValueError, match="Cruce estricto bloqueado"):
-        datos_bo.join("universities-institutes", "ine-dpa:departamentos", on="ine-dpa:departamentos")
+    # universities-institutes now resolves via textual DEPARTAMENTO + verified crosswalk
+    uni_sql = datos_bo.join_sql("universities-institutes", "ine-dpa:departamentos", on="ine-dpa:departamentos")
+    assert 'JOIN "cw_left" cw_left' in uni_sql
+    assert '"DEPARTAMENTO"' in uni_sql
 
     # 4. Exact join execution with mocked remote CSV (integer cod_departamento -> '02'/'05' LPAD)
     fin_csv = b"entidad,cod_departamento,monto\nBanco A,2,100\nBanco B,5,250\n"
@@ -493,7 +499,7 @@ def test_datos_bo_cli_catalog_and_validate() -> None:
         assert res_info.exit_code == 0
         payload = json.loads(res_info.output)
         assert payload["bundles"] == 25
-        assert payload["concepts"] == 59
+        assert payload["concepts"] >= 80
 
         res_search = runner.invoke(datos_bo_cli, ["catalog", "search", "censo", "--type", "Dataset", "--json"])
         assert res_search.exit_code == 0

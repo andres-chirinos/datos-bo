@@ -1,0 +1,38 @@
+{
+  "name": "anh-combustibles",
+  "title": "Clasificador de Combustibles Regulados (ANH Bolivia)",
+  "resources": [
+    {
+      "name": "combustibles",
+      "path": "combustibles.csv",
+      "profile": "tabular-data-resource",
+      "schema": {
+        "fields": [
+          {
+            "name": "codigo_anh",
+            "type": "string",
+            "title": "Código ANH",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "nombre",
+            "type": "string",
+            "title": "Nombre comercial canónico"
+          },
+          {
+            "name": "categoria",
+            "type": "string",
+            "title": "Categoría"
+          },
+          {
+            "name": "unidad_comercial",
+            "type": "string",
+            "title": "Unidad de despacho"
+          }
+        ]
+      }
+    }
+  ]
+}
