@@ -1,6 +1,6 @@
 ---
 type: View
-title: Cruce Semántico — Denuncias de Robo por Departamento y Población (Crosswalk)
+title: Cruce — Denuncias de Robo por Departamento y Población
 description: Vista multi-dataset que une población departamental INE DPA con denuncias de robo del Ministerio Público mediante el Crosswalk verificado nombres_a_ine.
 status: active
 tags:
@@ -79,9 +79,9 @@ ORDER BY denuncias_robo DESC;
       "title": "Departamento"
     },
     "x": {
-      "field": "denuncias_robo",
+      "field": "tasa_por_100k",
       "type": "quantitative",
-      "title": "Denuncias registradas"
+      "title": "Tasa de Denuncias registradas por cada 100 mil habitantes"
     },
     "color": { "value": "#b13507" }
   }
