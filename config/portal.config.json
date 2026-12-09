@@ -3,8 +3,9 @@
   "site_tagline": "Catálogo abierto de Bolivia",
   "site_subtitle": "Explora conceptos clave, datasets públicos, vistas gráficas y cómo se conectan en un mapa de conocimiento abierto, sin registro ni barreras.",
   "organization": "datos-bolivia",
-  "catalog_url": "https://datos-bolivia.github.io/catalogo-datamesh",
-  "repository_url": "https://github.com/datos-bolivia/catalogo-datamesh",
+  "catalog_url": "https://andreschirinos.com/datos-bo",
+  "mcp_url": "https://mcp-datos-bo.andreschirinos.com/mcp",
+  "repository_url": "https://github.com/andres-chirinos/datos-bo",
   "doi_url": "https://doi.org/10.5281/zenodo.22986311",
   "locale": "es",
   "featured_concept_keys": [
@@ -30,17 +31,61 @@
     }
   ],
   "source_institutions": [
-    { "name": "INE", "full_name": "Instituto Nacional de Estadística", "logo_path": "logos/ine.webp" },
-    { "name": "BCB", "full_name": "Banco Central de Bolivia", "logo_path": "logos/bcb.webp" },
-    { "name": "ASFI", "full_name": "Autoridad de Supervisión del Sistema Financiero", "logo_path": "logos/asfi.webp" },
-    { "name": "ANH", "full_name": "Agencia Nacional de Hidrocarburos", "logo_path": "logos/anh.webp" },
-    { "name": "AGETIC", "full_name": "Agencia de Gobierno Electrónico y TIC", "logo_path": "logos/agetic.webp" },
-    { "name": "OEP", "full_name": "Órgano Electoral Plurinacional", "logo_path": "logos/oep.webp" },
-    { "name": "SENAMHI", "full_name": "Servicio Nacional de Meteorología e Hidrología", "logo_path": "logos/senamhi.webp" },
-    { "name": "Ministerio Público", "full_name": "Fiscalía General del Estado", "logo_path": "logos/fiscalia.webp" },
-    { "name": "MEFP", "full_name": "Ministerio de Economía y Finanzas Públicas", "logo_path": "logos/min-economia.webp" },
-    { "name": "CNDC", "full_name": "Comité Nacional de Despacho de Carga", "logo_path": "logos/cndc.webp" },
-    { "name": "GeoBolivia", "full_name": "Infraestructura de Datos Espaciales de Bolivia", "logo_path": "logos/geobolivia.webp" }
+    {
+      "name": "INE",
+      "full_name": "Instituto Nacional de Estadística",
+      "logo_path": "logos/ine.webp"
+    },
+    {
+      "name": "BCB",
+      "full_name": "Banco Central de Bolivia",
+      "logo_path": "logos/bcb.webp"
+    },
+    {
+      "name": "ASFI",
+      "full_name": "Autoridad de Supervisión del Sistema Financiero",
+      "logo_path": "logos/asfi.webp"
+    },
+    {
+      "name": "ANH",
+      "full_name": "Agencia Nacional de Hidrocarburos",
+      "logo_path": "logos/anh.webp"
+    },
+    {
+      "name": "AGETIC",
+      "full_name": "Agencia de Gobierno Electrónico y TIC",
+      "logo_path": "logos/agetic.webp"
+    },
+    {
+      "name": "OEP",
+      "full_name": "Órgano Electoral Plurinacional",
+      "logo_path": "logos/oep.webp"
+    },
+    {
+      "name": "SENAMHI",
+      "full_name": "Servicio Nacional de Meteorología e Hidrología",
+      "logo_path": "logos/senamhi.webp"
+    },
+    {
+      "name": "Ministerio Público",
+      "full_name": "Fiscalía General del Estado",
+      "logo_path": "logos/fiscalia.webp"
+    },
+    {
+      "name": "MEFP",
+      "full_name": "Ministerio de Economía y Finanzas Públicas",
+      "logo_path": "logos/min-economia.webp"
+    },
+    {
+      "name": "CNDC",
+      "full_name": "Comité Nacional de Despacho de Carga",
+      "logo_path": "logos/cndc.webp"
+    },
+    {
+      "name": "GeoBolivia",
+      "full_name": "Infraestructura de Datos Espaciales de Bolivia",
+      "logo_path": "logos/geobolivia.webp"
+    }
   ],
   "map": {
     "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
