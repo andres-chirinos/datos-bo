@@ -1,7 +1,8 @@
 ---
 type: View
 title: Evolución de Reservas Internacionales (BCB)
-description: Serie temporal interactiva de Reservas Internacionales Netas del Banco Central de Bolivia.
+description: Serie temporal interactiva de Reservas Internacionales Netas del Banco
+  Central de Bolivia.
 status: active
 tags:
 - TLP:CLEAR
@@ -13,6 +14,17 @@ x-odkn:
   lineage:
   - relation: prov:wasDerivedFrom
     path: /dataset.md
+x-datos-bo:
+  attributions:
+  - name: BCB
+    role: publisher
+    uri: https://www.bcb.gob.bo
+  - name: Mauricio Foronda
+    role: curator
+    uri: https://github.com/mauforonda
+  - name: Datos Bolivia
+    role: contributor
+    uri: https://github.com/datos-bolivia
 ---
 
 # Evolución de Reservas Internacionales (BCB)

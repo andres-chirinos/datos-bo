@@ -1,8 +1,8 @@
 ---
 type: View
 title: Mapa y Población por Departamento
-description: Vista combinada de mapa de capitales departamentales y distribución poblacional 2024 sobre
-  el clasificador INE DPA.
+description: Vista combinada de mapa de capitales departamentales y distribución poblacional
+  2024 sobre el clasificador INE DPA.
 status: active
 tags:
 - TLP:CLEAR
@@ -14,6 +14,14 @@ x-odkn:
   lineage:
   - relation: prov:wasDerivedFrom
     path: /departamentos.md
+x-datos-bo:
+  attributions:
+  - name: INE
+    role: publisher
+    uri: https://www.ine.gob.bo
+  - name: Datos Bolivia
+    role: curator
+    uri: https://github.com/datos-bolivia
 ---
 
 # Mapa y Población por Departamento

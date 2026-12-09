@@ -17,8 +17,8 @@
   ],
   "featured_view_keys": [
     "ine-dpa:views/mapa_departamentos",
-    "bcb-semanal:views/evolucion_rin",
-    "dolares:views/tipo_cambio"
+    "datos-gob-bo:views/top_instituciones_datos",
+    "geobolivia-geoserver:views/capas_geobolivia"
   ],
   "supporters": [
     {
