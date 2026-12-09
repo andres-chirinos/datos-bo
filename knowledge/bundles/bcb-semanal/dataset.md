@@ -76,3 +76,7 @@ El balance semanal del BCB clasifica las reservas en tres pilares esenciales:
 - **Liquidez Externa:** Análisis de la capacidad de cobertura de meses de importaciones frente a shocks de comercio exterior.
 - **Transmisión de Política Monetaria:** Correlación entre variaciones del encaje legal bancario en moneda extranjera y el ritmo de monetización del oro.
 - **Interoperabilidad:** Acceso programático para economistas, analistas de riesgo soberano y agentes inteligentes vía `@datosbolivia/datamesh-client`.
+## Fuentes y Referencias Oficiales
+
+- **Institución emisora:** [Banco Central de Bolivia (BCB)](https://www.bcb.gob.bo) · [Estadísticas Semanales BCB](https://www.bcb.gob.bo/bcb_estadisticas/index.php)
+- **Curación y repositorio de datos:** [Mauricio Foronda — bcb_semanal](https://github.com/mauforonda/bcb_semanal)

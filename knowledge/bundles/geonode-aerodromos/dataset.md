@@ -136,8 +136,9 @@ x-datos-bo:
   - name: GeoBolivia
     role: publisher
     uri: https://geo.gob.bo
-  - name: AASANA
+  - name: NAABOL (ex-AASANA)
     role: custodian
+    uri: https://www.naabol.gob.bo
 status: active
 ---
 

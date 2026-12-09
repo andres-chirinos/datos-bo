@@ -66,3 +66,7 @@ Históricamente, gran parte de este acervo se ha publicado disperso en formatos 
 - **Auditoría de Enlaces Rotos:** Detección sistemática de documentos estadísticos que desaparecen o cambian de ruta tras rediseños institucionales.
 - **Transición a Datos Abiertos:** Evaluación de qué porcentaje del acervo se encuentra en formatos legibles por máquina (CSV/Parquet) versus formatos estáticos.
 - **Acceso Soberano para Agentes:** Permite a modelos de lenguaje y sistemas analíticos consultar metadatos del INE sin depender de navegadores web lentos o interfaces con captcha.
+## Fuentes y Referencias Oficiales
+
+- **Institución fuente:** [Instituto Nacional de Estadística (INE)](https://www.ine.gob.bo)
+- **Curación y repositorio de datos:** [Mauricio Foronda — catalogo-ine](https://github.com/mauforonda/catalogo-ine)

@@ -73,3 +73,7 @@ Este conjunto de datos unifica las memorias de la Autoridad de Supervisión del 
 - **Concentración Metropolitana:** ¿Qué porcentaje del volumen crediticio total se absorbe en el eje troncal (Santa Cruz, La Paz y Cochabamba) en comparación con las regiones periféricas?
 - **Impacto de la Ley 393:** Evolución temporal de la participación del crédito productivo vs. crédito de consumo y comercio minorista.
 - **Acceso Municipal:** Cantidad promedio de prestatarios por cada millón de bolivianos colocados en municipios rurales.
+## Fuentes y Referencias Oficiales
+
+- **Institución supervisora:** [Autoridad de Supervisión del Sistema Financiero (ASFI)](https://www.asfi.gob.bo)
+- **Curación y repositorio de datos:** [Mauricio Foronda — cartera_de_creditos_en_bolivia](https://github.com/mauforonda/cartera_de_creditos_en_bolivia)

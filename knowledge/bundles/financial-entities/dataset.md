@@ -51,3 +51,7 @@ Este dataset contiene información geoespacial de puntos de interés: cada fila 
 - **Análisis descriptivo**: Conocer la concentración de sucursales y cajeros automáticos por banco o por ubicación geográfica.
 - **Cruce de datos**: Se puede integrar con datos demográficos, densidad poblacional o comerciales para evaluar la inclusión o cobertura financiera por zona.
 - **Dashboard recomendado**: Mapa de puntos de interés (POIs) interactivo con filtros por entidad financiera (`entidad`), departamento (`departamento`), y grupo de atención (`desGrupo`).
+## Fuentes y Referencias Oficiales
+
+- **Institución supervisora:** [Autoridad de Supervisión del Sistema Financiero (ASFI)](https://www.asfi.gob.bo)
+- **Curación del dataset:** [SOCIEST (Kaggle)](https://www.kaggle.com/sociest)

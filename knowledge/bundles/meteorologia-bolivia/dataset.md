@@ -78,3 +78,7 @@ El SENAMHI mantiene una red de estaciones pluviométricas, climatológicas ordin
 - **Gestión de Riesgos y Alertas Tempranas:** Modelación hidrológica para la predicción de crecidas en la cuenca del Mamoré y cuenca del Pilcomayo.
 - **Seguridad Alimentaria y Sequías:** Vigilancia del balance hídrico en áreas agrícolas del Chaco boliviano y valles interandinos.
 - **Calibración Satelital:** Ground-truth para corregir estimaciones satelitales de precipitación (CHIRPS, GPM) en zonas de alta montaña.
+## Fuentes y Referencias Oficiales
+
+- **Institución meteorológica:** [Servicio Nacional de Meteorología e Hidrología (SENAMHI)](https://senamhi.gob.bo)
+- **Curación y repositorio de datos:** [Sociedatos — bo-meteorologia](https://github.com/sociedatos/bo-meteorologia)

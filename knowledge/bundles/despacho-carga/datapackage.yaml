@@ -34,6 +34,9 @@ resources:
     - name: mw_desc
       type: number
       description: Megavatios (MW) desconectados
+    - name: causa
+      type: string
+      description: Causa técnica reportada del evento operativo
 - name: fallas_durante_la_operacion
   type: table
   path: https://raw.githubusercontent.com/datosbolivia/despacho_de_carga/main/data/fallas_durante_la_operacion.csv
@@ -67,6 +70,15 @@ resources:
     - name: tipo
       type: string
       description: Tipo de interrupción
+    - name: edac
+      type: string
+      description: Activación de esquema de desconexión automática de carga (EDAC)
+    - name: n_inf
+      type: string
+      description: Número de informe operativo CNDC
+    - name: agente_afectado
+      type: string
+      description: Agente del SIN afectado por la falla
 - name: instalaciones_en_mantenimiento
   type: table
   path: https://raw.githubusercontent.com/datosbolivia/despacho_de_carga/main/data/instalaciones_en_mantenimiento.csv

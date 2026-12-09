@@ -12,7 +12,7 @@ tags:
 x-odkn:
   contracts:
   - path: datapackage.yaml
-    sha256: e2fda20069ab61bed307542e9fa831d7b1eb74fa603a742b0d1c5690f8f309f0
+    sha256: a16297c31f7386093504d876342377f8c4b7e7a34066af947bd37676902c57d4
     standard: tableschema/datapackage
   distributions:
   - ref: https://raw.githubusercontent.com/datosbolivia/elecciones2025/main/resultados_historicos/2020/elecciones_generales_2020.parquet
@@ -77,3 +77,7 @@ La arquitectura de cómputo del Tribunal Supremo Electoral (TSE) genera actas di
 - **Transparencia Electoral:** Verificación reproducible de actas de sufragio y detección de inconsistencias en el cómputo final.
 - **Geografía Política:** Evolución de bastiones electorales urbanos frente a circunscripciones rurales e indígena-originarias.
 - **Participación y Ausentismo:** Comportamiento del voto nulo, blanco y participación ciudadana a lo largo de ciclos democráticos.
+## Fuentes y Referencias Oficiales
+
+- **Institución electoral:** [Órgano Electoral Plurinacional (OEP) / Tribunal Supremo Electoral](https://www.oep.org.bo)
+- **Curación y repositorio de datos:** [Datos Bolivia — elecciones2025](https://github.com/datosbolivia/elecciones2025)

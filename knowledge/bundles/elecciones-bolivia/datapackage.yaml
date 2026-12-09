@@ -3,51 +3,51 @@ title: Atlas Electoral y Elecciones Generales de Bolivia
 resources:
 - name: elecciones_generales_2020
   type: table
-  path: https://github.com/datosbolivia/elecciones2025/raw/main/resultados_historicos/2020/elecciones_generales_2020.parquet
+  path: https://raw.githubusercontent.com/datosbolivia/elecciones2025/main/resultados_historicos/2020/elecciones_generales_2020.parquet
   scheme: file
   format: parquet
-  mediatype: application/parquet
+  mediatype: application/vnd.apache.parquet
   schema:
     fields:
     - name: pais
       type: string
-      description: País donde se sufragó
+      description: Código ISO-2 del país donde se sufragó (ej. BO)
+    - name: pais_nombre
+      type: string
+      description: Nombre del país donde se sufragó
     - name: departamento
+      type: integer
+      description: Código numérico departamental INE (1 a 9, equivalente a 01..09 con cero a la izquierda)
+    - name: departamento_nombre
       type: string
-      description: Departamento
+      description: Nombre del departamento (MAYÚSCULAS)
     - name: provincia
+      type: integer
+      description: Código numérico provincial INE (101 a 905, equivalente a 0101..0905 con cero a la izquierda)
+    - name: provincia_nombre
       type: string
-      description: Provincia
+      description: Nombre de la provincia
     - name: municipio
+      type: integer
+      description: Código numérico municipal INE (10101 a 90503, equivalente a 010101..090503 con cero a la izquierda)
+    - name: municipio_nombre
       type: string
-      description: Municipio
-    - name: localidad
-      type: string
-      description: Localidad o asiento electoral
+      description: Nombre del municipio
     - name: recinto
+      type: integer
+      description: Identificador numérico del recinto electoral
+    - name: recinto_nombre
       type: string
       description: Nombre del recinto de votación
-    - name: numero_mesa
+    - name: mesa
       type: integer
-      description: Identificador de la mesa de sufragio
-    - name: codigo_mesa
+      description: Identificador numérico de la mesa de sufragio
+    - name: mesa_nombre
       type: string
-      description: Código alfanumérico único
-    - name: inscritos
-      type: integer
-      description: Total de ciudadanos inscritos en el padrón de la mesa
-    - name: validos
-      type: integer
-      description: Votos válidos emitidos
-    - name: blancos
-      type: integer
-      description: Votos en blanco
-    - name: nulos
-      type: integer
-      description: Votos nulos
-    - name: partido
+      description: Código o etiqueta de la mesa de sufragio
+    - name: opcion
       type: string
-      description: Sigla de la fuerza política
-    - name: votos
+      description: Categoría de cómputo o sigla partidaria (INSCRITOS, EMITIDOS, VALIDOS, BLANCOS, NULOS, MAS-IPSP, CC, CREEMOS, FPV, PAN-BOL, ADN, JUNTOS, LIBRE-21)
+    - name: conteo
       type: integer
-      description: Cantidad de votos obtenidos
+      description: Cantidad de votos o electores registrados para la opción en la mesa

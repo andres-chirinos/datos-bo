@@ -1,8 +1,8 @@
 ---
 type: Dataset
 title: Calidad del Aire — Mediciones ICA
-description: Mediciones del Índice de Calidad del Aire (ICA) en estaciones de monitoreo,
-  con coordenadas geográficas.
+description: Mediciones del Índice de Calidad del Aire (ICA) en estaciones de monitoreo, con coordenadas
+  geográficas.
 tags:
 - TLP:CLEAR
 - ambiente
@@ -35,8 +35,12 @@ x-odkn:
 status: active
 x-datos-bo:
   attributions:
-  - name: Red MoniCA
+  - name: Red MoniCA (MMAyA)
     role: publisher
+    uri: https://www.mmaya.gob.bo
+  - name: Swisscontact
+    role: contributor
+    uri: https://www.swisscontact.org
   - name: SOCIEST
     role: curator
     uri: https://www.kaggle.com/sociest
@@ -64,3 +68,7 @@ Este dataset está enriquecido semánticamente utilizando terminologías estánd
 # Citations
 
 [1] Escala ICA EPA — https://www.airnow.gov/aqi/aqi-basics/
+## Fuentes y Referencias Oficiales
+
+- **Red oficial de monitoreo:** Red MoniCA — [Ministerio de Medio Ambiente y Agua (MMAyA)](https://www.mmaya.gob.bo) con soporte técnico de [Swisscontact](https://www.swisscontact.org)
+- **Curación del dataset:** [SOCIEST (Kaggle)](https://www.kaggle.com/sociest)

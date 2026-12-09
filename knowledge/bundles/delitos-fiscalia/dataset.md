@@ -75,3 +75,7 @@ Este dataset permite el análisis criminológico territorial, identificando patr
 - **Patrones Espacio-Temporales:** Identificación de hotspots urbanos y franjas horarias de mayor incidencia de delitos patrimoniales.
 - **Modalidades de Comisión:** Tendencias de robo agravado con violencia frente a hurtos sin uso de fuerza.
 - **Perfil de Víctimas y Bienes:** Caracterización por edad y sexo de las personas denunciantes, así como tipos de bienes sustraídos de mayor frecuencia.
+## Fuentes y Referencias Oficiales
+
+- **Institución fuente:** [Ministerio Público — Fiscalía General del Estado](https://www.fiscalia.gob.bo)
+- **Curación y espejo de datos abiertos:** [Andres Chirinos](https://github.com/andres-chirinos)

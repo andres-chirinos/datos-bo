@@ -41,12 +41,13 @@ x-datos-bo:
   attributions:
   - name: MonitorBolivia
     role: publisher
+    uri: https://github.com/andres-chirinos/monitorbolivia
   - name: SOCIEST
     role: curator
     uri: https://www.kaggle.com/sociest
 status: active
-description: Monitoreo diario de disponibilidad, códigos HTTP y tiempos de respuesta
-  de portales web públicos del Estado boliviano.
+description: Monitoreo diario de disponibilidad, códigos HTTP y tiempos de respuesta de portales web públicos
+  del Estado boliviano.
 ---
 
 # Monitor de Disponibilidad de Portales Web del Estado Boliviano
@@ -69,3 +70,7 @@ MonitorBolivia ejecuta pruebas periódicas de sondeo sintético de protocolo HTT
 - **Auditoría de Acuerdos de Nivel de Servicio (SLA):** Cumplimiento de estándares de calidad en plataformas de recaudación tributaria (SIN) y contrataciones estatales (SICOES).
 - **Resiliencia de Infraestructura:** Detección de puntos únicos de fallo en centros de datos nacionales.
 - **Transparencia Activa:** Indicador independiente del funcionamiento continuo de los canales digitales de atención a la ciudadanía.
+## Fuentes y Referencias Oficiales
+
+- **Observatorio técnico y código fuente:** [MonitorBolivia (GitHub)](https://github.com/andres-chirinos/monitorbolivia)
+- **Publicación analítica:** [SOCIEST (Kaggle)](https://www.kaggle.com/sociest)

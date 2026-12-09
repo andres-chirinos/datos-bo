@@ -13,7 +13,7 @@ external:
     subpath: ""
     status: pending
     max_size_mb: 50
-    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+    notes: Pendiente de migración a ODKN v0.3, publicación de índice público y fijación de commit SHA verificado.
 
   - id: bo-comex
     title: Estadísticas de Comercio Internacional (BO-COMEX)
@@ -22,7 +22,7 @@ external:
     subpath: ""
     status: pending
     max_size_mb: 50
-    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+    notes: Auditado en formato OKF v0.2 (exportaciones/importaciones 2024 Parquet); pendiente de migración a ODKN v0.3 y fijación de commit SHA.
 
   - id: bcb-data
     title: Datos del Banco Central de Bolivia (BCB)
@@ -31,7 +31,7 @@ external:
     subpath: knowledge
     status: pending
     max_size_mb: 50
-    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+    notes: Auditado en formato OKF v0.2 (series_long.csv 53,938 filas); pendiente de migración a ODKN v0.3 y fijación de commit SHA.
 
   - id: sismos
     title: Sismología de Bolivia - Observatorio San Calixto
@@ -40,7 +40,7 @@ external:
     subpath: knowledge
     status: pending
     max_size_mb: 50
-    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+    notes: Auditado en formato OKF v0.2 (data/sismology.csv 4,757 registros OSC); pendiente de migración a ODKN v0.3 y fijación de commit SHA.
 
   - id: bo-combustible
     title: Monitoreo y Abastecimiento de Combustible (ANH / YPFB)
@@ -49,7 +49,7 @@ external:
     subpath: knowledge
     status: pending
     max_size_mb: 50
-    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+    notes: Auditado en formato OKF v0.2 (stations.csv ya integrado en oil-stations; data_abastecimiento/data_ypfb disponibles); pendiente de migración a ODKN v0.3 y fijación de commit SHA.
 
   - id: geodatos
     title: Geodatos Capas Múltiples Bolivia
@@ -58,4 +58,4 @@ external:
     subpath: knowledge
     status: pending
     max_size_mb: 50
-    notes: Pendiente de migración a ODKN v0.3 y fijación de commit SHA verificado.
+    notes: Auditado en formato OKF v0.2 (directorio de 52 fuentes GeoServer y catálogo STAC 1.1.0); pendiente de migración a ODKN v0.3 y fijación de commit SHA.

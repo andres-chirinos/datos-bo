@@ -46,12 +46,13 @@ x-datos-bo:
   attributions:
   - name: Binance P2P
     role: publisher
+    uri: https://p2p.binance.com
   - name: Andres Chirinos
     role: curator
     uri: https://github.com/andres-chirinos
 status: active
-description: 'Capturas horarias del libro de órdenes P2P (Binance BOB/USDT): anunciantes,
-  precios, volúmenes y liquidez en bolivianos.'
+description: 'Capturas horarias del libro de órdenes P2P (Binance BOB/USDT): anunciantes, precios, volúmenes
+  y liquidez en bolivianos.'
 ---
 
 # Mercado Cambiario P2P BOB / USDT (Binance Bolivia)
@@ -74,3 +75,7 @@ Este conjunto de datos recopila de forma automatizada las órdenes de compra y v
 - **Estimación de la Brecha Cambiaria:** Medición objetiva del diferencial porcentual entre el tipo de cambio oficial fijado por el BCB (6.96 Bs/USD) y el mercado P2P.
 - **Liquidez Bancaria Local:** Identificación de los bancos comerciales con mayor volumen de transferencias inmediatas vía QR y Simple.
 - **Detección de Spreads:** Análisis del margen entre precios de compra (Bid) y precios de venta (Ask) en momentos de alta volatilidad macroeconómica.
+## Fuentes y Referencias Oficiales
+
+- **Plataforma de mercado P2P:** [Binance P2P](https://p2p.binance.com)
+- **Pipeline ETL y repositorio:** [Andres Chirinos — p2p-bob-exchange](https://github.com/andres-chirinos/p2p-bob-exchange)

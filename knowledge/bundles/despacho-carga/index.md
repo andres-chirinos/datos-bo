@@ -26,3 +26,4 @@ Datos operativos generados por el Comité Nacional de Despacho de Carga (CNDC), 
 
 - [Dataset principal](dataset.md)
 - [variables/mw_desc](variables/mw_desc.md)
+- [variables/area](variables/area.md)

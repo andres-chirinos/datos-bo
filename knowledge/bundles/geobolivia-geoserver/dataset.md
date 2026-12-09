@@ -135,3 +135,7 @@ return Plot.plot({
 
 - **Capa de Acceso (`RFC-0002`):** `L0` (servicios OGC públicos de GeoBolivia; capas individuales exportadas preservan sus URLs de metadatos CSW ISO 19115).
 - **Endpoints OGC:** WFS (`.../geoserver/wfs`) y WMS (`.../geoserver/wms`) documentados en `./openapi.yaml`.
+## Fuentes y Referencias Oficiales
+
+- **Infraestructura de Datos Espaciales:** [GeoBolivia — Vicepresidencia / Presidencia del Estado](https://geo.gob.bo) · [GeoServer OGC](https://geobolivia.presidencia.gob.bo/geoserver)
+- **Curación comunitaria:** [Datos Bolivia](https://github.com/datos-bolivia)

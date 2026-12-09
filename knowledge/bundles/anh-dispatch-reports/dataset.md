@@ -72,3 +72,8 @@ Este conjunto de datos recopila los volúmenes en litros asignados de **Gasolina
 - **Trazabilidad de Abastecimiento:** Detección de desviaciones entre cuotas departamentales asignadas y demanda efectiva de diésel o gasolina.
 - **Logística Crítica:** Tiempos de reposición de inventarios desde las plantas de almacenaje de YPFB hacia estaciones de servicio urbanas y rurales.
 - **Resiliencia Operativa:** Comportamiento de los despachos ante contingencias logísticas, mantenimiento de refinerías o restricciones en fronteras de importación.
+## Fuentes y Referencias Oficiales
+
+- **Institución reguladora:** [Agencia Nacional de Hidrocarburos (ANH)](https://www.anh.gob.bo) · [Sistema de Abastecimiento ANH](https://abastecimiento.prod.anh.gob.bo)
+- **Operador logístico:** [Yacimientos Petrolíferos Fiscales Bolivianos (YPFB)](https://www.ypfb.gob.bo)
+- **Curación y repositorio ETL:** [SOCIEST (Kaggle)](https://www.kaggle.com/sociest) · [andres-chirinos/anh-dispatch-reports](https://github.com/andres-chirinos/anh-dispatch-reports)

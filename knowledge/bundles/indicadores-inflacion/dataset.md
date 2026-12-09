@@ -76,3 +76,7 @@ La cobertura geográfica abarca las nueve capitales de departamento más las con
 - **Inflación de Alimentos:** Detección temprana de presiones inflacionarias en alimentos perecederos frente a bienes transables importados.
 - **Poder Adquisitivo y Salario Real:** Ajuste de escalas salariales y cálculo de líneas de pobreza extrema y moderada.
 - **Monitoreo Macroeconómico:** Insumo directo para contrastar metas de estabilidad de precios del Programa Fiscal-Financiero conjunto BCB-Ministerio de Economía.
+## Fuentes y Referencias Oficiales
+
+- **Institución estadística:** [Instituto Nacional de Estadística (INE)](https://www.ine.gob.bo)
+- **Curación y repositorio de datos:** [Mauricio Foronda — indicadores_inflacion](https://github.com/mauforonda/indicadores_inflacion)

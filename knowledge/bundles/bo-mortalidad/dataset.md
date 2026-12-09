@@ -49,14 +49,18 @@ x-datos-bo:
   - sexo
   - rango_edad
   attributions:
-  - name: SERECÍ / SNIS
+  - name: SERECÍ (OEP)
     role: publisher
+    uri: https://www.oep.org.bo
+  - name: SNIS-VE (Ministerio de Salud)
+    role: publisher
+    uri: https://snis.minsalud.gob.bo
   - name: Sociedatos
     role: curator
     uri: https://github.com/sociedatos
 status: active
-description: Registros mensuales de defunciones y hechos vitales de Bolivia consolidados
-  desde SERECÍ y el Sistema Nacional de Información en Salud (SNIS).
+description: Registros mensuales de defunciones y hechos vitales de Bolivia consolidados desde SERECÍ
+  y el Sistema Nacional de Información en Salud (SNIS).
 ---
 
 # Mortalidad y Hechos Vitales de Bolivia (SERECÍ / SNIS)
@@ -78,3 +82,8 @@ Este nodo unifica ambos repositorios para facilitar la investigación demográfi
 - **Sobremortalidad y Epidemiología:** Detección de anomalías temporales asociadas a eventos climáticos extremos y crisis sanitarias.
 - **Brecha Urbano-Rural:** Medición del subregistro en comunidades de difícil acceso donde la inscripción civil suele presentar demoras de semanas o meses.
 - **Estructura Poblacional:** Dinámica de envejecimiento y principales rangos etarios vulnerables a nivel municipal.
+## Referencias Oficiales Verificadas
+
+- **Registro Civil:** [SERECÍ — Órgano Electoral Plurinacional (OEP)](https://www.oep.org.bo)
+- **Vigilancia Epidemiológica:** [SNIS-VE — Ministerio de Salud y Deportes](https://snis.minsalud.gob.bo) ([minsalud.gob.bo](https://www.minsalud.gob.bo))
+- **Curación y repositorio:** [Sociedatos — bo-mortalidad](https://github.com/sociedatos/bo-mortalidad)

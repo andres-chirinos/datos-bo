@@ -57,3 +57,7 @@ Directorio georreferenciado de estaciones de servicio reguladas por la Agencia N
 - **Cobertura Territorial:** Cruce espacial con departamentos INE DPA y análisis de densidad de surtidores por población.
 - **Disponibilidad de Combustible:** Monitoreo de saldos en estación (`saldo_octano`, `saldo_bsa`) frente a stock mayorista en planta (`saldo_planta`).
 - **Interoperabilidad Semántica:** Enlazable con reportes de despacho de YPFB/ANH y mapas departamentales sobre OpenStreetMap.
+## Fuentes y Referencias Oficiales
+
+- **Institución reguladora:** [Agencia Nacional de Hidrocarburos (ANH)](https://www.anh.gob.bo) · [Sistema de Abastecimiento ANH](https://abastecimiento.prod.anh.gob.bo)
+- **Curación y repositorio de datos:** [Sociedatos — bo-combustible](https://github.com/sociedatos/bo-combustible)

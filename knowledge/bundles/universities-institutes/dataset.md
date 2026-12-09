@@ -52,3 +52,7 @@ Este dataset contiene información sobre la oferta académica a nivel universita
 - **Análisis de capacidad**: Evaluación de la oferta de plazas (`PLAZAS DISPONIBLES`) agrupando por carreras o por universidad.
 - **Cruce de datos**: Se puede integrar con datos demográficos o de demanda laboral para planificar y ajustar la oferta académica del país.
 - **Dashboard recomendado**: Panel de control con filtros por Universidad y Sede, gráficos de barras de carreras con mayor/menor cantidad de plazas disponibles.
+## Fuentes y Referencias Oficiales
+
+- **Institución educativa:** [Ministerio de Educación del Estado Plurinacional de Bolivia](https://www.minedu.gob.bo)
+- **Curación comunitaria:** [Datos Bolivia](https://github.com/datos-bolivia)

@@ -75,3 +75,7 @@ La ejecución presupuestaria se desglosa en **Presupuesto Aprobado**, **Presupue
 - **Fiscalización Ciudadana:** Seguimiento granular de proyectos de inversión pública y programas sociales en más de 2.500 categorías estandarizadas de gasto.
 - **Eficiencia en la Ejecución:** Medición de las brechas de subejecución presupuestaria al cierre de cada gestión fiscal entre ministerios y municipios.
 - **Estructura del Financiamiento:** Desglose de ingresos fiscales por recaudación tributaria (Impuesto a las Transacciones, IVA, IUE), Regalías Petrolíferas / IDH y Créditos Externos.
+## Fuentes y Referencias Oficiales
+
+- **Institución fiscal:** [Ministerio de Economía y Finanzas Públicas (MEFP)](https://www.economiayfinanzas.gob.bo) · [Portal Presupuesto Abierto (SIGEP)](https://abierto.economiayfinanzas.gob.bo)
+- **Curación comunitaria:** [Datos Bolivia](https://github.com/datos-bolivia)
