@@ -1,0 +1,51 @@
+{
+  "name": "municipios",
+  "title": "Municipios de Bolivia (INE DPA — Mirror L1)",
+  "resources": [
+    {
+      "name": "municipios",
+      "path": "municipios.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": {
+        "fields": [
+          {
+            "name": "codigo_ine",
+            "type": "string",
+            "description": "Código INE de 6 dígitos del municipio / GAIOC / TIOC"
+          },
+          {
+            "name": "municipio",
+            "type": "string",
+            "description": "Nombre oficial del municipio o autonomía indígena (INE Censo 2024)"
+          },
+          {
+            "name": "alias",
+            "type": "string",
+            "description": "Denominación corta o común alternativa (ej. La Paz, Santa Cruz, Charagua)"
+          },
+          {
+            "name": "codigo_provincia",
+            "type": "string",
+            "description": "Código INE de 4 dígitos de la provincia"
+          },
+          {
+            "name": "provincia",
+            "type": "string",
+            "description": "Nombre oficial de la provincia"
+          },
+          {
+            "name": "codigo_departamento",
+            "type": "string",
+            "description": "Código INE de 2 dígitos del departamento"
+          },
+          {
+            "name": "departamento",
+            "type": "string",
+            "description": "Nombre oficial del departamento"
+          }
+        ]
+      }
+    }
+  ]
+}

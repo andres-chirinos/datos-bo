@@ -1,0 +1,17 @@
+{
+  "schema_version": "0.3",
+  "concept_id": "mirror_municipios_l1",
+  "authoritative": false,
+  "access_tier_hint": "L1",
+  "client_guardrails": {
+    "allow_external_llm_context": false,
+    "has_personal_data": false
+  },
+  "enforcement": {
+    "pdp_uri": "https://catalogo-prueba.sociest.org/dataset/datos-bo-mirror-municipios-l1",
+    "auth_schemes": [
+      "bearer"
+    ],
+    "challenge_contract": "rfc9110-401-rfc6585-428-rfc9457"
+  }
+}

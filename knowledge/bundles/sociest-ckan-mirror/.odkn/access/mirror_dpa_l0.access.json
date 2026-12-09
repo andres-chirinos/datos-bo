@@ -1,0 +1,20 @@
+{
+  "schema_version": "0.4",
+  "concept_id": "mirror_dpa_l0",
+  "resources": [
+    {
+      "id": "ckan-odkn-api",
+      "access_kind": "data-service",
+      "endpoint_uri": "https://catalogo-prueba.sociest.org/api/3/action/package_show",
+      "conforms_to": "ckan:action-api-3",
+      "resource_selector": "datos-bo-mirror-dpa-l0",
+      "supported_formats": [
+        "application/json",
+        "text/csv"
+      ],
+      "read_only": true,
+      "connector_id": "ckan-odkn",
+      "max_bytes_hint": 52428800
+    }
+  ]
+}

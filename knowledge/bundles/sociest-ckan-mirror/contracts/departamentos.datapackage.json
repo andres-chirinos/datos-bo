@@ -1,0 +1,56 @@
+{
+  "name": "departamentos",
+  "title": "Departamentos de Bolivia (INE DPA — Mirror L0)",
+  "resources": [
+    {
+      "name": "departamentos",
+      "path": "departamentos.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": {
+        "fields": [
+          {
+            "name": "codigo_ine",
+            "type": "string",
+            "description": "Código INE de 2 dígitos del departamento"
+          },
+          {
+            "name": "departamento",
+            "type": "string",
+            "description": "Nombre oficial del departamento"
+          },
+          {
+            "name": "sigla",
+            "type": "string",
+            "description": "Sigla departamental de 3 letras"
+          },
+          {
+            "name": "capital",
+            "type": "string",
+            "description": "Ciudad capital"
+          },
+          {
+            "name": "lat",
+            "type": "number",
+            "description": "Latitud aproximada de la capital (WGS84)"
+          },
+          {
+            "name": "lon",
+            "type": "number",
+            "description": "Longitud aproximada de la capital (WGS84)"
+          },
+          {
+            "name": "superficie_km2",
+            "type": "integer",
+            "description": "Superficie territorial en km2"
+          },
+          {
+            "name": "poblacion_2024",
+            "type": "integer",
+            "description": "Población preliminar Censo 2024"
+          }
+        ]
+      }
+    }
+  ]
+}

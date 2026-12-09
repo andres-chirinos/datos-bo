@@ -1,0 +1,46 @@
+{
+  "name": "muestra_indicadores_l3",
+  "title": "Muestra Sintética de Indicadores Territoriales (Fixture L3 / TLP:AMBER+STRICT)",
+  "resources": [
+    {
+      "name": "muestra_indicadores_l3",
+      "path": "muestra_indicadores_l3.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": {
+        "fields": [
+          {
+            "name": "codigo_ine",
+            "type": "string",
+            "description": "Código INE de 2 dígitos del departamento"
+          },
+          {
+            "name": "departamento",
+            "type": "string",
+            "description": "Nombre oficial del departamento"
+          },
+          {
+            "name": "cohorte_prueba",
+            "type": "string",
+            "description": "Trimestre sintético de prueba"
+          },
+          {
+            "name": "indice_riesgo_sintetico",
+            "type": "number",
+            "description": "Indicador sintético de demostración (sin datos reales ni PII)"
+          },
+          {
+            "name": "registros_anonimizados",
+            "type": "integer",
+            "description": "Conteo sintético agregado por departamento"
+          },
+          {
+            "name": "nivel_acceso",
+            "type": "string",
+            "description": "Nivel Dataspace de prueba (L3)"
+          }
+        ]
+      }
+    }
+  ]
+}
