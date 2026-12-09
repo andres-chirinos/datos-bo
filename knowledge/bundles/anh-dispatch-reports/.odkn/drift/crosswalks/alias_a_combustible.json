@@ -1,0 +1,25 @@
+{
+  "checked_at": "2026-12-08T00:00:00Z",
+  "concept_id": "crosswalks/alias_a_combustible",
+  "distributions": [
+    {
+      "observed_profile": {
+        "byte_size": 415,
+        "checks": [
+          {
+            "affected_count": 0,
+            "rule_id": "crosswalk-integrity",
+            "severity": "info",
+            "status": "pass"
+          }
+        ],
+        "profiled_at": "2026-12-08T00:00:00Z",
+        "row_count": 11
+      },
+      "target_ref": "crosswalks/alias_a_combustible.csv",
+      "target_sha256": "5de730a61c3e4750edc20a92b01132dab0d7884b64e9daa1f5b2dc54d972be09"
+    }
+  ],
+  "evidence_class": "observed_attestation",
+  "status": "ok"
+}

@@ -1,0 +1,17 @@
+{
+  "checked_at": "2026-12-08T00:00:00Z",
+  "concept_id": "dataset",
+  "distributions": [
+    {
+      "observed_profile": {
+        "byte_size": 832261,
+        "profiled_at": "2026-12-08T00:00:00Z",
+        "row_count": 2014
+      },
+      "target_ref": "catalogo_geobolivia.csv",
+      "target_sha256": "2af195576a52587a7c5cdeb1992b2b72213a5899447058c631c4dbaa0838a685"
+    }
+  ],
+  "evidence_class": "observed_attestation",
+  "status": "ok"
+}

@@ -1,0 +1,17 @@
+{
+  "checked_at": "2026-12-08T00:00:00Z",
+  "concept_id": "departamentos",
+  "distributions": [
+    {
+      "observed_profile": {
+        "byte_size": 582,
+        "profiled_at": "2026-12-08T00:00:00Z",
+        "row_count": 9
+      },
+      "target_ref": "departamentos.csv",
+      "target_sha256": "8016640f22b7396859141910e6c6bf628e71185b6300d22644b6c6445d4f7eb6"
+    }
+  ],
+  "evidence_class": "observed_attestation",
+  "status": "ok"
+}

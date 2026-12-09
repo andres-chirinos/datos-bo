@@ -1,0 +1,17 @@
+{
+  "checked_at": "2026-12-08T00:00:00Z",
+  "concept_id": "classifications/combustibles",
+  "distributions": [
+    {
+      "observed_profile": {
+        "byte_size": 284,
+        "profiled_at": "2026-12-08T00:00:00Z",
+        "row_count": 5
+      },
+      "target_ref": "classifications/combustibles.csv",
+      "target_sha256": "40e91ed8f6cacb648eb55354485e9af171b83f0e98b9c6365fca9b8a00a267c5"
+    }
+  ],
+  "evidence_class": "observed_attestation",
+  "status": "ok"
+}

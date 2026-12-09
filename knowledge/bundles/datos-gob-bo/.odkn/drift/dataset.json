@@ -1,0 +1,17 @@
+{
+  "checked_at": "2026-12-08T00:00:00Z",
+  "concept_id": "dataset",
+  "distributions": [
+    {
+      "observed_profile": {
+        "byte_size": 13356,
+        "profiled_at": "2026-12-08T00:00:00Z",
+        "row_count": 43
+      },
+      "target_ref": "catalogo_datos_gob_bo.csv",
+      "target_sha256": "7bf48de4a7d23a2479a271b96ec8e5ee2b99a257fa44264854c48c771fc48373"
+    }
+  ],
+  "evidence_class": "observed_attestation",
+  "status": "ok"
+}

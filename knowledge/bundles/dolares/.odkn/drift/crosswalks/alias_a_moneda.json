@@ -1,0 +1,25 @@
+{
+  "checked_at": "2026-12-08T00:00:00Z",
+  "concept_id": "crosswalks/alias_a_moneda",
+  "distributions": [
+    {
+      "observed_profile": {
+        "byte_size": 493,
+        "checks": [
+          {
+            "affected_count": 0,
+            "rule_id": "crosswalk-integrity",
+            "severity": "info",
+            "status": "pass"
+          }
+        ],
+        "profiled_at": "2026-12-08T00:00:00Z",
+        "row_count": 16
+      },
+      "target_ref": "crosswalks/alias_a_moneda.csv",
+      "target_sha256": "3617baa9723b42562416f685814db4d7ab98350a337eb95e78fcaf3f232952f2"
+    }
+  ],
+  "evidence_class": "observed_attestation",
+  "status": "ok"
+}

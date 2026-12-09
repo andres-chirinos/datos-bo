@@ -1,0 +1,25 @@
+{
+  "checked_at": "2026-12-08T00:00:00Z",
+  "concept_id": "crosswalks/nombres_a_ine",
+  "distributions": [
+    {
+      "observed_profile": {
+        "byte_size": 560,
+        "checks": [
+          {
+            "affected_count": 0,
+            "rule_id": "crosswalk-integrity",
+            "severity": "info",
+            "status": "pass"
+          }
+        ],
+        "profiled_at": "2026-12-08T00:00:00Z",
+        "row_count": 19
+      },
+      "target_ref": "crosswalks/nombres_a_ine.csv",
+      "target_sha256": "ed6d92f6acdc086fa676353e3d0c888f00b9b6b8ae0e2af5147af799c089a627"
+    }
+  ],
+  "evidence_class": "observed_attestation",
+  "status": "ok"
+}

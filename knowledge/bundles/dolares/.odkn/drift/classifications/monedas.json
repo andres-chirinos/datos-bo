@@ -1,0 +1,17 @@
+{
+  "checked_at": "2026-12-08T00:00:00Z",
+  "concept_id": "classifications/monedas",
+  "distributions": [
+    {
+      "observed_profile": {
+        "byte_size": 377,
+        "profiled_at": "2026-12-08T00:00:00Z",
+        "row_count": 6
+      },
+      "target_ref": "classifications/monedas.csv",
+      "target_sha256": "43f28e86e01c91c32692fa2af7b60c87a651ce147611f5631fca3c0cafe92dc5"
+    }
+  ],
+  "evidence_class": "observed_attestation",
+  "status": "ok"
+}
