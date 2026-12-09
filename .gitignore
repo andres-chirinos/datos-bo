@@ -14,6 +14,7 @@ web/public/llms-full.txt
 web/public/federation_status.json
 web/public/view_previews.json
 web/public/attributions_index.json
+web/public/join_graph.json
 web/public/logos/
 web/public/portal.config.json
 web/public/theme.css

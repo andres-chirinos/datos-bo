@@ -13,14 +13,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
-import ipaddress
 import json
 import math
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import urllib.error
@@ -33,7 +32,22 @@ from typing import Any
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+_DATOS_BO_SRC = REPO_ROOT / "packages" / "datos-bo" / "src"
+if _DATOS_BO_SRC.is_dir() and str(_DATOS_BO_SRC) not in sys.path:
+    sys.path.insert(0, str(_DATOS_BO_SRC))
+
+from datos_bo.catalog import (
+    DEFAULT_CATALOG_URL,
+    DatosBoCatalogClient,
+    _assert_public_https_url,
+    _is_safe_https_url,
+    _SafePublicRedirectHandler,
+    is_node_mcp_allowed,
+)
+
 SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
+SCHEMA_VERSION = "1.0.0"
+MAX_JOIN_GRAPH_PAIRS = 500
 
 
 def resolve_odkn_cmd(python_bin: str | None) -> list[str]:
@@ -170,49 +184,6 @@ def _to_float(raw: Any) -> float | None:
 def _is_safe_http_uri(uri: str) -> bool:
     parsed = urllib.parse.urlparse(uri)
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
-
-
-def _assert_public_https_url(url: str) -> None:
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https" or not parsed.hostname:
-        raise ValueError(f"Non-HTTPS or missing host: {url}")
-    host = parsed.hostname.strip().lower()
-    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
-        raise ValueError(f"Blocked local hostname: {host}")
-    try:
-        infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        raise ValueError(f"DNS resolution failed for {host}") from exc
-    if not infos:
-        raise ValueError(f"No IP addresses resolved for {host}")
-    for info in infos:
-        raw_ip = ipaddress.ip_address(info[4][0])
-        ip = getattr(raw_ip, "ipv4_mapped", None) or raw_ip
-        if (
-            not ip.is_global
-            or ip.is_multicast
-            or ip.is_reserved
-            or ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_unspecified
-        ):
-            raise ValueError(f"Blocked non-public IP {raw_ip} for {host}")
-
-
-class _SafePublicRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: Any,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        resolved = urllib.parse.urljoin(req.full_url, newurl)
-        _assert_public_https_url(resolved)
-        return super().redirect_request(req, fp, code, msg, headers, resolved)
 
 
 def _prioritize_distributions(
@@ -451,7 +422,7 @@ def precompute_view_previews(
                 "series": series_out,
             }
 
-    return {"generated_at": clock, "items": items}
+    return {"schema_version": SCHEMA_VERSION, "generated_at": clock, "items": items}
 
 
 def precompute_attributions_and_quality_index(export_dir: Path, *, clock: str) -> dict[str, Any]:
@@ -559,10 +530,249 @@ def precompute_attributions_and_quality_index(export_dir: Path, *, clock: str) -
             by_node[nk]["attributions"] = bundle_primary_attrs[slug]
 
     return {
+        "schema_version": SCHEMA_VERSION,
         "generated_at": clock,
         "by_node": by_node,
         "by_bundle": bundle_primary_attrs,
     }
+
+
+def precompute_join_graph(
+    export_dir: Path,
+    *,
+    clock: str,
+    max_pairs: int = MAX_JOIN_GRAPH_PAIRS,
+) -> dict[str, Any]:
+    """Precompute versioned join_graph.json by delegating directly to DatosBoCatalogClient."""
+    client = DatosBoCatalogClient(export_dir, enforce_llm_context=True)
+    nodes_by_key = {str(n["node_key"]): n for n in client.nodes()}
+    all_vars = client.variables(only_classified=True)
+
+    cls_keys = sorted(
+        {
+            str(v["classification_node_key"])
+            for v in all_vars
+            if v.get("classification_node_key")
+        }
+        | {
+            str(n["node_key"])
+            for n in nodes_by_key.values()
+            if n.get("okf_type") == "Classification"
+        }
+    )
+
+    classifications: dict[str, Any] = {}
+    for ck in cls_keys:
+        c_node = nodes_by_key.get(ck)
+        concepts = client.extract_classification_concepts(ck)
+        classifications[ck] = {
+            "title": (c_node.get("title") if c_node else None) or ck,
+            "concepts": concepts,
+        }
+
+    owner_keys = sorted({str(v["owner_node_key"]) for v in all_vars if v.get("owner_node_key")})
+    pairs: list[dict[str, Any]] = []
+    for src_key in owner_keys:
+        src_node = nodes_by_key.get(src_key)
+        if not src_node or src_node.get("okf_type") == "Crosswalk":
+            continue
+        for peer in client.joinable(src_key):
+            if len(pairs) >= max_pairs:
+                break
+            tgt_key = str(peer["target_node_key"])
+            cls_key = str(peer["classification"])
+            plan = client._plan_join(src_key, tgt_key, on=cls_key, allow_close_match=True)
+            left_metric = client.pick_primary_metric_field(
+                src_key,
+                str(plan["left_var"].get("resource_name") or "") or None,
+                str(peer["source_field"]),
+            )
+            right_metric = client.pick_primary_metric_field(
+                tgt_key,
+                str(plan["right_var"].get("resource_name") or "") or None,
+                str(peer["target_field"]),
+            )
+            cte_sql = client.join_sql(
+                src_key, tgt_key, on=cls_key, allow_close_match=True, strategy="aggregated"
+            )
+            raw_sql = client.join_sql(
+                src_key, tgt_key, on=cls_key, allow_close_match=True, strategy="raw"
+            )
+            cte_concept_tpl = client.join_sql(
+                src_key,
+                tgt_key,
+                on=cls_key,
+                allow_close_match=True,
+                strategy="aggregated",
+                _concept_placeholders=True,
+            )
+            raw_concept_tpl = client.join_sql(
+                src_key,
+                tgt_key,
+                on=cls_key,
+                allow_close_match=True,
+                strategy="raw",
+                _concept_placeholders=True,
+            )
+            pairs.append(
+                {
+                    "source_node_key": src_key,
+                    "target_node_key": tgt_key,
+                    "target_title": peer.get("target_title") or tgt_key,
+                    "classification": cls_key,
+                    "mode": peer["mode"],
+                    "strict_allowed": bool(peer["strict_allowed"]),
+                    "source_field": peer["source_field"],
+                    "target_field": peer["target_field"],
+                    "left_crosswalk_node_key": peer.get("left_crosswalk_node_key"),
+                    "right_crosswalk_node_key": peer.get("right_crosswalk_node_key"),
+                    "non_bijective_cardinalities": peer.get("non_bijective_cardinalities") or [],
+                    "left_metric_field": left_metric,
+                    "right_metric_field": right_metric,
+                    "cte_sql": cte_sql,
+                    "raw_sql": raw_sql,
+                    "cte_concept_sql_template": cte_concept_tpl,
+                    "raw_concept_sql_template": raw_concept_tpl,
+                }
+            )
+        if len(pairs) >= max_pairs:
+            break
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": clock,
+        "classifications": classifications,
+        "pairs": pairs,
+    }
+
+
+def rewrite_llms_txt(
+    export_dir: Path,
+    public_dir: Path,
+    portal_config: dict[str, Any],
+) -> None:
+    """Regenerate llms.txt and llms-full.txt with absolute URLs, governance filtering, and SHA-256 parity."""
+    base_url = str(portal_config.get("catalog_url") or DEFAULT_CATALOG_URL).strip().rstrip("/")
+    site_title = str(portal_config.get("site_title") or "Datos Bolivia — Catálogo ODKN").strip()
+    mcp_url_raw = str(portal_config.get("mcp_url") or "").strip()
+    mcp_url = mcp_url_raw if _is_safe_https_url(mcp_url_raw) else ""
+
+    bundles_all = _read_ndjson(export_dir / "tables" / "bundle_summaries.ndjson")
+    nodes_all = _read_ndjson(export_dir / "tables" / "catalog_nodes.ndjson")
+
+    nodes_by_bundle: dict[str, list[dict[str, Any]]] = {}
+    for n in nodes_all:
+        nodes_by_bundle.setdefault(str(n.get("bundle_slug") or ""), []).append(n)
+
+    allowed_bundles = [
+        b
+        for b in bundles_all
+        if (b_nodes := nodes_by_bundle.get(str(b.get("bundle_slug") or ""), []))
+        and all(is_node_mcp_allowed(n) for n in b_nodes)
+    ]
+    allowed_bundle_slugs = {str(b["bundle_slug"]) for b in allowed_bundles}
+
+    # Cache Tier-2 doc packs so llms-full.txt preserves full markdown_body & synthesized_schema_markdown
+    doc_pack_cache: dict[str, dict[str, Any]] = {}
+
+    def _get_doc(node: dict[str, Any]) -> dict[str, Any]:
+        pack_path = str(node.get("doc_pack") or "")
+        if not pack_path:
+            return {}
+        if pack_path not in doc_pack_cache:
+            full_path = export_dir / pack_path
+            doc_pack_cache[pack_path] = (
+                json.loads(full_path.read_text(encoding="utf-8")) if full_path.is_file() else {}
+            )
+        return dict(doc_pack_cache[pack_path].get("items", {}).get(str(node["node_key"]), {}))
+
+    header_lines = [
+        f"# {site_title}",
+        "",
+        "> Catálogo estático Open Data Knowledge Network (ODKN) de datos públicos de Bolivia.",
+        "",
+        "## Artefactos e Índices Públicos",
+        "",
+        f"- [Manifiesto del Catálogo (`catalog_manifest.json`)]({base_url}/catalog_manifest.json)",
+        f"- [Nodos y Conceptos (`tables/catalog_nodes.ndjson`)]({base_url}/tables/catalog_nodes.ndjson)",
+        f"- [Variables Transversales (`tables/catalog_variables.ndjson`)]({base_url}/tables/catalog_variables.ndjson)",
+        f"- [Resumen de Bundles (`tables/bundle_summaries.ndjson`)]({base_url}/tables/bundle_summaries.ndjson)",
+        f"- [Grafo de Cruces Semánticos (`join_graph.json`)]({base_url}/join_graph.json)",
+        f"- [Métricas Precalculadas de Vistas (`view_previews.json`)]({base_url}/view_previews.json)",
+        f"- [Índice de Atribuciones y Calidad (`attributions_index.json`)]({base_url}/attributions_index.json)",
+        f"- [Contexto Completo para LLMs (`llms-full.txt`)]({base_url}/llms-full.txt)",
+    ]
+    if mcp_url:
+        header_lines.append(f"- [Servidor MCP Remoto (Streamable HTTP)]({mcp_url})")
+    header_lines.append("")
+
+    short_lines = list(header_lines)
+    full_lines = list(header_lines)
+
+    for b in sorted(allowed_bundles, key=lambda x: str(x.get("bundle_slug") or "")):
+        slug = str(b["bundle_slug"])
+        b_title = str(b.get("title") or slug)
+        b_desc = str(b.get("description") or "").strip()
+        bundle_url = f"{base_url}/#/buscador?bundle={urllib.parse.quote(slug, safe='')}"
+        short_lines.append(f"## {b_title} (`{slug}`)")
+        if b_desc:
+            short_lines.append(f"> {b_desc}")
+        short_lines.append(f"- [Explorar bundle en el catálogo]({bundle_url})")
+
+        full_lines.append(f"## {b_title} (`{slug}`)")
+        if b_desc:
+            full_lines.append(f"> {b_desc}")
+        full_lines.append(f"- [Explorar bundle en el catálogo]({bundle_url})")
+        full_lines.append("")
+
+        b_nodes = [
+            n
+            for n in nodes_by_bundle.get(slug, [])
+            if is_node_mcp_allowed(n) and str(n.get("bundle_slug") or "") in allowed_bundle_slugs
+        ]
+        for n in sorted(b_nodes, key=lambda x: str(x.get("node_key") or "")):
+            nk = str(n["node_key"])
+            title = str(n.get("title") or nk)
+            okf_type = str(n.get("okf_type") or "Concept")
+            summary = str(n.get("summary") or "").strip()
+            concept_url = f"{base_url}/#/concepto/{urllib.parse.quote(nk, safe='')}"
+            suffix = f": {summary}" if summary else ""
+            short_lines.append(f"- [{title}]({concept_url}) (`{okf_type}`, `{nk}`){suffix}")
+
+            full_lines.append(f"### {title} (`{nk}`)")
+            full_lines.append(f"- Tipo: `{okf_type}` · URL: {concept_url}")
+            if summary:
+                full_lines.append(f"- Resumen: {summary}")
+            doc = _get_doc(n)
+            body = str(doc.get("markdown_body") or "").strip()
+            schema_md = str(doc.get("synthesized_schema_markdown") or "").strip()
+            if body:
+                full_lines.append("")
+                full_lines.append(body)
+            if schema_md:
+                full_lines.append("")
+                full_lines.append(schema_md)
+            full_lines.append("")
+        short_lines.append("")
+
+    llms_bytes = ("\n".join(short_lines).rstrip() + "\n").encode("utf-8")
+    llms_full_bytes = ("\n".join(full_lines).rstrip() + "\n").encode("utf-8")
+    (public_dir / "llms.txt").write_bytes(llms_bytes)
+    (public_dir / "llms-full.txt").write_bytes(llms_full_bytes)
+
+    manifest_path = public_dir / "catalog_manifest.json"
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        discovery = manifest.get("discovery")
+        if isinstance(discovery, dict):
+            if isinstance(discovery.get("llms_txt"), dict):
+                discovery["llms_txt"]["sha256"] = hashlib.sha256(llms_bytes).hexdigest()
+            if isinstance(discovery.get("llms_full_txt"), dict):
+                discovery["llms_full_txt"]["sha256"] = hashlib.sha256(llms_full_bytes).hexdigest()
+        manifest_path.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
 
 
 def publish_to_public(
@@ -571,6 +781,8 @@ def publish_to_public(
     federation_status: dict[str, Any],
     view_previews: dict[str, Any],
     attributions_index: dict[str, Any],
+    join_graph: dict[str, Any] | None = None,
+    portal_config: dict[str, Any] | None = None,
 ) -> None:
     public_dir.mkdir(parents=True, exist_ok=True)
     # Clean previously generated catalog artifacts while keeping any static user icons/assets intact
@@ -584,6 +796,7 @@ def publish_to_public(
         "federation_status.json",
         "view_previews.json",
         "attributions_index.json",
+        "join_graph.json",
         "logos",
         "portal.config.json",
         "theme.css",
@@ -612,7 +825,8 @@ def publish_to_public(
             shutil.copy2(src_f, public_dir / fname)
 
     # Copy fork-owned config, theme & logos + federation status + precomputed indices + .nojekyll
-    shutil.copy2(REPO_ROOT / "config" / "portal.config.json", public_dir / "portal.config.json")
+    cfg_path = REPO_ROOT / "config" / "portal.config.json"
+    shutil.copy2(cfg_path, public_dir / "portal.config.json")
     shutil.copy2(REPO_ROOT / "config" / "theme.css", public_dir / "theme.css")
     logos_dir = REPO_ROOT / "config" / "logos"
     if logos_dir.is_dir():
@@ -629,6 +843,17 @@ def publish_to_public(
         json.dumps(attributions_index, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
         encoding="utf-8",
     )
+    if join_graph is not None:
+        (public_dir / "join_graph.json").write_text(
+            json.dumps(join_graph, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    resolved_cfg = (
+        portal_config
+        if portal_config is not None
+        else (json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.is_file() else {})
+    )
+    rewrite_llms_txt(export_dir, public_dir, resolved_cfg)
     (public_dir / ".nojekyll").write_text("", encoding="utf-8")
 
 
@@ -740,7 +965,22 @@ def main() -> int:
         clock=clock,
     )
     attributions_index = precompute_attributions_and_quality_index(export_dir, clock=clock)
-    publish_to_public(export_dir, args.public_dir, federation_status, view_previews, attributions_index)
+    join_graph = precompute_join_graph(export_dir, clock=clock)
+    portal_cfg_path = REPO_ROOT / "config" / "portal.config.json"
+    portal_config = (
+        json.loads(portal_cfg_path.read_text(encoding="utf-8"))
+        if portal_cfg_path.is_file()
+        else {}
+    )
+    publish_to_public(
+        export_dir,
+        args.public_dir,
+        federation_status,
+        view_previews,
+        attributions_index,
+        join_graph=join_graph,
+        portal_config=portal_config,
+    )
     print(json.dumps(report, indent=2))
     return 0
 
