@@ -68,6 +68,7 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
   const viewMode = params.get("mode") === "grafo" ? "grafo" : "lista";
   const entityType = params.get("type") || "";
   const bundleSlug = params.get("bundle") || "";
+  const tag = params.get("tag") || "";
   const author = params.get("author") || "";
   const role = params.get("role") || "";
   const lifecycle = params.get("lifecycle") || "";
@@ -138,6 +139,7 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
       searchEngine.search(q, {
         entityType: entityType || undefined,
         bundleSlug: bundleSlug || undefined,
+        tag: tag || undefined,
         author: author || undefined,
         role: role || undefined,
         lifecycle: lifecycle || undefined,
@@ -169,6 +171,7 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
       q,
       entityType,
       bundleSlug,
+      tag,
       author,
       role,
       lifecycle,
@@ -221,6 +224,7 @@ export function ExplorePage({ catalog, searchEngine }: Props) {
   const activeChips: Array<{ key: string; label: string }> = [
     entityType ? { key: "type", label: `Tipo: ${describeEntityTypeEs(entityType)}` } : null,
     bundleSlug ? { key: "bundle", label: `Fuente: ${bundleSlug}` } : null,
+    tag ? { key: "tag", label: `Tema: ${tag}` } : null,
     author ? { key: "author", label: `Autoría: ${author}` } : null,
     role ? { key: "role", label: `Rol: ${ROLE_LABELS[role] || role}` } : null,
     lifecycle ? { key: "lifecycle", label: `Vigencia: ${describeLifecycleEs(lifecycle)}` } : null,

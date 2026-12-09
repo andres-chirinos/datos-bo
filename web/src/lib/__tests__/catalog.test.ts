@@ -137,6 +137,10 @@ describe("CatalogSearchEngine (Spanish Typesense-like search + facets)", () => {
     expect(onlyViews.hits[0].entity_type).toBe("View");
     expect(onlyViews.hits[0].route).toBe("/concepto/bcb-semanal%3Aviews%2Fevolucion_rin");
 
+    const byTag = engine.search("", { tag: "reservas" });
+    expect(byTag.total).toBe(1);
+    expect(byTag.hits[0].id).toBe("concept:bcb-semanal:dataset");
+
     const bundleHit = engine.search("liquidez", { entityType: "Bundle" });
     expect(bundleHit.total).toBe(1);
     expect(bundleHit.hits[0].kind).toBe("bundle");

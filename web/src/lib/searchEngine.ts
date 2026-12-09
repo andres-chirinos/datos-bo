@@ -99,6 +99,7 @@ export interface SearchFacets {
 export interface SearchFilters {
   entityType?: string;
   bundleSlug?: string;
+  tag?: string;
   accessTier?: string;
   accessRights?: string;
   tlp?: string;
@@ -493,6 +494,7 @@ export class CatalogSearchEngine {
 
     const authorNeedle = filters.author ? foldSpanish(filters.author) : "";
     const roleNeedle = filters.role ? filters.role.toLowerCase() : "";
+    const tagNeedle = filters.tag ? foldSpanish(filters.tag) : "";
 
     const matchesAuthorRole = (
       d: UnifiedSearchDoc,
@@ -521,6 +523,13 @@ export class CatalogSearchEngine {
         return false;
       }
       if (omitKey !== "bundleSlug" && filters.bundleSlug && d.bundle_slug !== filters.bundleSlug) {
+        return false;
+      }
+      if (
+        omitKey !== "tag" &&
+        tagNeedle &&
+        !d.tags.some((t) => foldSpanish(t) === tagNeedle)
+      ) {
         return false;
       }
       if (omitKey !== "accessTier" && filters.accessTier && d.access_tier_hint !== filters.accessTier) {
