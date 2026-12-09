@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+requires = ["hatchling>=1.25,<1.28"]
 build-backend = "hatchling.build"
 
 [project]
@@ -43,11 +43,11 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://datos-bolivia.github.io/catalogo-datamesh"
-Catalog = "https://datos-bolivia.github.io/catalogo-datamesh"
-Repository = "https://github.com/datos-bolivia/catalogo-datamesh"
-Documentation = "https://github.com/datos-bolivia/catalogo-datamesh/blob/main/packages/datos-bo/README.md"
-Issues = "https://github.com/datos-bolivia/catalogo-datamesh/issues"
+Homepage = "https://www.andreschirinos.com/datos-bo"
+Catalog = "https://www.andreschirinos.com/datos-bo"
+Repository = "https://github.com/andres-chirinos/datos-bo"
+Documentation = "https://github.com/andres-chirinos/datos-bo/blob/main/packages/datos-bo/README.md"
+Issues = "https://github.com/andres-chirinos/datos-bo/issues"
 
 [project.optional-dependencies]
 pandas = ["pandas>=2.0"]

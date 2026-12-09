@@ -48,18 +48,34 @@ datos-bo catalog joinable ine-dpa:departamentos
 datos-bo catalog join delitos-fiscalia ine-dpa:departamentos --on ine-dpa:departamentos --sql-only
 datos-bo catalog views
 datos-bo catalog variables --classified
+datos-bo mcp
 datos-bo validate knowledge/bundles/ine-dpa
+```
+
+## Servidor MCP local (stdio)
+
+`datos-bo mcp` expone un servidor **Model Context Protocol (MCP)** sobre `stdio` (stdlib puro, política *fail-closed* `allow_external_llm_context=True` y `L0`/`PUBLIC`) para clientes como Antigravity, Claude Desktop, Cursor, VS Code o Codex:
+
+```json
+{
+  "mcpServers": {
+    "datos-bo": {
+      "command": "datos-bo",
+      "args": ["mcp"]
+    }
+  }
+}
 ```
 
 ## Publicación en PyPI (OIDC Trusted Publishing)
 
-El workflow [publish-datos-bo.yml](../../.github/workflows/publish-datos-bo.yml) valida la paridad de versión, ejecuta pruebas, compila `sdist` + `wheel` y publica vía OIDC Trusted Publishing (TestPyPI / PyPI):
+El workflow [publish-datos-bo.yml](https://github.com/andres-chirinos/datos-bo/blob/main/.github/workflows/publish-datos-bo.yml) valida la paridad de versión, ejecuta pruebas, compila `sdist` + `wheel` y publica vía OIDC Trusted Publishing (TestPyPI / PyPI):
 
 ```bash
 # Compilación local de artefactos de distribución
 python -m build --outdir packages/datos-bo/dist packages/datos-bo
 
 # Disparo de release por tag anotado en main
-git tag -a datos-bo-v0.2.0 -m "Release datos-bo 0.2.0"
-git push origin datos-bo-v0.2.0
+git tag -a datos-bo-v0.3.0 -m "Release datos-bo 0.3.0"
+git push origin datos-bo-v0.3.0
 ```

@@ -21,7 +21,7 @@ from typing import Any, Literal
 
 from ._version import __version__
 
-DEFAULT_CATALOG_URL = "https://datos-bolivia.github.io/catalogo-datamesh"
+DEFAULT_CATALOG_URL = "https://www.andreschirinos.com/datos-bo"
 DEFAULT_MAX_REMOTE_BYTES = 52_428_800  # 50 MiB
 MAX_JOIN_SCAN_ROWS = 200_000
 EXPECTED_CATALOG_MAJOR = "1"
