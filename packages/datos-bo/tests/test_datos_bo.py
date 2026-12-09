@@ -48,8 +48,8 @@ class _FakeHttpResponse:
         self._buf = io.BytesIO(body)
         self.headers = {"Content-Type": content_type}
 
-    def read(self) -> bytes:
-        return self._buf.read()
+    def read(self, size: int = -1) -> bytes:
+        return self._buf.read(size)
 
     def __enter__(self) -> _FakeHttpResponse:
         return self
@@ -228,7 +228,7 @@ def test_load_fail_closed_guards_and_remote_fallbacks(tmp_path: Path) -> None:
             cat.load("bcb-semanal")
 
     zip_magic_resp = _FakeHttpResponse(b"PK\x03\x04fakezip", "application/octet-stream")
-    with patch("urllib.request.urlopen", return_value=zip_magic_resp):
+    with patch("datos_bo.catalog._open_public_url", return_value=zip_magic_resp):
         with pytest.raises(ValueError, match=r"\.zip"):
             cat.load("bcb-semanal")
 
@@ -243,7 +243,7 @@ def test_load_fail_closed_guards_and_remote_fallbacks(tmp_path: Path) -> None:
                 "sha256": "f" * 64,
             },
         ),
-        patch("urllib.request.urlopen", return_value=_FakeHttpResponse(b"a,b\n1,2\n")),
+        patch("datos_bo.catalog._open_public_url", return_value=_FakeHttpResponse(b"a,b\n1,2\n")),
     ):
         with pytest.raises(ValueError, match="SHA-256 mismatch"):
             cat.load("bcb-semanal")
@@ -265,7 +265,7 @@ def test_load_fail_closed_guards_and_remote_fallbacks(tmp_path: Path) -> None:
 
     # 3. Fail-closed on HTML/Kaggle login wall
     html_resp = _FakeHttpResponse(b"<!DOCTYPE html><html><body>Login required</body></html>", "text/html")
-    with patch("urllib.request.urlopen", return_value=html_resp):
+    with patch("datos_bo.catalog._open_public_url", return_value=html_resp):
         with pytest.raises(ValueError, match="HTML"):
             cat.load("bcb-semanal")
 
@@ -284,7 +284,7 @@ def test_load_fail_closed_guards_and_remote_fallbacks(tmp_path: Path) -> None:
             "resolve_distribution",
             return_value={"ref": "https://example.org/data.parquet", "media_type": "application/parquet"},
         ),
-        patch("urllib.request.urlopen", return_value=parquet_resp),
+        patch("datos_bo.catalog._open_public_url", return_value=parquet_resp),
         patch("builtins.__import__", side_effect=_block_optional),
     ):
         with pytest.raises(ImportError, match=r'datos-bo\[duckdb\]'):
@@ -374,7 +374,7 @@ def test_semantic_joins_strict_crosswalk_and_negative_guards() -> None:
 
     # 4. Exact join execution with mocked remote CSV (integer cod_departamento -> '02'/'05' LPAD)
     fin_csv = b"entidad,cod_departamento,monto\nBanco A,2,100\nBanco B,5,250\n"
-    with patch("urllib.request.urlopen", return_value=_FakeHttpResponse(fin_csv)):
+    with patch("datos_bo.catalog._open_public_url", return_value=_FakeHttpResponse(fin_csv)):
         joined_exact = datos_bo.join("financial-entities", "ine-dpa:departamentos", on="ine-dpa:departamentos")
     assert len(joined_exact) == 2
     assert {r["departamento"] for r in joined_exact} == {"La Paz", "Potosí"}
@@ -386,7 +386,7 @@ def test_semantic_joins_strict_crosswalk_and_negative_guards() -> None:
         b"2,Potos\xc3\xad,orig_2,extra_2\n"
         b"3,DESCONOCIDO,orig_3,extra_3\n"
     )
-    with patch("urllib.request.urlopen", return_value=_FakeHttpResponse(delitos_csv)):
+    with patch("datos_bo.catalog._open_public_url", return_value=_FakeHttpResponse(delitos_csv)):
         joined_inner = datos_bo.join("delitos-fiscalia", "ine-dpa:departamentos", on="ine-dpa:departamentos")
     assert len(joined_inner) == 2  # NO duplicate rows for POTOSI / POTOSÍ!
     assert all(r["codigo_ine"] == "05" for r in joined_inner)
@@ -403,7 +403,7 @@ def test_semantic_joins_strict_crosswalk_and_negative_guards() -> None:
             return _FakeHttpResponse(anh_csv)
         return _FakeHttpResponse(delitos_csv)
 
-    with patch("urllib.request.urlopen", side_effect=_dual_urlopen):
+    with patch("datos_bo.catalog._open_public_url", side_effect=_dual_urlopen):
         dual_joined = datos_bo.join("delitos-fiscalia", "anh-dispatch-reports", on="ine-dpa:departamentos")
     assert len(dual_joined) == 2  # caso 1 & caso 2 each match D1 once
     assert all(r["despacho"] == "D1" for r in dual_joined)
@@ -461,7 +461,7 @@ def test_semantic_joins_strict_crosswalk_and_negative_guards() -> None:
             datos_bo.sql("SELECT 1", tables={"my-a": "ine-dpa:departamentos", "my_a": "ine-dpa:departamentos"})
 
     # Left join retains unmatched rows with None right columns
-    with patch("urllib.request.urlopen", return_value=_FakeHttpResponse(delitos_csv)):
+    with patch("datos_bo.catalog._open_public_url", return_value=_FakeHttpResponse(delitos_csv)):
         joined_left = datos_bo.join(
             "delitos-fiscalia", "ine-dpa:departamentos", on="ine-dpa:departamentos", how="left"
         )
@@ -477,7 +477,7 @@ def test_semantic_joins_strict_crosswalk_and_negative_guards() -> None:
 
     # Explicit opt-in allow_close_match=True allows approximate join on oil-stations
     oil_csv = b"estacion,id_departamento\nEst 1,2\n"
-    with patch("urllib.request.urlopen", return_value=_FakeHttpResponse(oil_csv)):
+    with patch("datos_bo.catalog._open_public_url", return_value=_FakeHttpResponse(oil_csv)):
         approx = datos_bo.join(
             "oil-stations",
             "ine-dpa:departamentos",
@@ -547,3 +547,201 @@ def test_datos_bo_cli_catalog_and_validate() -> None:
 
         res_val = runner.invoke(datos_bo_cli, ["validate", str(REPO_ROOT / "knowledge" / "bundles" / "ine-dpa")])
         assert res_val.exit_code == 0
+
+
+def test_ssrf_nat64_and_byte_cap_guards() -> None:
+    from datos_bo.catalog import _assert_public_https_url, _is_safe_https_url
+
+    blocked_urls = [
+        "http://example.org/data.csv",
+        "https://localhost/data.csv",
+        "https://127.0.0.1/data.csv",
+        "https://169.254.169.254/latest/meta-data",
+        "https://10.0.0.1/internal.csv",
+        "https://[::ffff:127.0.0.1]/data.csv",
+        "https://224.0.0.1/multicast.csv",
+        "https://[64:ff9b::127.0.0.1]/nat64.csv",
+        "https://user:pass@1.1.1.1/creds.csv",
+        "javascript:alert(1)",
+    ]
+    for bad in blocked_urls:
+        with pytest.raises(ValueError):
+            _assert_public_https_url(bad)
+
+    assert _assert_public_https_url("https://1.1.1.1/public.csv") == "https://1.1.1.1/public.csv"
+    assert _is_safe_https_url("https://mcp-datos-bo.andreschirinos.com/mcp") is True
+    assert _is_safe_https_url("https://user:pass@mcp-datos-bo.andreschirinos.com/mcp") is False
+    assert _is_safe_https_url("http://mcp-datos-bo.andreschirinos.com/mcp") is False
+
+    # Enforce max_remote_bytes in both _download_remote_distribution and _read_bytes
+    if (COMPILED_CATALOG_DIR / "catalog_manifest.json").is_file():
+        small_cat = open_datos_bo_catalog(COMPILED_CATALOG_DIR, max_remote_bytes=32)
+        with (
+            patch.object(
+                small_cat,
+                "resolve_distribution",
+                return_value={"ref": "https://1.1.1.1/big.csv", "media_type": "text/csv"},
+            ),
+            patch("datos_bo.catalog._open_public_url", return_value=_FakeHttpResponse(b"x" * 128)),
+        ):
+            with pytest.raises(ValueError, match="límite máximo"):
+                small_cat.load("bcb-semanal")
+
+        remote_cat = open_datos_bo_catalog("https://1.1.1.1/catalog", max_remote_bytes=16, enforce_llm_context=True)
+        with patch("datos_bo.catalog._open_public_url", return_value=_FakeHttpResponse(b"{" + b"a" * 64 + b"}")):
+            with pytest.raises(ValueError, match="límite máximo"):
+                remote_cat._read_bytes("catalog_manifest.json")
+
+
+def test_enforce_llm_context_and_cte_concept_join() -> None:
+    if not (COMPILED_CATALOG_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    cat = open_datos_bo_catalog(COMPILED_CATALOG_DIR, enforce_llm_context=True)
+    # Null access_tier_hint Views/Classifications are preserved as L0
+    assert len(cat.views()) >= 3
+    assert any(n["node_key"] == "ine-dpa:departamentos" for n in cat.nodes())
+
+    # Inject a non-LLM node and a RESTRICTED node -> both must fail closed everywhere
+    orig_nodes = list(cat._load_table("catalog_nodes"))
+    patched_nodes = [
+        {**n, "allow_external_llm_context": False}
+        if n["node_key"] == "bcb-semanal:dataset"
+        else ({**n, "access_rights": "RESTRICTED"} if n["node_key"] == "oil-stations:dataset" else n)
+        for n in orig_nodes
+    ]
+    cat._table_cache["catalog_nodes"] = patched_nodes
+    cat._allowed_keys_cache = None
+
+    assert not any(n["node_key"] == "bcb-semanal:dataset" for n in cat.nodes())
+    assert not any(n["node_key"] == "oil-stations:dataset" for n in cat.nodes())
+    assert not any(v["owner_node_key"] == "bcb-semanal:dataset" for v in cat.variables())
+    assert not any(b["bundle_slug"] == "bcb-semanal" for b in cat.bundles())
+    with pytest.raises(PermissionError):
+        cat.get("bcb-semanal:dataset")
+    with pytest.raises(PermissionError):
+        cat.load("oil-stations:dataset")
+    with pytest.raises(PermissionError):
+        cat.join_sql("bcb-semanal:dataset", "ine-dpa:departamentos", on="ine-dpa:departamentos")
+
+    # Aggregated CTE SQL with human concept label "Departamento de La Paz" -> resolves code "02"
+    clean_cat = open_datos_bo_catalog(COMPILED_CATALOG_DIR, enforce_llm_context=True)
+    cte_sql = clean_cat.join_sql(
+        "delitos-fiscalia",
+        "ine-dpa:departamentos",
+        on="ine-dpa:departamentos",
+        strategy="aggregated",
+        concept="Departamento de La Paz",
+    )
+    assert "WITH left_ctx AS (" in cte_sql
+    assert "right_ctx AS (" in cte_sql
+    assert "FULL OUTER JOIN right_ctx r" in cte_sql
+    assert "'02'" in cte_sql
+    assert "Departamento de La Paz" in cte_sql
+
+    # join() with concept filter keeps only matching concept rows
+    delitos_csv = b"caso,hecho_departamento\n1,LA PAZ\n2,POTOSI\n"
+    with patch("datos_bo.catalog._open_public_url", return_value=_FakeHttpResponse(delitos_csv)):
+        filtered = clean_cat.join(
+            "delitos-fiscalia",
+            "ine-dpa:departamentos",
+            on="ine-dpa:departamentos",
+            concept="Departamento de La Paz",
+        )
+    assert len(filtered) == 1
+    assert filtered[0]["codigo_ine"] == "02"
+
+
+def test_datos_bo_mcp_stdio_conformance() -> None:
+    if not (COMPILED_CATALOG_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    from datos_bo.mcp_server import DatosBoMCPServer, _serialize_bounded_json
+
+    server = DatosBoMCPServer(source=COMPILED_CATALOG_DIR)
+
+    # 1. initialize negotiation + version fallback
+    init_resp = server.handle_message(
+        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+    )
+    assert init_resp is not None
+    assert init_resp["result"]["protocolVersion"] == "2025-06-18"
+    assert init_resp["result"]["serverInfo"]["name"] == "datos-bo-mcp"
+    assert init_resp["result"]["serverInfo"]["version"] == datos_bo.__version__
+
+    # 2. notifications/initialized produces ZERO output on stdout
+    assert server.handle_message(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"})) is None
+
+    # 3. ping, batch rejection (-32600), parse error (-32700)
+    ping_resp = server.handle_message(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "ping"}))
+    assert ping_resp == {"jsonrpc": "2.0", "id": 2, "result": {}}
+
+    batch_resp = server.handle_message(json.dumps([{"jsonrpc": "2.0", "id": 3, "method": "ping"}]))
+    assert batch_resp is not None and batch_resp["error"]["code"] == -32600
+
+    parse_resp = server.handle_message("{not valid json")
+    assert parse_resp is not None and parse_resp["error"]["code"] == -32700 and parse_resp["id"] is None
+
+    # 4. tools/list returns all 8 tools with non-empty inputSchema
+    list_resp = server.handle_message(json.dumps({"jsonrpc": "2.0", "id": 4, "method": "tools/list"}))
+    assert list_resp is not None
+    tools = list_resp["result"]["tools"]
+    assert len(tools) == 8
+    assert all("inputSchema" in t and t["inputSchema"].get("additionalProperties") is False for t in tools)
+
+    # 5. tools/call: catalog_search, catalog_join_sql, catalog_get_preview (remote_deferred), catalog_load_data
+    def _call(name: str, arguments: dict[str, Any], req_id: int = 10) -> tuple[bool, dict[str, Any]]:
+        resp = server.handle_message(
+            json.dumps({"jsonrpc": "2.0", "id": req_id, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+        )
+        assert resp is not None and "result" in resp
+        res = resp["result"]
+        assert isinstance(res["content"], list) and res["content"][0]["type"] == "text"
+        text = res["content"][0]["text"]
+        assert len(text.encode("utf-8")) <= 16_384
+        return bool(res["isError"]), json.loads(text)
+
+    is_err, search_data = _call("catalog_search", {"query": "inflacion", "limit": 5})
+    assert is_err is False
+    assert any(r["node_key"] == "indicadores-inflacion:dataset" for r in search_data["results"])
+
+    is_err, sql_data = _call(
+        "catalog_join_sql",
+        {"left": "delitos-fiscalia", "right": "ine-dpa:departamentos", "on": "ine-dpa:departamentos", "concept": "Departamento de La Paz"},
+    )
+    assert is_err is False
+    assert sql_data["strategy"] == "aggregated"
+    assert sql_data["resolved_concept"]["code"] == "02"
+    assert "WITH left_ctx AS (" in sql_data["sql"]
+
+    is_err, deferred = _call("catalog_get_preview", {"node_key": "bcb-semanal:dataset"})
+    assert is_err is False
+    if deferred.get("status") == "remote_deferred":
+        assert deferred["l0_url"] is None or deferred["l0_url"].startswith("https://")
+        assert "catalog_load_data" in deferred["hint"]
+
+    is_err, loaded = _call("catalog_load_data", {"node_key": "ine-dpa:departamentos", "limit": 3})
+    assert is_err is False
+    assert loaded["row_count"] == 3
+    assert loaded["truncated"] is True
+
+    # 6. serve_stdio isolates diagnostics to stderr and writes only valid JSON-RPC to stdout
+    in_buf = io.StringIO(
+        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}) + "\n"
+        + json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n"
+    )
+    out_buf = io.StringIO()
+    err_buf = io.StringIO()
+    server.serve_stdio(stdin=in_buf, stdout=out_buf, stderr=err_buf)
+    stdout_lines = [ln for ln in out_buf.getvalue().splitlines() if ln.strip()]
+    assert len(stdout_lines) == 1
+    assert json.loads(stdout_lines[0])["id"] == 1
+    assert "datos-bo-mcp" in err_buf.getvalue()
+
+    # 7. Valid-JSON 16 KiB truncation algorithm never produces broken JSON
+    huge = {"results": [{"id": i, "text": "x" * 500} for i in range(100)], "truncated": False}
+    trimmed_str = _serialize_bounded_json(huge)
+    assert len(trimmed_str.encode("utf-8")) <= 16_384
+    trimmed_obj = json.loads(trimmed_str)
+    assert trimmed_obj["truncated"] is True
+    assert len(trimmed_obj["results"]) < 100

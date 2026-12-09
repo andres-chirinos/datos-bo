@@ -5,22 +5,215 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
+import socket
 import tempfile
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from ._version import __version__
 
 DEFAULT_CATALOG_URL = "https://datos-bolivia.github.io/catalogo-datamesh"
+DEFAULT_MAX_REMOTE_BYTES = 52_428_800  # 50 MiB
+MAX_JOIN_SCAN_ROWS = 200_000
 EXPECTED_CATALOG_MAJOR = "1"
 _NON_BIJECTIVE_CARDINALITIES = frozenset({"1:N", "N:1", "M:N", "1:0", "0:1"})
 _NUMERIC_TYPES = frozenset({"integer", "int", "number", "float", "double", "decimal", "bigint", "numeric"})
 _SAFE_SQL_IDENT_RE = re.compile(r"[^a-zA-Z0-9_]")
+_NAT64_NETS = (
+    ipaddress.ip_network("64:ff9b::/96"),
+    ipaddress.ip_network("64:ff9b:1::/48"),
+)
+_NON_METRIC_NAME_RE = re.compile(
+    r"(^|_|\s)(id|cod|codigo|code|lat|latitud|latitude|lon|lng|longitud|longitude|"
+    r"year|anio|annio|ano|gestion|mes|dia|page|table_num|orden|num|nro|index)($|_|\s)",
+    re.IGNORECASE,
+)
+_PREFERRED_METRIC_RE = re.compile(
+    r"(poblacion|decesos|cartera|volumen|plazas|mw|valor|monto|precio|total|saldo|"
+    r"cantidad|prestatarios|superficie|num_resources)",
+    re.IGNORECASE,
+)
+_CODE_COL_RE = re.compile(r"^(codigo_ine|cod_ine|codigo_iso|codigo_anh|codigo|cod|code|id)$", re.IGNORECASE)
+_LABEL_COL_RE = re.compile(
+    r"^(departamento|municipio|provincia|nombre|name|label|titulo|title|descripcion)$",
+    re.IGNORECASE,
+)
+_ALIAS_COL_RE = re.compile(r"^(sigla|simbolo|alias|aliases|abreviatura)$", re.IGNORECASE)
+
+
+def _is_safe_https_url(url: str | None) -> bool:
+    """Syntactic HTTPS URL validation (no DNS lookup; rejects embedded credentials)."""
+    if not url or not isinstance(url, str):
+        return False
+    parsed = urllib.parse.urlparse(url.strip())
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        return False
+    if parsed.username is not None or parsed.password is not None:
+        return False
+    return True
+
+
+def _is_public_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Return True only if ip_obj (and any embedded IPv4 address) is globally routable."""
+    candidates: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = [ip_obj]
+    if isinstance(ip_obj, ipaddress.IPv6Address):
+        if any(ip_obj in net for net in _NAT64_NETS):
+            return False
+        if ip_obj.ipv4_mapped is not None:
+            candidates.append(ip_obj.ipv4_mapped)
+        if ip_obj.sixtofour is not None:
+            candidates.append(ip_obj.sixtofour)
+        if ip_obj.teredo is not None:
+            candidates.extend(ip_obj.teredo)
+
+    for cand in candidates:
+        if (
+            cand.is_private
+            or cand.is_loopback
+            or cand.is_link_local
+            or cand.is_multicast
+            or cand.is_reserved
+            or cand.is_unspecified
+            or not cand.is_global
+        ):
+            return False
+    return True
+
+
+def _assert_public_https_url(url: str, *, allow_http: bool = False) -> str:
+    """Reject non-public, loopback, link-local, NAT64, or unsafe scheme URLs (SSRF guard)."""
+    parsed = urllib.parse.urlparse(url.strip())
+    scheme = parsed.scheme.lower()
+    allowed_schemes = ("https", "http") if allow_http else ("https",)
+    if scheme not in allowed_schemes:
+        raise ValueError(f"esquema URL no permitido (se requiere https://): {url!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError(f"credenciales embebidas en URL no permitidas: {url!r}")
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal")):
+        raise ValueError(f"host local/privado bloqueado por seguridad SSRF: {url!r}")
+
+    port = parsed.port or (443 if scheme == "https" else 80)
+    try:
+        ip_direct = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        ip_direct = None
+
+    if ip_direct is not None:
+        if not _is_public_ip(ip_direct):
+            raise ValueError(f"IP no pública bloqueada por seguridad SSRF ({ip_direct}): {url!r}")
+        return url
+
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValueError(f"no se pudo resolver DNS para {host!r}: {exc}") from exc
+    if not infos:
+        raise ValueError(f"DNS no devolvió direcciones para {host!r}")
+
+    for info in infos:
+        raw_ip = str(info[4][0]).split("%", 1)[0]
+        try:
+            ip_obj = ipaddress.ip_address(raw_ip)
+        except ValueError as exc:
+            raise ValueError(f"IP inválida resuelta para {host!r}: {raw_ip!r}") from exc
+        if not _is_public_ip(ip_obj):
+            raise ValueError(f"IP no pública resuelta para {host!r} ({ip_obj}): {url!r}")
+    return url
+
+
+class _SafePublicRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Validate every HTTP redirect target against SSRF public-IP and scheme checks."""
+
+    def __init__(self, *, allow_http: bool = False) -> None:
+        super().__init__()
+        self._allow_http = allow_http
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        resolved = urllib.parse.urljoin(req.full_url, newurl)
+        _assert_public_https_url(resolved, allow_http=self._allow_http)
+        return super().redirect_request(req, fp, code, msg, headers, resolved)
+
+
+def _open_public_url(
+    req: urllib.request.Request,
+    *,
+    timeout: float,
+    allow_http: bool = False,
+) -> Any:
+    """Open a validated public URL with redirect SSRF protection."""
+    _assert_public_https_url(req.full_url, allow_http=allow_http)
+    opener = urllib.request.build_opener(_SafePublicRedirectHandler(allow_http=allow_http))
+    return opener.open(req, timeout=timeout)
+
+
+def _read_bounded(resp: Any, max_bytes: int) -> bytes:
+    """Read response bytes in 64 KiB chunks, raising ValueError if max_bytes is exceeded."""
+    chunks: list[bytes] = []
+    total = 0
+    chunk_size = 65_536
+    while True:
+        chunk = resp.read(chunk_size)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise ValueError(
+                f"descarga remota excede el límite máximo permitido ({max_bytes} bytes)"
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def is_node_mcp_allowed(node: Mapping[str, Any]) -> bool:
+    """Fail-closed governance predicate shared across Python MCP and Cloudflare Worker."""
+    if node.get("allow_external_llm_context") is not True:
+        return False
+    tier = str(node.get("access_tier_hint") or "L0")
+    if tier not in ("L0", "L1"):
+        return False
+    rights = str(node.get("access_rights") or "")
+    return rights == "PUBLIC"
+
+
+def _escape_sql_literal(val: str) -> str:
+    return val.replace("'", "''")
+
+
+def _sanitize_sql_comment(val: str) -> str:
+    return re.sub(r"[\r\n]+", " ", str(val or "")).strip()
+
+
+def format_shared_concept_label(classification_key: str, canonical_name: str) -> str:
+    """Format a human-friendly shared concept label (matching web/src/lib/semanticJoins.ts)."""
+    clean = canonical_name.strip()
+    if not clean:
+        return canonical_name
+    lower = clean.lower()
+    if classification_key.endswith(":departamentos"):
+        return clean if lower.startswith("departamento") else f"Departamento de {clean}"
+    if classification_key.endswith(":municipios"):
+        return clean if lower.startswith("municipio") else f"Municipio de {clean}"
+    if classification_key.endswith(":provincias"):
+        return clean if lower.startswith("provincia") else f"Provincia {clean}"
+    return clean
 
 
 def _fold_spanish(text: str) -> str:
@@ -124,10 +317,14 @@ class DatosBoCatalogClient:
         *,
         verify_hashes: bool = True,
         timeout: float = 20.0,
+        enforce_llm_context: bool = False,
+        max_remote_bytes: int = DEFAULT_MAX_REMOTE_BYTES,
     ) -> None:
         resolved = source if source is not None else resolve_default_catalog_source()
         self.verify_hashes = verify_hashes
         self.timeout = timeout
+        self.enforce_llm_context = enforce_llm_context
+        self.max_remote_bytes = max_remote_bytes
         if isinstance(resolved, str) and resolved.startswith(("https://", "http://")):
             self._base_url: str | None = resolved.rstrip("/")
             self._base_dir: Path | None = None
@@ -138,6 +335,9 @@ class DatosBoCatalogClient:
         self._manifest_cache: dict[str, Any] | None = None
         self._table_cache: dict[str, list[dict[str, Any]]] = {}
         self._pack_cache: dict[str, dict[str, Any]] = {}
+        self._view_previews_cache: dict[str, Any] | None = None
+        self._join_graph_cache: dict[str, Any] | None = None
+        self._allowed_keys_cache: set[str] | None = None
 
     @property
     def source_label(self) -> str:
@@ -163,9 +363,11 @@ class DatosBoCatalogClient:
             assert self._base_url is not None
             suffix = f"?v={expected_sha256[:12]}" if expected_sha256 else ""
             url = f"{self._base_url}/{clean_rel}{suffix}"
-            req = urllib.request.Request(url, headers={"User-Agent": "datos-bo/0.2.0"})
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                raw = resp.read()
+            req = urllib.request.Request(url, headers={"User-Agent": f"datos-bo/{__version__}"})
+            with _open_public_url(
+                req, timeout=self.timeout, allow_http=not self.enforce_llm_context
+            ) as resp:
+                raw = _read_bounded(resp, self.max_remote_bytes)
 
         if self.verify_hashes and expected_sha256:
             actual = hashlib.sha256(raw).hexdigest()
@@ -174,6 +376,38 @@ class DatosBoCatalogClient:
                     f"SHA-256 mismatch for {clean_rel!r}: expected {expected_sha256}, got {actual}"
                 )
         return raw
+
+    def _read_optional_json(self, rel_path: str) -> dict[str, Any]:
+        try:
+            raw = self._read_bytes(rel_path)
+        except (FileNotFoundError, urllib.error.HTTPError):
+            return {}
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def view_previews(self) -> dict[str, Any]:
+        """Return compiled view_previews.json mapping (or {} if absent)."""
+        if self._view_previews_cache is None:
+            self._view_previews_cache = self._read_optional_json("view_previews.json")
+        return self._view_previews_cache
+
+    def join_graph(self) -> dict[str, Any]:
+        """Return compiled join_graph.json mapping (or {} if absent)."""
+        if self._join_graph_cache is None:
+            self._join_graph_cache = self._read_optional_json("join_graph.json")
+        return self._join_graph_cache
+
+    def _allowed_node_keys(self) -> set[str]:
+        if self._allowed_keys_cache is None:
+            self._allowed_keys_cache = {
+                str(n["node_key"])
+                for n in self._load_table("catalog_nodes")
+                if is_node_mcp_allowed(n)
+            }
+        return self._allowed_keys_cache
 
     def manifest(self) -> dict[str, Any]:
         if self._manifest_cache is None:
@@ -194,7 +428,19 @@ class DatosBoCatalogClient:
         return self._table_cache[name]
 
     def bundles(self) -> list[dict[str, Any]]:
-        return list(self._load_table("bundle_summaries"))
+        rows = list(self._load_table("bundle_summaries"))
+        if not self.enforce_llm_context:
+            return rows
+        all_nodes = self._load_table("catalog_nodes")
+        nodes_by_bundle: dict[str, list[dict[str, Any]]] = {}
+        for n in all_nodes:
+            nodes_by_bundle.setdefault(str(n.get("bundle_slug") or ""), []).append(n)
+        return [
+            b
+            for b in rows
+            if (b_nodes := nodes_by_bundle.get(str(b.get("bundle_slug") or ""), []))
+            and all(is_node_mcp_allowed(n) for n in b_nodes)
+        ]
 
     def nodes(
         self,
@@ -207,6 +453,8 @@ class DatosBoCatalogClient:
         rows = self._load_table("catalog_nodes")
         out: list[dict[str, Any]] = []
         for r in rows:
+            if self.enforce_llm_context and not is_node_mcp_allowed(r):
+                continue
             if okf_type and str(r.get("okf_type", "")).lower() != okf_type.lower():
                 continue
             if bundle_slug and r.get("bundle_slug") != bundle_slug:
@@ -228,8 +476,21 @@ class DatosBoCatalogClient:
         target_kind: str | None = None,
     ) -> list[dict[str, Any]]:
         rows = self._load_table("catalog_edges")
+        allowed = self._allowed_node_keys() if self.enforce_llm_context else None
+        all_keys = (
+            {str(n["node_key"]) for n in self._load_table("catalog_nodes")}
+            if self.enforce_llm_context
+            else None
+        )
         out: list[dict[str, Any]] = []
         for e in rows:
+            if allowed is not None and all_keys is not None:
+                src_k = str(e.get("source_node_key") or "")
+                tgt_k = str(e.get("target_node_key") or "")
+                if src_k in all_keys and src_k not in allowed:
+                    continue
+                if tgt_k in all_keys and tgt_k not in allowed:
+                    continue
             if node_key and e.get("source_node_key") != node_key and e.get("target_node_key") != node_key:
                 continue
             if target_kind and e.get("target_kind") != target_kind:
@@ -240,6 +501,7 @@ class DatosBoCatalogClient:
     def variables(
         self,
         *,
+        query: str | None = None,
         bundle_slug: str | None = None,
         classification: str | None = None,
         classification_node_key: str | None = None,
@@ -247,14 +509,25 @@ class DatosBoCatalogClient:
     ) -> list[dict[str, Any]]:
         eff_class = classification or classification_node_key
         rows = self._load_table("catalog_variables")
+        allowed = self._allowed_node_keys() if self.enforce_llm_context else None
+        q_tokens = [t for t in _fold_spanish(query).split() if t] if query else []
         out: list[dict[str, Any]] = []
         for v in rows:
+            if allowed is not None and str(v.get("owner_node_key") or "") not in allowed:
+                continue
             if bundle_slug and v.get("bundle_slug") != bundle_slug:
                 continue
             if eff_class and v.get("classification_node_key") != eff_class:
                 continue
             if only_classified and not v.get("classification_node_key"):
                 continue
+            if q_tokens:
+                hay = _fold_spanish(
+                    f"{v.get('field_name', '')} {v.get('label', '')} {v.get('description', '')} "
+                    f"{v.get('owner_node_key', '')} {v.get('classification_node_key', '')}"
+                )
+                if not all(tok in hay for tok in q_tokens):
+                    continue
             out.append(v)
         return out
 
@@ -297,9 +570,19 @@ class DatosBoCatalogClient:
         """Resolve an exact node_key or shorthand bundle slug deterministically."""
         clean = target.strip()
         all_nodes = self._load_table("catalog_nodes")
+
+        def _gate(node: dict[str, Any]) -> dict[str, Any]:
+            if self.enforce_llm_context and not is_node_mcp_allowed(node):
+                raise PermissionError(
+                    f"{node['node_key']!r} bloqueado por gobernanza LLM/acceso "
+                    f"(allow_external_llm_context={node.get('allow_external_llm_context')}, "
+                    f"tier={node.get('access_tier_hint') or 'L0'}, rights={node.get('access_rights')})"
+                )
+            return node
+
         for n in all_nodes:
             if n.get("node_key") == clean:
-                return n
+                return _gate(n)
 
         # Shorthand bundle slug: prefer `<slug>:dataset`, else unique Dataset/Classification in bundle
         slug = clean.replace("_", "-").lower()
@@ -309,11 +592,11 @@ class DatosBoCatalogClient:
 
         for n in in_bundle:
             if n.get("node_key") == f"{slug}:dataset":
-                return n
+                return _gate(n)
 
         primary = [n for n in in_bundle if n.get("okf_type") in ("Dataset", "Classification")]
         if len(primary) == 1:
-            return primary[0]
+            return _gate(primary[0])
 
         choices = ", ".join(sorted(str(n["node_key"]) for n in in_bundle))
         raise ValueError(
@@ -422,7 +705,18 @@ class DatosBoCatalogClient:
             rows.append(rec)
         return rows
 
-    def _parse_csv_bytes(self, raw: bytes, col_types: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    def _parse_csv_bytes(
+        self,
+        raw: bytes,
+        col_types: Mapping[str, str] | None = None,
+        *,
+        filters: Mapping[str, Any] | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        if limit is not None and limit < 0:
+            raise ValueError("limit debe ser >= 0")
+        if limit == 0:
+            return []
         text = raw.decode("utf-8-sig", errors="replace")
         reader = csv.DictReader(io.StringIO(text))
         rows: list[dict[str, Any]] = []
@@ -433,10 +727,18 @@ class DatosBoCatalogClient:
                     continue
                 lt = (col_types or {}).get(k, "string")
                 clean_row[k] = _cast_value(v or "", lt)
+            if filters and not all(str(clean_row.get(fk)) == str(fv) for fk, fv in filters.items()):
+                continue
             rows.append(clean_row)
+            if limit is not None and len(rows) >= limit:
+                break
         return rows
 
-    def _read_parquet_bytes(self, raw: bytes) -> list[dict[str, Any]]:
+    def _read_parquet_bytes(self, raw: bytes, *, limit: int | None = None) -> list[dict[str, Any]]:
+        if limit is not None and limit < 0:
+            raise ValueError("limit debe ser >= 0")
+        if limit == 0:
+            return []
         try:
             import duckdb
 
@@ -447,6 +749,8 @@ class DatosBoCatalogClient:
                     tmp.write(raw)
                     tmp_path = Path(tmp.name)
                 rel = con.read_parquet(str(tmp_path))
+                if limit is not None:
+                    rel = rel.limit(limit)
                 cols = rel.columns
                 return [dict(zip(cols, r, strict=False)) for r in rel.fetchall()]
             finally:
@@ -458,13 +762,17 @@ class DatosBoCatalogClient:
         try:
             import polars as pl
 
-            return pl.read_parquet(io.BytesIO(raw)).to_dicts()
+            df_pl = pl.read_parquet(io.BytesIO(raw), n_rows=limit) if limit is not None else pl.read_parquet(io.BytesIO(raw))
+            return df_pl.to_dicts()
         except ImportError:
             pass
         try:
             import pandas as pd
 
-            return pd.read_parquet(io.BytesIO(raw)).to_dict(orient="records")
+            df_pd = pd.read_parquet(io.BytesIO(raw))
+            if limit is not None:
+                df_pd = df_pd.head(limit)
+            return df_pd.to_dict(orient="records")
         except ImportError as exc:
             raise ImportError(
                 'Cargar archivos .parquet requiere un motor opcional. Instala con: pip install "datos-bo[duckdb]"'
@@ -477,10 +785,10 @@ class DatosBoCatalogClient:
                 f"Distribución en archivo .zip remoto no soportada directamente en load(): {url}. "
                 "Descarga el archivo y extrae el CSV deseado localmente."
             )
-        req = urllib.request.Request(url, headers={"User-Agent": "datos-bo/0.2.0"})
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+        req = urllib.request.Request(url, headers={"User-Agent": f"datos-bo/{__version__}"})
+        with _open_public_url(req, timeout=self.timeout, allow_http=False) as resp:
             ctype = str(resp.headers.get("Content-Type") or "").lower()
-            raw = resp.read()
+            raw = _read_bounded(resp, self.max_remote_bytes)
         if "zip" in ctype or raw.startswith(b"PK\x03\x04"):
             raise ValueError(
                 f"Distribución en archivo .zip remoto no soportada directamente en load(): {url}. "
@@ -584,10 +892,10 @@ class DatosBoCatalogClient:
                                 f"SHA-256 mismatch en {cand}: esperado {expected_sha}, obtenido {actual_sha}"
                             )
                     if "parquet" in media_type or cand.suffix.lower() == ".parquet":
-                        rows = self._read_parquet_bytes(raw)
+                        rows = self._read_parquet_bytes(raw, limit=limit if not filters else None)
+                        rows = self._apply_filters_and_limit(rows, filters, limit)
                     else:
-                        rows = self._parse_csv_bytes(raw, col_types)
-                    rows = self._apply_filters_and_limit(rows, filters, limit)
+                        rows = self._parse_csv_bytes(raw, col_types, filters=filters, limit=limit)
                     return _format_rows(rows, fmt=format, as_df=as_df)
 
             # Remote HTTPS user without local knowledge/bundles/: permit ONLY non-truncated preview_pack
@@ -616,11 +924,11 @@ class DatosBoCatalogClient:
                 )
         ref_path = urllib.parse.urlparse(ref).path.lower()
         if "parquet" in media_type or "parquet" in ctype or ref_path.endswith(".parquet") or raw.startswith(b"PAR1"):
-            rows = self._read_parquet_bytes(raw)
+            rows = self._read_parquet_bytes(raw, limit=limit if not filters else None)
+            rows = self._apply_filters_and_limit(rows, filters, limit)
         else:
-            rows = self._parse_csv_bytes(raw, col_types)
+            rows = self._parse_csv_bytes(raw, col_types, filters=filters, limit=limit)
 
-        rows = self._apply_filters_and_limit(rows, filters, limit)
         return _format_rows(rows, fmt=format, as_df=as_df)
 
     def preview(self, target: str, *, limit: int = 20, as_df: bool = False) -> Any:
@@ -726,6 +1034,7 @@ class DatosBoCatalogClient:
             if (
                 cw.get("access_tier_hint") in ("L2", "L3")
                 or cw.get("access_rights") == "NON_PUBLIC"
+                or (self.enforce_llm_context and not is_node_mcp_allowed(cw))
             ):
                 continue
             cw_key = str(cw["node_key"])
@@ -829,6 +1138,144 @@ class DatosBoCatalogClient:
             "right_crosswalk": r_cw,
         }
 
+    def extract_classification_concepts(self, classification_key: str) -> list[dict[str, Any]]:
+        """Extract canonical shared concepts and aliases for a classification (matching semanticJoins.ts)."""
+        edges = self.edges() if self.enforce_llm_context else self._load_table("catalog_edges")
+        linked_cw_keys = {
+            str(e["source_node_key"])
+            for e in edges
+            if e.get("target_node_key") == classification_key
+        }
+        aliases_by_code: dict[str, list[str]] = {}
+        cw_nodes = [
+            n
+            for n in (self.nodes() if self.enforce_llm_context else self._load_table("catalog_nodes"))
+            if n.get("okf_type") == "Crosswalk" and str(n.get("node_key")) in linked_cw_keys
+        ]
+        for cw in cw_nodes:
+            cw_key = str(cw["node_key"])
+            prev = self.get_preview(cw_key)
+            rows = self._rows_from_preview(prev) if prev else self._load_crosswalk_rows(cw_key)
+            for r in rows:
+                src = str(r.get("source_code") or "").strip()
+                tgt = str(r.get("target_code") or "").strip()
+                if not src or not tgt:
+                    continue
+                bucket = aliases_by_code.setdefault(tgt, [])
+                if src not in bucket:
+                    bucket.append(src)
+
+        cls_preview = self.get_preview(classification_key)
+        cls_rows: list[dict[str, Any]] = []
+        col_names: list[str] = []
+        if cls_preview and cls_preview.get("rows"):
+            col_names = [str(c["name"]) for c in (cls_preview.get("columns") or [])]
+            cls_rows = self._rows_from_preview(cls_preview)
+        else:
+            try:
+                cls_rows = list(self.load(classification_key, format="records"))
+                col_names = list(cls_rows[0].keys()) if cls_rows else []
+            except (KeyError, ValueError, PermissionError, FileNotFoundError):
+                cls_rows = []
+
+        out: list[dict[str, Any]] = []
+        if cls_rows and col_names:
+            code_col = next((c for c in col_names if _CODE_COL_RE.match(c)), col_names[0])
+            label_col = next(
+                (c for c in col_names if _LABEL_COL_RE.match(c)),
+                col_names[1] if len(col_names) > 1 else col_names[0],
+            )
+            alias_cols = [c for c in col_names if _ALIAS_COL_RE.match(c)]
+            seen: set[str] = set()
+            for r in cls_rows:
+                code = str(r.get(code_col) or "").strip()
+                if not code or code in seen:
+                    continue
+                seen.add(code)
+                canonical = str(r.get(label_col) or code).strip()
+                label = format_shared_concept_label(classification_key, canonical)
+                aliases: list[str] = []
+                for cand in [canonical, *(str(r.get(ac) or "").strip() for ac in alias_cols), *aliases_by_code.get(code, [])]:
+                    if cand and cand not in aliases:
+                        aliases.append(cand)
+                out.append(
+                    {
+                        "code": code,
+                        "canonical_name": canonical,
+                        "label": label,
+                        "aliases": aliases,
+                    }
+                )
+            return out
+
+        for code, alias_list in sorted(aliases_by_code.items()):
+            canonical = alias_list[0] if alias_list else code
+            out.append(
+                {
+                    "code": code,
+                    "canonical_name": canonical,
+                    "label": format_shared_concept_label(classification_key, canonical),
+                    "aliases": list(alias_list),
+                }
+            )
+        return out
+
+    def resolve_classification_concept(self, classification_key: str, concept: str) -> dict[str, Any]:
+        """Resolve a human label, alias, canonical name, or code to its canonical concept dict."""
+        want = _fold_spanish(concept)
+        if not want:
+            raise ValueError("concept no puede estar vacío")
+        concepts = self.extract_classification_concepts(classification_key)
+        width = 2 if classification_key.endswith(":departamentos") else (6 if classification_key.endswith(":municipios") else 0)
+        want_padded = want.zfill(width) if width > 0 and want.isdigit() else want
+
+        for item in concepts:
+            code = str(item["code"]).strip()
+            code_f = _fold_spanish(code)
+            candidates = {
+                code_f,
+                _fold_spanish(str(item["canonical_name"])),
+                _fold_spanish(str(item["label"])),
+                *(_fold_spanish(str(a)) for a in item.get("aliases") or []),
+            }
+            if want in candidates or want_padded in candidates:
+                return item
+
+        sample = ", ".join(str(c["label"]) for c in concepts[:10])
+        raise ValueError(
+            f"concepto {concept!r} no encontrado en {classification_key!r}. "
+            f"Ejemplos válidos: {sample}"
+        )
+
+    def pick_primary_metric_field(
+        self,
+        node_key: str,
+        resource_name: str | None = None,
+        join_key_field: str | None = None,
+    ) -> str | None:
+        """Select a primary numeric metric field excluding IDs/coordinates/calendar columns."""
+        candidates: list[dict[str, Any]] = []
+        for v in self.variables():
+            if v.get("owner_node_key") != node_key:
+                continue
+            if resource_name and v.get("resource_name") and v.get("resource_name") != resource_name:
+                continue
+            fname = str(v.get("field_name") or "")
+            if not fname or (join_key_field and fname == join_key_field):
+                continue
+            if str(v.get("field_type") or "").lower() not in _NUMERIC_TYPES:
+                continue
+            if _NON_METRIC_NAME_RE.search(fname):
+                continue
+            candidates.append(v)
+        if not candidates:
+            return None
+        preferred = next(
+            (v for v in candidates if _PREFERRED_METRIC_RE.search(str(v.get("field_name") or ""))),
+            None,
+        )
+        return str((preferred or candidates[0])["field_name"])
+
     def joinable(self, target: str, *, on: str | None = None) -> list[dict[str, Any]]:
         """List all catalog datasets that share a semantic classification with target."""
         node = self.resolve_node(target)
@@ -857,6 +1304,7 @@ class DatosBoCatalogClient:
                     or t_node.get("okf_type") == "Crosswalk"
                     or t_node.get("access_tier_hint") in ("L2", "L3")
                     or t_node.get("access_rights") == "NON_PUBLIC"
+                    or (self.enforce_llm_context and not is_node_mcp_allowed(t_node))
                 ):
                     continue
                 pair = (t_key, cls_key)
@@ -876,6 +1324,11 @@ class DatosBoCatalogClient:
                 else:
                     mode = "exact"
 
+                non_bij = sorted(
+                    set((s_cw or {}).get("non_bijective_cardinalities") or [])
+                    | set((t_cw or {}).get("non_bijective_cardinalities") or [])
+                )
+
                 suggestions.append(
                     {
                         "target_node_key": t_key,
@@ -888,6 +1341,9 @@ class DatosBoCatalogClient:
                         "source_predicate": s_pred,
                         "target_predicate": t_pred,
                         "crosswalk_node_key": (s_cw or t_cw or {}).get("crosswalk_node_key"),
+                        "left_crosswalk_node_key": (s_cw or {}).get("crosswalk_node_key"),
+                        "right_crosswalk_node_key": (t_cw or {}).get("crosswalk_node_key"),
+                        "non_bijective_cardinalities": non_bij,
                     }
                 )
 
@@ -902,8 +1358,13 @@ class DatosBoCatalogClient:
         on: str,
         how: str = "inner",
         allow_close_match: bool = False,
+        strategy: Literal["raw", "aggregated"] = "raw",
+        concept: str | None = None,
+        _concept_placeholders: bool = False,
     ) -> str:
-        """Generate deterministic DuckDB SQL JOIN (1-hop normalized or 2-hop verified Crosswalk)."""
+        """Generate deterministic DuckDB SQL JOIN (raw or pre-aggregated CTE with optional concept filter)."""
+        if strategy not in ("raw", "aggregated"):
+            raise ValueError(f"strategy={strategy!r} no soportada; usa 'raw' o 'aggregated'")
         if how not in ("inner", "left"):
             raise ValueError(f"how={how!r} no soportado; usa 'inner' o 'left'")
         join_kw = "LEFT JOIN" if how == "left" else "JOIN"
@@ -914,11 +1375,17 @@ class DatosBoCatalogClient:
         if l_tbl == r_tbl:
             r_tbl = f"{r_tbl}_right"
 
-        lf = _sql_ident(str(plan["left_var"]["field_name"]))
-        rf = _sql_ident(str(plan["right_var"]["field_name"]))
+        lf_name = str(plan["left_var"]["field_name"])
+        rf_name = str(plan["right_var"]["field_name"])
+        lf = _sql_ident(lf_name)
+        rf = _sql_ident(rf_name)
         l_type = str(plan["left_var"].get("field_type") or "string").lower()
         r_type = str(plan["right_var"].get("field_type") or "string").lower()
         width = 2 if on.endswith(":departamentos") else (6 if on.endswith(":municipios") else 0)
+
+        resolved_concept: dict[str, Any] | None = None
+        if concept is not None and not _concept_placeholders:
+            resolved_concept = self.resolve_classification_concept(on, concept)
 
         def _norm_expr(alias: str, col: str, ftype: str) -> str:
             if width > 0 and ftype in _NUMERIC_TYPES:
@@ -927,44 +1394,228 @@ class DatosBoCatalogClient:
                 return f"CAST(COALESCE(TRY_CAST({alias}.{col} AS BIGINT), {alias}.{col}) AS VARCHAR)"
             return f"UPPER(TRIM(CAST({alias}.{col} AS VARCHAR)))"
 
+        def _code_compare_literal(code_val: str, ftype: str) -> str:
+            if _concept_placeholders:
+                return "UPPER(TRIM({{CONCEPT_CODE_SQL}}))"
+            clean_code = code_val.strip()
+            if width > 0 and ftype in _NUMERIC_TYPES and clean_code.isdigit():
+                return f"'{_escape_sql_literal(clean_code.zfill(width))}'"
+            return f"UPPER(TRIM('{_escape_sql_literal(clean_code)}'))"
+
         l_cw = plan["left_crosswalk"]
         r_cw = plan["right_crosswalk"]
 
+        if strategy == "aggregated":
+            header_lines = [
+                f"-- source: {_sanitize_sql_comment(str(plan['left_node']['node_key']))} ({plan['left_predicate']})",
+                f"-- right: {_sanitize_sql_comment(str(plan['right_node']['node_key']))} ({plan['right_predicate']})",
+                f"-- classification: {_sanitize_sql_comment(on)} (mode={plan['mode']}, strategy=aggregated_subquery)",
+            ]
+            if _concept_placeholders:
+                header_lines.append(
+                    "-- concepto compartido: {{CONCEPT_LABEL_SQL}} (resuelto automáticamente vía crosswalk)"
+                )
+            elif resolved_concept is not None:
+                header_lines.append(
+                    f"-- concepto compartido: {_sanitize_sql_comment(str(resolved_concept['label']))} "
+                    "(resuelto automáticamente vía crosswalk sin memorizar código)"
+                )
+            header = "\n".join(header_lines) + "\n"
+
+            left_key_expr = (
+                "UPPER(TRIM(CAST(cwl.target_code AS VARCHAR)))"
+                if l_cw
+                else _norm_expr("a", lf, l_type)
+            )
+            right_key_expr = (
+                "UPPER(TRIM(CAST(cwr.target_code AS VARCHAR)))"
+                if r_cw
+                else _norm_expr("b", rf, r_type)
+            )
+
+            left_metric = self.pick_primary_metric_field(
+                str(plan["left_node"]["node_key"]),
+                str(plan["left_var"].get("resource_name") or "") or None,
+                lf_name,
+            )
+            right_metric = self.pick_primary_metric_field(
+                str(plan["right_node"]["node_key"]),
+                str(plan["right_var"].get("resource_name") or "") or None,
+                rf_name,
+            )
+
+            left_count_alias = _safe_alias(f"{l_tbl}_registros")
+            right_count_alias = _safe_alias(f"{r_tbl}_registros")
+            left_metric_alias = _safe_alias(f"{l_tbl}_{left_metric}") if left_metric else None
+            right_metric_alias = _safe_alias(f"{r_tbl}_{right_metric}") if right_metric else None
+
+            left_selects = [
+                f"    {left_key_expr} AS concepto_clave",
+                f"    COUNT(*) AS {_sql_ident(left_count_alias)}",
+            ]
+            if left_metric and left_metric_alias:
+                left_selects.append(
+                    f"    ROUND(SUM(TRY_CAST(a.{_sql_ident(left_metric)} AS DOUBLE)), 2) AS {_sql_ident(left_metric_alias)}"
+                )
+
+            right_selects = [
+                f"    {right_key_expr} AS concepto_clave",
+                f"    COUNT(*) AS {_sql_ident(right_count_alias)}",
+            ]
+            if right_metric and right_metric_alias:
+                right_selects.append(
+                    f"    ROUND(SUM(TRY_CAST(b.{_sql_ident(right_metric)} AS DOUBLE)), 2) AS {_sql_ident(right_metric_alias)}"
+                )
+
+            left_from = (
+                f'  FROM "{l_tbl}" a\n'
+                f'  JOIN "cw_left" cwl ON UPPER(TRIM(CAST(a.{lf} AS VARCHAR))) = UPPER(TRIM(CAST(cwl.source_code AS VARCHAR)))'
+                if l_cw
+                else f'  FROM "{l_tbl}" a'
+            )
+            right_from = (
+                f'  FROM "{r_tbl}" b\n'
+                f'  JOIN "cw_right" cwr ON UPPER(TRIM(CAST(b.{rf} AS VARCHAR))) = UPPER(TRIM(CAST(cwr.source_code AS VARCHAR)))'
+                if r_cw
+                else f'  FROM "{r_tbl}" b'
+            )
+
+            has_concept = _concept_placeholders or (resolved_concept is not None)
+            code_str = str(resolved_concept["code"]) if resolved_concept else ""
+            left_where = (
+                f"\n  WHERE {left_key_expr} = {_code_compare_literal(code_str, 'string' if l_cw else l_type)}"
+                if has_concept
+                else ""
+            )
+            right_where = (
+                f"\n  WHERE {right_key_expr} = {_code_compare_literal(code_str, 'string' if r_cw else r_type)}"
+                if has_concept
+                else ""
+            )
+
+            merged_key = "COALESCE(l.concepto_clave, r.concepto_clave)"
+            case_expr: str | None = None
+            if _concept_placeholders:
+                case_expr = "{{CONCEPT_LABEL_SQL}}"
+            elif resolved_concept is not None:
+                case_expr = f"'{_escape_sql_literal(_sanitize_sql_comment(str(resolved_concept['label'])))}'"
+            else:
+                concepts = self.extract_classification_concepts(on)
+                if 0 < len(concepts) <= 60:
+                    whens = "\n".join(
+                        f"    WHEN '{_escape_sql_literal(str(c['code']).strip().upper())}' "
+                        f"THEN '{_escape_sql_literal(_sanitize_sql_comment(str(c['label'])))}'"
+                        for c in concepts
+                    )
+                    case_expr = f"CASE {merged_key}\n{whens}\n    ELSE {merged_key}\n  END"
+
+            outer_selects: list[str] = []
+            if case_expr:
+                outer_selects.append(f"  {case_expr} AS concepto_compartido")
+            outer_selects.append(f"  {merged_key} AS concepto_clave")
+            outer_selects.append(
+                f"  COALESCE(l.{_sql_ident(left_count_alias)}, 0) AS {_sql_ident(left_count_alias)}"
+            )
+            if left_metric_alias:
+                outer_selects.append(f"  l.{_sql_ident(left_metric_alias)}")
+            outer_selects.append(
+                f"  COALESCE(r.{_sql_ident(right_count_alias)}, 0) AS {_sql_ident(right_count_alias)}"
+            )
+            if right_metric_alias:
+                outer_selects.append(f"  r.{_sql_ident(right_metric_alias)}")
+
+            order_col = right_metric_alias or right_count_alias
+            left_sel_sql = ",\n".join(left_selects)
+            right_sel_sql = ",\n".join(right_selects)
+            outer_sel_sql = ",\n".join(outer_selects)
+            return (
+                f"{header}"
+                f"WITH left_ctx AS (\n"
+                f"  SELECT\n{left_sel_sql}\n"
+                f"{left_from}{left_where}\n"
+                f"  GROUP BY 1\n"
+                f"),\n"
+                f"right_ctx AS (\n"
+                f"  SELECT\n{right_sel_sql}\n"
+                f"{right_from}{right_where}\n"
+                f"  GROUP BY 1\n"
+                f")\n"
+                f"SELECT\n{outer_sel_sql}\n"
+                f"FROM left_ctx l\n"
+                f"FULL OUTER JOIN right_ctx r ON l.concepto_clave = r.concepto_clave\n"
+                f"ORDER BY {_sql_ident(order_col)} DESC NULLS LAST\n"
+                f"LIMIT 200;"
+            )
+
+        # RAW STRATEGY (backward compatible when concept is None)
         header = (
             f"-- source: {plan['left_node']['node_key']} ({plan['left_predicate']})\n"
             f"-- right: {plan['right_node']['node_key']} ({plan['right_predicate']})\n"
             f"-- classification: {on} (mode={plan['mode']})\n"
         )
+        has_concept = _concept_placeholders or (resolved_concept is not None)
+        if _concept_placeholders:
+            header += "-- concepto compartido: {{CONCEPT_LABEL_SQL}}\n"
+            select_cols = "{{CONCEPT_LABEL_SQL}} AS concepto_compartido, a.*, b.*"
+        elif resolved_concept is not None:
+            lbl = _escape_sql_literal(_sanitize_sql_comment(str(resolved_concept["label"])))
+            header += f"-- concepto compartido: {_sanitize_sql_comment(str(resolved_concept['label']))}\n"
+            select_cols = f"'{lbl}' AS concepto_compartido, a.*, b.*"
+        else:
+            select_cols = "a.*, b.*"
+
+        code_str = str(resolved_concept["code"]) if resolved_concept else ""
+
         if l_cw and not r_cw:
+            where = (
+                f"\nWHERE UPPER(TRIM(CAST(cw_left.target_code AS VARCHAR))) = {_code_compare_literal(code_str, 'string')}"
+                if has_concept
+                else ""
+            )
             return (
                 f"{header}"
-                f"SELECT a.*, b.*\n"
+                f"SELECT {select_cols}\n"
                 f'FROM "{l_tbl}" a\n'
                 f'{join_kw} "cw_left" cw_left ON UPPER(TRIM(CAST(a.{lf} AS VARCHAR))) = UPPER(TRIM(CAST(cw_left.source_code AS VARCHAR)))\n'
-                f'{join_kw} "{r_tbl}" b ON {_norm_expr("b", rf, r_type)} = CAST(cw_left.target_code AS VARCHAR);'
+                f'{join_kw} "{r_tbl}" b ON {_norm_expr("b", rf, r_type)} = CAST(cw_left.target_code AS VARCHAR){where};'
             )
         if r_cw and not l_cw:
+            where = (
+                f"\nWHERE UPPER(TRIM(CAST(cw_right.target_code AS VARCHAR))) = {_code_compare_literal(code_str, 'string')}"
+                if has_concept
+                else ""
+            )
             return (
                 f"{header}"
-                f"SELECT a.*, b.*\n"
+                f"SELECT {select_cols}\n"
                 f'FROM "{l_tbl}" a\n'
                 f'{join_kw} "cw_right" cw_right ON {_norm_expr("a", lf, l_type)} = CAST(cw_right.target_code AS VARCHAR)\n'
-                f'{join_kw} "{r_tbl}" b ON UPPER(TRIM(CAST(b.{rf} AS VARCHAR))) = UPPER(TRIM(CAST(cw_right.source_code AS VARCHAR)));'
+                f'{join_kw} "{r_tbl}" b ON UPPER(TRIM(CAST(b.{rf} AS VARCHAR))) = UPPER(TRIM(CAST(cw_right.source_code AS VARCHAR))){where};'
             )
         if l_cw and r_cw:
+            where = (
+                f"\nWHERE UPPER(TRIM(CAST(cw_left.target_code AS VARCHAR))) = {_code_compare_literal(code_str, 'string')}"
+                if has_concept
+                else ""
+            )
             return (
                 f"{header}"
-                f"SELECT a.*, b.*\n"
+                f"SELECT {select_cols}\n"
                 f'FROM "{l_tbl}" a\n'
                 f'{join_kw} "cw_left" cw_left ON UPPER(TRIM(CAST(a.{lf} AS VARCHAR))) = UPPER(TRIM(CAST(cw_left.source_code AS VARCHAR)))\n'
                 f'{join_kw} "cw_right" cw_right ON CAST(cw_left.target_code AS VARCHAR) = CAST(cw_right.target_code AS VARCHAR)\n'
-                f'{join_kw} "{r_tbl}" b ON UPPER(TRIM(CAST(b.{rf} AS VARCHAR))) = UPPER(TRIM(CAST(cw_right.source_code AS VARCHAR)));'
+                f'{join_kw} "{r_tbl}" b ON UPPER(TRIM(CAST(b.{rf} AS VARCHAR))) = UPPER(TRIM(CAST(cw_right.source_code AS VARCHAR))){where};'
             )
+        where = (
+            f"\nWHERE {_norm_expr('a', lf, l_type)} = {_code_compare_literal(code_str, l_type)}"
+            if has_concept
+            else ""
+        )
         return (
             f"{header}"
-            f"SELECT a.*, b.*\n"
+            f"SELECT {select_cols}\n"
             f'FROM "{l_tbl}" a\n'
-            f'{join_kw} "{r_tbl}" b ON {_norm_expr("a", lf, l_type)} = {_norm_expr("b", rf, r_type)};'
+            f'{join_kw} "{r_tbl}" b ON {_norm_expr("a", lf, l_type)} = {_norm_expr("b", rf, r_type)}{where};'
         )
 
     def join(
@@ -975,6 +1626,7 @@ class DatosBoCatalogClient:
         on: str,
         how: str = "inner",
         allow_close_match: bool = False,
+        concept: str | None = None,
         left_resource: str | None = None,
         right_resource: str | None = None,
         limit: int | None = None,
@@ -989,6 +1641,13 @@ class DatosBoCatalogClient:
             raise ValueError("limit debe ser >= 0")
 
         plan = self._plan_join(left, right, on=on, allow_close_match=allow_close_match)
+        target_concept_code: str | None = None
+        if concept is not None:
+            resolved = self.resolve_classification_concept(on, concept)
+            width_c = 2 if on.endswith(":departamentos") else (6 if on.endswith(":municipios") else 0)
+            raw_code = str(resolved["code"]).strip()
+            target_concept_code = raw_code.zfill(width_c) if width_c > 0 and raw_code.isdigit() else _fold_spanish(raw_code)
+
         lv = plan["left_var"]
         rv = plan["right_var"]
         l_rows: list[dict[str, Any]] = self.load(
@@ -1005,6 +1664,12 @@ class DatosBoCatalogClient:
             preview=preview,
             format="records",
         )
+
+        if len(l_rows) > MAX_JOIN_SCAN_ROWS or len(r_rows) > MAX_JOIN_SCAN_ROWS:
+            raise ValueError(
+                f"cruce excede el límite de seguridad de {MAX_JOIN_SCAN_ROWS} filas por tabla "
+                f"(izquierda={len(l_rows)}, derecha={len(r_rows)}); usa join_sql() con DuckDB."
+            )
 
         width = 2 if on.endswith(":departamentos") else (6 if on.endswith(":municipios") else 0)
         l_field = str(lv["field_name"])
@@ -1039,11 +1704,19 @@ class DatosBoCatalogClient:
                 if val is None:
                     return []
                 folded = _fold_spanish(str(val))
-                return cw_map.get(folded, [])
-            norm = _normalize_join_key(val, field_type=ftype, target_width=width)
-            return [norm] if norm is not None else []
+                keys = cw_map.get(folded, [])
+            else:
+                norm = _normalize_join_key(val, field_type=ftype, target_width=width)
+                keys = [norm] if norm is not None else []
+            if target_concept_code is not None:
+                return [
+                    k
+                    for k in keys
+                    if (k.zfill(width) if width > 0 and k.isdigit() else _fold_spanish(k)) == target_concept_code
+                ]
+            return keys
 
-        # Index right side
+        # Index right side (already filtered to target_concept_code when concept is provided)
         right_index: dict[str, list[dict[str, Any]]] = {}
         for rr in r_rows:
             for k in _resolve_keys(rr.get(r_field), r_type, r_cw_map):
@@ -1061,10 +1734,16 @@ class DatosBoCatalogClient:
 
         right_cols = list(r_rows[0].keys()) if r_rows else []
         joined: list[dict[str, Any]] = []
+        if limit == 0:
+            return _format_rows(joined, fmt=format, as_df=as_df)
+
         for lr in l_rows:
+            l_keys = _resolve_keys(lr.get(l_field), l_type, l_cw_map)
+            if target_concept_code is not None and not l_keys:
+                continue
             matched_rows: list[dict[str, Any]] = []
             seen_ids: set[int] = set()
-            for k in _resolve_keys(lr.get(l_field), l_type, l_cw_map):
+            for k in l_keys:
                 for rr in right_index.get(k, []):
                     if id(rr) not in seen_ids:
                         seen_ids.add(id(rr))
@@ -1075,14 +1754,16 @@ class DatosBoCatalogClient:
                     for rk, rv_val in rr.items():
                         merged[_unique_right_key(merged, rk)] = rv_val
                     joined.append(merged)
+                    if limit is not None and len(joined) >= limit:
+                        return _format_rows(joined, fmt=format, as_df=as_df)
             elif how == "left":
                 merged = dict(lr)
                 for rk in right_cols:
                     merged[_unique_right_key(merged, rk)] = None
                 joined.append(merged)
+                if limit is not None and len(joined) >= limit:
+                    return _format_rows(joined, fmt=format, as_df=as_df)
 
-        if limit is not None:
-            joined = joined[:limit]
         return _format_rows(joined, fmt=format, as_df=as_df)
 
 
@@ -1091,6 +1772,14 @@ def open_datos_bo_catalog(
     *,
     verify_hashes: bool = True,
     timeout: float = 20.0,
+    enforce_llm_context: bool = False,
+    max_remote_bytes: int = DEFAULT_MAX_REMOTE_BYTES,
 ) -> DatosBoCatalogClient:
     """Open a DatosBoCatalogClient configured for the Datos Bolivia static catalog."""
-    return DatosBoCatalogClient(source, verify_hashes=verify_hashes, timeout=timeout)
+    return DatosBoCatalogClient(
+        source,
+        verify_hashes=verify_hashes,
+        timeout=timeout,
+        enforce_llm_context=enforce_llm_context,
+        max_remote_bytes=max_remote_bytes,
+    )

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "datos-bo"
-version = "0.2.0"
+version = "0.3.0"
 description = "Extensión Python de ODKN para Datos Bolivia: carga en 1-2 líneas, cruces semánticos con Crosswalks, presets institucionales y proveedores bolivianos."
 readme = "README.md"
 requires-python = ">=3.11"

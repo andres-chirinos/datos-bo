@@ -10,6 +10,7 @@ import yaml
 from odkn.models import SEVERITY_ERROR
 
 from .catalog import open_datos_bo_catalog
+from .mcp_server import DatosBoMCPServer
 from .presets import bolivia_default_trust_config, create_bolivia_client
 
 
@@ -274,3 +275,19 @@ def catalog_join_cmd(
     except (KeyError, ValueError, PermissionError, FileNotFoundError, ImportError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(json.dumps(rows, indent=2, ensure_ascii=False))
+
+
+@main.command("mcp")
+@click.option(
+    "--source",
+    default=None,
+    help="Directorio local o URL HTTPS del catálogo (por defecto: DATOS_BO_CATALOG_URL -> web/public|dist -> catálogo oficial)",
+)
+def mcp_cmd(source: str | None) -> None:
+    """Inicia el servidor MCP (Model Context Protocol) local por stdio (JSON-RPC 2.0)."""
+    server = DatosBoMCPServer(source=source)
+    server.serve_stdio()
+
+
+if __name__ == "__main__":
+    main()

@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
+from ._version import __version__
 from .catalog import (
     DEFAULT_CATALOG_URL,
+    DEFAULT_MAX_REMOTE_BYTES,
     DatosBoCatalogClient,
     open_datos_bo_catalog,
     resolve_default_catalog_source,
 )
+from .mcp_server import DatosBoMCPServer
 from .presets import (
     BOLIVIA_OFFICIAL_CUSTODIANS,
     bolivia_default_trust_config,
@@ -26,8 +29,6 @@ from .providers import (
     DatosBoCommunityProvider,
     FirmaDigitalBOProvider,
 )
-
-__version__ = "0.2.0"
 
 _DEFAULT_CLIENT: DatosBoCatalogClient | None = None
 
@@ -44,6 +45,8 @@ def configure(
     *,
     verify_hashes: bool = True,
     timeout: float = 20.0,
+    enforce_llm_context: bool = False,
+    max_remote_bytes: int = DEFAULT_MAX_REMOTE_BYTES,
 ) -> DatosBoCatalogClient:
     """Configure (or reset when source=None) the default Datos Bolivia catalog client."""
     global _DEFAULT_CLIENT
@@ -51,6 +54,8 @@ def configure(
         source,
         verify_hashes=verify_hashes,
         timeout=timeout,
+        enforce_llm_context=enforce_llm_context,
+        max_remote_bytes=max_remote_bytes,
     )
     return _DEFAULT_CLIENT
 
@@ -163,9 +168,19 @@ def join_sql(
     on: str,
     how: str = "inner",
     allow_close_match: bool = False,
+    strategy: Literal["raw", "aggregated"] = "raw",
+    concept: str | None = None,
 ) -> str:
-    """Generate deterministic DuckDB SQL JOIN (direct normalized or 2-hop verified Crosswalk)."""
-    return _client().join_sql(left, right, on=on, how=how, allow_close_match=allow_close_match)
+    """Generate deterministic DuckDB SQL JOIN (raw or pre-aggregated CTE with optional concept filter)."""
+    return _client().join_sql(
+        left,
+        right,
+        on=on,
+        how=how,
+        allow_close_match=allow_close_match,
+        strategy=strategy,
+        concept=concept,
+    )
 
 
 def join(
@@ -175,6 +190,7 @@ def join(
     on: str,
     how: str = "inner",
     allow_close_match: bool = False,
+    concept: str | None = None,
     left_resource: str | None = None,
     right_resource: str | None = None,
     limit: int | None = None,
@@ -189,6 +205,7 @@ def join(
         on=on,
         how=how,
         allow_close_match=allow_close_match,
+        concept=concept,
         left_resource=left_resource,
         right_resource=right_resource,
         limit=limit,
@@ -203,10 +220,12 @@ __all__ = [
     "CIUDADANIA_DIGITAL_PROVIDER_ID",
     "DATOS_BO_COMMUNITY_PROVIDER_ID",
     "DEFAULT_CATALOG_URL",
+    "DEFAULT_MAX_REMOTE_BYTES",
     "FIRMA_DIGITAL_PROVIDER_ID",
     "CiudadaniaDigitalBOProvider",
     "DatosBoCatalogClient",
     "DatosBoCommunityProvider",
+    "DatosBoMCPServer",
     "FirmaDigitalBOProvider",
     "__version__",
     "bolivia_default_trust_config",
