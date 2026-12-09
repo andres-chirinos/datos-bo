@@ -13,7 +13,7 @@ x-odkn:
   distributions:
   - name: nombres_a_ine
     path: nombres_a_ine.csv
-    sha256: ed6d92f6acdc086fa676353e3d0c888f00b9b6b8ae0e2af5147af799c089a627
+    sha256: e1d9b599d7576c68b2b68c3736060417dd21fc596c3f602028d69ef71a806d1d
     media_type: text/csv
   relations:
   - predicate: skos:related

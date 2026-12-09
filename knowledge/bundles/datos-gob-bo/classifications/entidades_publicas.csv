@@ -1,0 +1,35 @@
+codigo,nombre,sigla,nivel,sector
+AGETIC,Agencia de Gobierno Electrónico y Tecnologías de Información y Comunicación,AGETIC,central,gobierno_digital
+INE,Instituto Nacional de Estadística,INE,central,estadistica
+MINEDU,Ministerio de Educación,MINEDU,central,educacion
+MINSALUD,Ministerio de Salud y Deportes,MINSALUD,central,salud
+MDRYT,Ministerio de Desarrollo Rural y Tierras,MDRYT,central,agropecuario
+MOPSV,"Ministerio de Obras Públicas, Servicios y Vivienda",MOPSV,central,infraestructura
+FPS,Fondo Nacional de Inversión Productiva y Social,FPS,central,inversion_publica
+VMA,Viceministerio de Autonomías / Servicio Estatal de Autonomías,SEA,central,autonomias
+BCB,Banco Central de Bolivia,BCB,autarquica,economia_finanzas
+ASFI,Autoridad de Supervisión del Sistema Financiero,ASFI,regulacion,economia_finanzas
+ANH,Agencia Nacional de Hidrocarburos,ANH,regulacion,energia
+ANB,Aduana Nacional,ANB,central,comercio_exterior
+SIN,Servicio de Impuestos Nacionales,SIN,central,economia_finanzas
+OEP,Órgano Electoral Plurinacional / SERECÍ,OEP,organo_electoral,democracia
+MP,Ministerio Público (Fiscalía General del Estado),MP,justicia,seguridad_justicia
+MJTI,Ministerio de Justicia y Transparencia Institucional,MJTI,central,justicia
+MTEPS,"Ministerio de Trabajo, Empleo y Previsión Social",MTEPS,central,trabajo
+ATT,Autoridad de Regulación y Fiscalización de Telecomunicaciones y Transportes,ATT,regulacion,telecomunicaciones
+NAABOL,Navegación Aérea y Aeropuertos Bolivianos,NAABOL,descentralizada,transporte
+ABC,Administradora Boliviana de Carreteras,ABC,descentralizada,transporte
+INLASA,Instituto Nacional de Laboratorios de Salud,INLASA,desconcentrada,salud
+AGEMED,Agencia Estatal de Medicamentos y Tecnologías en Salud,AGEMED,desconcentrada,salud
+CNS,Caja Nacional de Salud,CNS,seguridad_social,salud
+COSSMIL,Corporación del Seguro Social Militar,COSSMIL,seguridad_social,salud
+IBMETRO,Instituto Boliviano de Metrología,IBMETRO,descentralizada,industria
+SENASAG,Servicio Nacional de Sanidad Agropecuaria e Inocuidad Alimentaria,SENASAG,desconcentrada,agropecuario
+SEPREC,Servicio Plurinacional de Registro de Comercio,SEPREC,descentralizada,comercio
+ADSIB,Agencia para el Desarrollo de la Sociedad de la Información en Bolivia,ADSIB,descentralizada,gobierno_digital
+COMIBOL,Corporación Minera de Bolivia,COMIBOL,empresa_publica,mineria
+RUAT,Registro Único para la Administración Tributaria Municipal,RUAT,municipal,economia_finanzas
+GAMEA,Gobierno Autónomo Municipal de El Alto,GAMEA,municipal,gobierno_local
+GAMC,Gobierno Autónomo Municipal de Cochabamba,GAMC,municipal,gobierno_local
+GAMS,Gobierno Autónomo Municipal de Sucre,GAMS,municipal,gobierno_local
+GAMSAC,Gobierno Autónomo Municipal de Sacaba,GAMSAC,municipal,gobierno_local

@@ -1,8 +1,8 @@
 ---
 type: Dataset
 title: Portal Nacional de Datos Abiertos de Bolivia (datos.gob.bo)
-description: Inventario y conector CKAN oficial hacia los 43 conjuntos de datos abiertos
-  del Estado Plurinacional de Bolivia publicados en datos.gob.bo (AGETIC).
+description: Inventario y conector CKAN oficial hacia los 43 conjuntos de datos abiertos del Estado Plurinacional
+  de Bolivia publicados en datos.gob.bo (AGETIC).
 tags:
 - TLP:CLEAR
 - datos-abiertos
@@ -32,6 +32,8 @@ x-odkn:
     ref: https://www.wikidata.org/wiki/Q750
   - predicate: skos:relatedMatch
     ref: https://www.wikidata.org/wiki/Q1172284
+  - predicate: dct:conformsTo
+    ref: https://datos.bo/bundles/datos-gob-bo/classifications/entidades_publicas
   coverage:
     temporal:
       start: '2018-01-01'

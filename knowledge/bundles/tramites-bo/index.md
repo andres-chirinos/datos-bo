@@ -3,7 +3,7 @@ okf_version: '0.3'
 title: Directorio de Trámites del Estado Boliviano (gob.bo)
 description: Catálogo integral de trámites administrativos, certificados, licencias y servicios ciudadanos
   proporcionados por entidades del gobierno central y descentralizado de Bolivia, extraídos periódicamente
-  desde el portal ofici
+  desde el portal oficial gob.bo (AGETIC).
 x-odkn:
   did: did:web:datos.bo:tramites-bo
   base_uri: https://datos.bo/bundles/tramites-bo
@@ -20,8 +20,9 @@ x-odkn:
 
 # Directorio de Trámites del Estado Boliviano (gob.bo)
 
-Catálogo integral de trámites administrativos, certificados, licencias y servicios ciudadanos proporcionados por entidades del gobierno central y descentralizado de Bolivia, extraídos periódicamente desde el portal ofici
+Catálogo integral de trámites administrativos, certificados, licencias y servicios ciudadanos proporcionados por entidades del gobierno central y descentralizado de Bolivia, extraídos periódicamente desde el portal oficial [gob.bo](https://www.gob.bo).
 
 ## Contenidos
 
 - [Dataset principal](dataset.md)
+- [Variable: Entidad Pública Responsable](variables/entidad.md)

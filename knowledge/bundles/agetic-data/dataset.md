@@ -44,6 +44,8 @@ x-odkn:
   relations:
   - predicate: dct:spatial
     ref: https://www.wikidata.org/wiki/Q750
+  - predicate: dct:conformsTo
+    ref: https://datos.bo/bundles/datos-gob-bo/classifications/entidades_publicas
 x-datos-bo:
   dimensions:
   - annio
@@ -59,8 +61,8 @@ x-datos-bo:
     role: curator
     uri: https://github.com/datos-bolivia
 status: active
-description: Series estadísticas anuales de AGETIC sobre ciudadanía digital, interoperabilidad
-  estatal, facturación y pasarela de pagos en Bolivia.
+description: Series estadísticas anuales de AGETIC sobre ciudadanía digital, interoperabilidad estatal,
+  facturación y pasarela de pagos en Bolivia.
 ---
 
 # Estadísticas AGETIC
@@ -73,3 +75,8 @@ Este dataset está enriquecido semánticamente utilizando vocabularios controlad
 
 - [Ciudadanía Digital](concepts/digital_citizenship.md) - [Q5275815](https://www.wikidata.org/wiki/Q5275815)
 - [Interoperabilidad](concepts/interoperability.md) - [Q730006](https://www.wikidata.org/wiki/Q730006)
+## Fuentes y Referencias Oficiales
+
+- **Institución publicadora:** [AGETIC — Agencia de Gobierno Electrónico y Tecnologías de Información y Comunicación](https://www.agetic.gob.bo)
+- **Portal de transparencia:** [datos.gob.bo](https://datos.gob.bo) · [gob.bo](https://www.gob.bo)
+- **Curación comunitaria:** [Datos Bolivia](https://github.com/datos-bolivia)

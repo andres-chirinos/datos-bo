@@ -11,7 +11,7 @@ tags:
 x-odkn:
   contracts:
   - path: datapackage.yaml
-    sha256: 3e11ad998c98bbaffbe76fcfe3bed8e91457f003c306e848b486c8372c25d074
+    sha256: 15a8dd6c3d255f0616663147e47df3022f4ba48f70e478769c3d032733e2c417
     standard: tableschema/datapackage
   distributions:
   - ref: https://raw.githubusercontent.com/datosbolivia/tramites-bo/main/tramites.jsonl
@@ -36,6 +36,8 @@ x-odkn:
   relations:
   - predicate: dct:spatial
     ref: https://www.wikidata.org/wiki/Q750
+  - predicate: dct:conformsTo
+    ref: https://datos.bo/bundles/datos-gob-bo/classifications/entidades_publicas
 x-datos-bo:
   dimensions:
   - estado
@@ -49,8 +51,8 @@ x-datos-bo:
     role: curator
     uri: https://github.com/datos-bolivia
 status: active
-description: Directorio oficial de trámites, requisitos, costos y entidades públicas
-  del portal gob.bo (AGETIC).
+description: Directorio oficial de trámites, requisitos, costos y entidades públicas del portal gob.bo
+  (AGETIC).
 ---
 
 # Directorio de Trámites del Estado Boliviano (gob.bo)

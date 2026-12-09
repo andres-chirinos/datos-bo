@@ -14,7 +14,7 @@ x-odkn:
   class: data
   contracts:
   - path: datapackage.json
-    sha256: 569d57bfc2505ab30108a65e08496b8320967665bde666bf3ba65eeb58666ad5
+    sha256: 12749e6bd5d40bb77bda64cff8755a4f80bd3d3ce3e926a9a632e04dbe5965b7
     standard: tableschema/datapackage
   distributions:
   - path: departamentos.csv
@@ -49,3 +49,8 @@ x-datos-bo:
 # Departamentos de Bolivia
 
 Clasificación territorial de primer nivel (códigos INE `01` a `09`) utilizada como clave de enlace entre los bundles de la red DataMesh Bolivia.
+
+## Fuentes y Referencias Oficiales
+
+- **Instituto Nacional de Estadística (INE):** [División Político-Administrativa y Censo de Población y Vivienda 2024](https://www.ine.gob.bo)
+- **Curación comunitaria:** [Datos Bolivia](https://github.com/datos-bolivia) y [DataUMSA](https://github.com/dataumsa)

@@ -1,0 +1,41 @@
+{
+  "name": "entidades_publicas",
+  "title": "Entidades Públicas del Estado Plurinacional de Bolivia",
+  "resources": [
+    {
+      "name": "entidades_publicas",
+      "path": "entidades_publicas.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": {
+        "fields": [
+          {
+            "name": "codigo",
+            "type": "string",
+            "description": "Código canónico / sigla de la entidad pública"
+          },
+          {
+            "name": "nombre",
+            "type": "string",
+            "description": "Denominación oficial de la institución pública"
+          },
+          {
+            "name": "sigla",
+            "type": "string",
+            "description": "Sigla institucional"
+          },
+          {
+            "name": "nivel",
+            "type": "string",
+            "description": "Nivel institucional (central, regulacion, descentralizada, desconcentrada, municipal, etc.)"
+          },
+          {
+            "name": "sector",
+            "type": "string",
+            "description": "Sector temático principal"
+          }
+        ]
+      }
+    }
+  ]
+}
