@@ -89,7 +89,12 @@ def _is_public_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool
     return True
 
 
-def _assert_public_https_url(url: str, *, allow_http: bool = False) -> str:
+def _assert_public_https_url(
+    url: str,
+    *,
+    allow_http: bool = False,
+    allow_proxy_dns: bool = False,
+) -> str:
     """Reject non-public, loopback, link-local, NAT64, or unsafe scheme URLs (SSRF guard)."""
     parsed = urllib.parse.urlparse(url.strip())
     scheme = parsed.scheme.lower()
@@ -99,7 +104,11 @@ def _assert_public_https_url(url: str, *, allow_http: bool = False) -> str:
     if parsed.username is not None or parsed.password is not None:
         raise ValueError(f"credenciales embebidas en URL no permitidas: {url!r}")
     host = (parsed.hostname or "").strip().lower()
-    if not host or host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal")):
+    if (
+        not host
+        or host in ("localhost", "localhost.localdomain")
+        or host.endswith((".local", ".internal", ".localhost", ".lan", ".home", ".arpa"))
+    ):
         raise ValueError(f"host local/privado bloqueado por seguridad SSRF: {url!r}")
 
     port = parsed.port or (443 if scheme == "https" else 80)
@@ -116,6 +125,9 @@ def _assert_public_https_url(url: str, *, allow_http: bool = False) -> str:
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError as exc:
+        has_proxy = bool(os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"))
+        if allow_proxy_dns and has_proxy and "." in host and not host.startswith(".") and not host.endswith("."):
+            return url
         raise ValueError(f"no se pudo resolver DNS para {host!r}: {exc}") from exc
     if not infos:
         raise ValueError(f"DNS no devolvió direcciones para {host!r}")
@@ -134,9 +146,10 @@ def _assert_public_https_url(url: str, *, allow_http: bool = False) -> str:
 class _SafePublicRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Validate every HTTP redirect target against SSRF public-IP and scheme checks."""
 
-    def __init__(self, *, allow_http: bool = False) -> None:
+    def __init__(self, *, allow_http: bool = False, allow_proxy_dns: bool = False) -> None:
         super().__init__()
         self._allow_http = allow_http
+        self._allow_proxy_dns = allow_proxy_dns
 
     def redirect_request(
         self,
@@ -148,7 +161,11 @@ class _SafePublicRedirectHandler(urllib.request.HTTPRedirectHandler):
         newurl: str,
     ) -> urllib.request.Request | None:
         resolved = urllib.parse.urljoin(req.full_url, newurl)
-        _assert_public_https_url(resolved, allow_http=self._allow_http)
+        _assert_public_https_url(
+            resolved,
+            allow_http=self._allow_http,
+            allow_proxy_dns=self._allow_proxy_dns,
+        )
         return super().redirect_request(req, fp, code, msg, headers, resolved)
 
 
@@ -214,6 +231,49 @@ def format_shared_concept_label(classification_key: str, canonical_name: str) ->
     if classification_key.endswith(":provincias"):
         return clean if lower.startswith("provincia") else f"Provincia {clean}"
     return clean
+
+
+def _classification_code_width(classification_key: str) -> int:
+    """Return fixed zero-padded width for hierarchical INE DPA codes (or 0 if free-form)."""
+    if classification_key.endswith(":departamentos"):
+        return 2
+    if classification_key.endswith(":provincias"):
+        return 4
+    if classification_key.endswith(":municipios"):
+        return 6
+    return 0
+
+
+def _decode_csv_bytes(raw: bytes) -> str:
+    """Decode CSV bytes preferring UTF-8 (with BOM) and falling back cleanly to latin-1."""
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
+
+
+def _detect_csv_delimiter(text: str) -> str:
+    """Detect CSV delimiter among comma, semicolon, tab, and pipe with safe comma fallback."""
+    sample_lines = [line for line in text.splitlines()[:10] if line.strip()]
+    if not sample_lines:
+        return ","
+    try:
+        dialect = csv.Sniffer().sniff("\n".join(sample_lines), delimiters=",;\t|")
+        delim = dialect.delimiter
+        if delim in (",", ";", "\t", "|"):
+            first_cols = len(next(csv.reader([sample_lines[0]], delimiter=delim)))
+            if first_cols > 1:
+                return delim
+    except (csv.Error, StopIteration):
+        pass
+    best = ","
+    best_count = 0
+    for cand in (",", ";", "\t", "|"):
+        cols = len(next(csv.reader([sample_lines[0]], delimiter=cand)))
+        if cols > best_count:
+            best_count = cols
+            best = cand
+    return best
 
 
 def _fold_spanish(text: str) -> str:
@@ -319,12 +379,14 @@ class DatosBoCatalogClient:
         timeout: float = 20.0,
         enforce_llm_context: bool = False,
         max_remote_bytes: int = DEFAULT_MAX_REMOTE_BYTES,
+        local_bundles_root: Path | None = None,
     ) -> None:
         resolved = source if source is not None else resolve_default_catalog_source()
         self.verify_hashes = verify_hashes
         self.timeout = timeout
         self.enforce_llm_context = enforce_llm_context
         self.max_remote_bytes = max_remote_bytes
+        self._local_bundles_root_override = Path(local_bundles_root) if local_bundles_root is not None else None
         if isinstance(resolved, str) and resolved.startswith(("https://", "http://")):
             self._base_url: str | None = resolved.rstrip("/")
             self._base_dir: Path | None = None
@@ -344,6 +406,8 @@ class DatosBoCatalogClient:
         return self._base_url if self._base_url is not None else str(self._base_dir)
 
     def _local_bundles_root(self) -> Path | None:
+        if self._local_bundles_root_override is not None and self._local_bundles_root_override.is_dir():
+            return self._local_bundles_root_override
         if self._base_dir is None:
             return None
         for anc in (self._base_dir, *self._base_dir.parents):
@@ -717,8 +781,9 @@ class DatosBoCatalogClient:
             raise ValueError("limit debe ser >= 0")
         if limit == 0:
             return []
-        text = raw.decode("utf-8-sig", errors="replace")
-        reader = csv.DictReader(io.StringIO(text))
+        text = _decode_csv_bytes(raw)
+        delim = _detect_csv_delimiter(text)
+        reader = csv.DictReader(io.StringIO(text), delimiter=delim)
         rows: list[dict[str, Any]] = []
         for row in reader:
             clean_row: dict[str, Any] = {}
@@ -1041,7 +1106,7 @@ class DatosBoCatalogClient:
             if cw_key not in linked_cws:
                 continue
             # Inspect sample/source_code domain so string-name crosswalks NEVER bind to integer ID columns
-            rows = self._load_crosswalk_rows(cw_key)
+            rows = self._load_crosswalk_rows(cw_key, allow_truncated_preview=True)
             if not rows:
                 continue
             codes = [
@@ -1069,14 +1134,25 @@ class DatosBoCatalogClient:
             }
         return None
 
-    def _load_crosswalk_rows(self, cw_node_key: str) -> list[dict[str, Any]]:
+    def _load_crosswalk_rows(
+        self,
+        cw_node_key: str,
+        *,
+        allow_truncated_preview: bool = False,
+    ) -> list[dict[str, Any]]:
         try:
             return list(self.load(cw_node_key, format="records"))
         except FileNotFoundError:
             prev = self.get_preview(cw_node_key)
-            if prev is not None and not prev.get("truncated"):
+            if prev is not None and (not prev.get("truncated") or allow_truncated_preview):
                 return self._rows_from_preview(prev)
             return []
+        except ValueError as exc:
+            if allow_truncated_preview and "muestra truncada" in str(exc):
+                prev = self.get_preview(cw_node_key)
+                if prev is not None and prev.get("rows"):
+                    return self._rows_from_preview(prev)
+            raise
 
     def _plan_join(
         self,
@@ -1140,6 +1216,14 @@ class DatosBoCatalogClient:
 
     def extract_classification_concepts(self, classification_key: str) -> list[dict[str, Any]]:
         """Extract canonical shared concepts and aliases for a classification (matching semanticJoins.ts)."""
+        width = _classification_code_width(classification_key)
+
+        def _pad_code(raw_code: str) -> str:
+            clean = raw_code.strip()
+            if width > 0 and clean.isdigit():
+                return clean.zfill(width)
+            return clean
+
         edges = self.edges() if self.enforce_llm_context else self._load_table("catalog_edges")
         linked_cw_keys = {
             str(e["source_node_key"])
@@ -1155,10 +1239,13 @@ class DatosBoCatalogClient:
         for cw in cw_nodes:
             cw_key = str(cw["node_key"])
             prev = self.get_preview(cw_key)
-            rows = self._rows_from_preview(prev) if prev else self._load_crosswalk_rows(cw_key)
+            if prev and prev.get("rows") and not prev.get("truncated"):
+                rows = self._rows_from_preview(prev)
+            else:
+                rows = self._load_crosswalk_rows(cw_key, allow_truncated_preview=True)
             for r in rows:
                 src = str(r.get("source_code") or "").strip()
-                tgt = str(r.get("target_code") or "").strip()
+                tgt = _pad_code(str(r.get("target_code") or ""))
                 if not src or not tgt:
                     continue
                 bucket = aliases_by_code.setdefault(tgt, [])
@@ -1168,7 +1255,7 @@ class DatosBoCatalogClient:
         cls_preview = self.get_preview(classification_key)
         cls_rows: list[dict[str, Any]] = []
         col_names: list[str] = []
-        if cls_preview and cls_preview.get("rows"):
+        if cls_preview and cls_preview.get("rows") and not cls_preview.get("truncated"):
             col_names = [str(c["name"]) for c in (cls_preview.get("columns") or [])]
             cls_rows = self._rows_from_preview(cls_preview)
         else:
@@ -1176,7 +1263,23 @@ class DatosBoCatalogClient:
                 cls_rows = list(self.load(classification_key, format="records"))
                 col_names = list(cls_rows[0].keys()) if cls_rows else []
             except (KeyError, ValueError, PermissionError, FileNotFoundError):
-                cls_rows = []
+                jg_cls = (self.join_graph().get("classifications") or {}).get(classification_key)
+                if isinstance(jg_cls, Mapping) and isinstance(jg_cls.get("concepts"), list) and jg_cls["concepts"]:
+                    return [
+                        {
+                            "code": _pad_code(str(c.get("code") or "")),
+                            "canonical_name": str(c.get("canonical_name") or c.get("code") or ""),
+                            "label": str(c.get("label") or c.get("canonical_name") or c.get("code") or ""),
+                            "aliases": list(c.get("aliases") or []),
+                        }
+                        for c in jg_cls["concepts"]
+                        if isinstance(c, Mapping) and c.get("code")
+                    ]
+                if cls_preview and cls_preview.get("rows"):
+                    col_names = [str(c["name"]) for c in (cls_preview.get("columns") or [])]
+                    cls_rows = self._rows_from_preview(cls_preview)
+                else:
+                    cls_rows = []
 
         out: list[dict[str, Any]] = []
         if cls_rows and col_names:
@@ -1188,7 +1291,7 @@ class DatosBoCatalogClient:
             alias_cols = [c for c in col_names if _ALIAS_COL_RE.match(c)]
             seen: set[str] = set()
             for r in cls_rows:
-                code = str(r.get(code_col) or "").strip()
+                code = _pad_code(str(r.get(code_col) or ""))
                 if not code or code in seen:
                     continue
                 seen.add(code)
@@ -1208,6 +1311,19 @@ class DatosBoCatalogClient:
                 )
             return out
 
+        jg_cls = (self.join_graph().get("classifications") or {}).get(classification_key)
+        if isinstance(jg_cls, Mapping) and isinstance(jg_cls.get("concepts"), list) and jg_cls["concepts"]:
+            return [
+                {
+                    "code": _pad_code(str(c.get("code") or "")),
+                    "canonical_name": str(c.get("canonical_name") or c.get("code") or ""),
+                    "label": str(c.get("label") or c.get("canonical_name") or c.get("code") or ""),
+                    "aliases": list(c.get("aliases") or []),
+                }
+                for c in jg_cls["concepts"]
+                if isinstance(c, Mapping) and c.get("code")
+            ]
+
         for code, alias_list in sorted(aliases_by_code.items()):
             canonical = alias_list[0] if alias_list else code
             out.append(
@@ -1226,7 +1342,7 @@ class DatosBoCatalogClient:
         if not want:
             raise ValueError("concept no puede estar vacío")
         concepts = self.extract_classification_concepts(classification_key)
-        width = 2 if classification_key.endswith(":departamentos") else (6 if classification_key.endswith(":municipios") else 0)
+        width = _classification_code_width(classification_key)
         want_padded = want.zfill(width) if width > 0 and want.isdigit() else want
 
         for item in concepts:
@@ -1246,6 +1362,136 @@ class DatosBoCatalogClient:
             f"concepto {concept!r} no encontrado en {classification_key!r}. "
             f"Ejemplos válidos: {sample}"
         )
+
+    def classification_coverage(self, classification_key: str) -> dict[str, Any]:
+        """Return datasets, views, and concepts linked to a classification (respecting LLM governance)."""
+        allowed = self._allowed_node_keys() if self.enforce_llm_context else None
+        jg = self.join_graph()
+        cls_entry = (jg.get("classifications") or {}).get(classification_key)
+        nodes_by_key = {str(n["node_key"]): n for n in self.nodes()}
+
+        if isinstance(cls_entry, Mapping):
+            title = str(cls_entry.get("title") or classification_key)
+            raw_datasets = [
+                dict(d)
+                for d in (cls_entry.get("datasets") or [])
+                if isinstance(d, Mapping)
+                and (allowed is None or str(d.get("node_key") or "") in allowed)
+            ]
+            raw_views = [
+                dict(v)
+                for v in (cls_entry.get("views") or [])
+                if isinstance(v, Mapping)
+                and (allowed is None or str(v.get("node_key") or "") in allowed)
+            ]
+            raw_concepts = [dict(c) for c in (cls_entry.get("concepts") or []) if isinstance(c, Mapping)]
+        else:
+            c_node = nodes_by_key.get(classification_key)
+            title = str((c_node or {}).get("title") or classification_key)
+            raw_datasets = []
+            raw_views = []
+            raw_concepts = self.extract_classification_concepts(classification_key)
+
+        if not raw_datasets:
+            seen_ds: set[str] = set()
+            for v in self.variables(classification=classification_key):
+                ok = str(v.get("owner_node_key") or "")
+                if not ok or ok in seen_ds:
+                    continue
+                node = nodes_by_key.get(ok)
+                if not node or node.get("okf_type") == "Crosswalk":
+                    continue
+                seen_ds.add(ok)
+                raw_datasets.append(
+                    {
+                        "node_key": ok,
+                        "bundle_slug": str(node.get("bundle_slug") or ""),
+                        "title": str(node.get("title") or ok),
+                        "okf_type": str(node.get("okf_type") or "Dataset"),
+                        "field_name": str(v.get("field_name") or ""),
+                        "resource_name": str(v.get("resource_name") or "") or None,
+                        "predicate": self._predicate_for_variable(v.get("variable_node_key"), classification_key),
+                        "mode": "exact",
+                        "crosswalk_node_key": None,
+                        "coverage_mode": "declared",
+                    }
+                )
+
+        return {
+            "classification": classification_key,
+            "title": title,
+            "datasets": raw_datasets,
+            "views": raw_views,
+            "concepts": raw_concepts,
+        }
+
+    def concept_coverage(self, classification_key: str, concept: str) -> dict[str, Any]:
+        """Return datasets and curated views containing a specific entity/municipality/shared concept."""
+        resolved = self.resolve_classification_concept(classification_key, concept)
+        code = str(resolved["code"]).strip()
+        allowed = self._allowed_node_keys() if self.enforce_llm_context else None
+        cls_cov = self.classification_coverage(classification_key)
+
+        jg_concept = next(
+            (c for c in cls_cov["concepts"] if str(c.get("code") or "").strip() == code),
+            None,
+        )
+        if jg_concept and isinstance(jg_concept.get("present_in"), list):
+            datasets = [
+                dict(p)
+                for p in jg_concept["present_in"]
+                if isinstance(p, Mapping)
+                and (allowed is None or str(p.get("node_key") or "") in allowed)
+            ]
+        else:
+            datasets = [
+                {
+                    "node_key": d["node_key"],
+                    "bundle_slug": d["bundle_slug"],
+                    "title": d["title"],
+                    "field_name": d["field_name"],
+                    "coverage_mode": "declared",
+                    "observed_rows": None,
+                }
+                for d in cls_cov["datasets"]
+            ]
+
+        present_keys = {str(d["node_key"]) for d in datasets}
+        if jg_concept and isinstance(jg_concept.get("view_node_keys"), list):
+            allowed_vkeys = {
+                str(vk) for vk in jg_concept["view_node_keys"] if allowed is None or str(vk) in allowed
+            }
+            views = [v for v in cls_cov["views"] if str(v.get("node_key") or "") in allowed_vkeys]
+        else:
+            views = [
+                v
+                for v in cls_cov["views"]
+                if any(sk in present_keys for sk in (v.get("source_node_keys") or []))
+            ]
+
+        observed_datasets = sum(1 for d in datasets if d.get("coverage_mode") == "observed")
+        declared_datasets = sum(1 for d in datasets if d.get("coverage_mode") != "observed")
+        total_observed_rows = sum(int(d.get("observed_rows") or 0) for d in datasets)
+
+        return {
+            "classification": classification_key,
+            "classification_title": cls_cov["title"],
+            "concept": {
+                "code": code,
+                "canonical_name": resolved["canonical_name"],
+                "label": resolved["label"],
+                "aliases": list(resolved.get("aliases") or []),
+            },
+            "datasets": datasets,
+            "views": views,
+            "coverage": {
+                "observed_datasets": observed_datasets,
+                "declared_datasets": declared_datasets,
+                "total_datasets": len(datasets),
+                "total_observed_rows": total_observed_rows,
+                "total_views": len(views),
+            },
+        }
 
     def pick_primary_metric_field(
         self,
@@ -1281,7 +1527,16 @@ class DatosBoCatalogClient:
         node = self.resolve_node(target)
         src_key = str(node["node_key"])
         all_vars = self.variables(classification=on, only_classified=True)
-        src_vars = [v for v in all_vars if v.get("owner_node_key") == src_key]
+        src_vars = [
+            v
+            for v in all_vars
+            if v.get("owner_node_key") == src_key
+            and (
+                on is not None
+                or node.get("okf_type") != "Classification"
+                or str(v.get("classification_node_key") or "") == src_key
+            )
+        ]
         if not src_vars:
             return []
 
@@ -1302,6 +1557,7 @@ class DatosBoCatalogClient:
                 if (
                     not t_node
                     or t_node.get("okf_type") == "Crosswalk"
+                    or (t_node.get("okf_type") == "Classification" and t_key != cls_key)
                     or t_node.get("access_tier_hint") in ("L2", "L3")
                     or t_node.get("access_rights") == "NON_PUBLIC"
                     or (self.enforce_llm_context and not is_node_mcp_allowed(t_node))
@@ -1381,7 +1637,7 @@ class DatosBoCatalogClient:
         rf = _sql_ident(rf_name)
         l_type = str(plan["left_var"].get("field_type") or "string").lower()
         r_type = str(plan["right_var"].get("field_type") or "string").lower()
-        width = 2 if on.endswith(":departamentos") else (6 if on.endswith(":municipios") else 0)
+        width = _classification_code_width(on)
 
         resolved_concept: dict[str, Any] | None = None
         if concept is not None and not _concept_placeholders:
@@ -1644,7 +1900,7 @@ class DatosBoCatalogClient:
         target_concept_code: str | None = None
         if concept is not None:
             resolved = self.resolve_classification_concept(on, concept)
-            width_c = 2 if on.endswith(":departamentos") else (6 if on.endswith(":municipios") else 0)
+            width_c = _classification_code_width(on)
             raw_code = str(resolved["code"]).strip()
             target_concept_code = raw_code.zfill(width_c) if width_c > 0 and raw_code.isdigit() else _fold_spanish(raw_code)
 
@@ -1671,7 +1927,7 @@ class DatosBoCatalogClient:
                 f"(izquierda={len(l_rows)}, derecha={len(r_rows)}); usa join_sql() con DuckDB."
             )
 
-        width = 2 if on.endswith(":departamentos") else (6 if on.endswith(":municipios") else 0)
+        width = _classification_code_width(on)
         l_field = str(lv["field_name"])
         r_field = str(rv["field_name"])
         l_type = str(lv.get("field_type") or "string")

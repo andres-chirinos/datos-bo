@@ -335,10 +335,23 @@ def test_semantic_joins_strict_crosswalk_and_negative_guards() -> None:
     assert by_target["delitos-fiscalia:dataset"]["strict_allowed"] is True
     assert by_target["delitos-fiscalia:dataset"]["crosswalk_node_key"] == "ine-dpa:crosswalks/nombres_a_ine"
 
-    # [P0] Integer closeMatch datasets MUST NOT bind to string-name crosswalk nombres_a_ine!
-    assert by_target["oil-stations:dataset"]["mode"] == "close_match_requires_opt_in"
-    assert by_target["oil-stations:dataset"]["strict_allowed"] is False
+    # oil-stations uses verified 1..9 INE integer codes (exactMatch)
+    assert by_target["oil-stations:dataset"]["mode"] == "exact"
+    assert by_target["oil-stations:dataset"]["strict_allowed"] is True
     assert by_target["oil-stations:dataset"]["crosswalk_node_key"] is None
+
+    # [P0] Integer closeMatch datasets MUST NOT bind to string-name crosswalk nombres_a_ine!
+    cat_guard = open_datos_bo_catalog(COMPILED_CATALOG_DIR)
+    assert cat_guard._find_eligible_crosswalk("ine-dpa:departamentos", "integer") is None
+    orig_pred = cat_guard._predicate_for_variable
+    oil_close = lambda vnk, ck: (  # noqa: E731
+        "skos:closeMatch" if vnk and "oil-stations" in vnk else orig_pred(vnk, ck)
+    )
+    with patch.object(cat_guard, "_predicate_for_variable", side_effect=oil_close):
+        guarded_peers = {p["target_node_key"]: p for p in cat_guard.joinable("ine-dpa:departamentos")}
+        assert guarded_peers["oil-stations:dataset"]["mode"] == "close_match_requires_opt_in"
+        assert guarded_peers["oil-stations:dataset"]["strict_allowed"] is False
+        assert guarded_peers["oil-stations:dataset"]["crosswalk_node_key"] is None
 
     # universities-institutes also exposes textual DEPARTAMENTO -> upgraded to verified crosswalk
     assert by_target["universities-institutes:dataset"]["mode"] == "crosswalk"
@@ -364,8 +377,9 @@ def test_semantic_joins_strict_crosswalk_and_negative_guards() -> None:
     assert 'LEFT JOIN "cw_left" cw_left' in cw_left_sql
 
     # 3. Strict mode MUST block integer closeMatch datasets even with nombres_a_ine published
-    with pytest.raises(ValueError, match="Cruce estricto bloqueado"):
-        datos_bo.join("oil-stations", "ine-dpa:departamentos", on="ine-dpa:departamentos")
+    with patch.object(cat_guard, "_predicate_for_variable", side_effect=oil_close):
+        with pytest.raises(ValueError, match="Cruce estricto bloqueado"):
+            cat_guard.join("oil-stations", "ine-dpa:departamentos", on="ine-dpa:departamentos")
 
     # universities-institutes now resolves via textual DEPARTAMENTO + verified crosswalk
     uni_sql = datos_bo.join_sql("universities-institutes", "ine-dpa:departamentos", on="ine-dpa:departamentos")
@@ -745,3 +759,89 @@ def test_datos_bo_mcp_stdio_conformance() -> None:
     trimmed_obj = json.loads(trimmed_str)
     assert trimmed_obj["truncated"] is True
     assert len(trimmed_obj["results"]) < 100
+
+
+def test_concept_coverage_csv_decoding_and_mcp_entity_queries() -> None:
+    if not (COMPILED_CATALOG_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    from datos_bo.mcp_server import DatosBoMCPServer
+
+    cat = open_datos_bo_catalog(COMPILED_CATALOG_DIR)
+
+    # Latin-1 + semicolon CSV decoding
+    raw_latin1 = "departamento;valor\nPotosí;10\nÑuflo de Chávez;20\n".encode("latin-1")
+    parsed = cat._parse_csv_bytes(raw_latin1, {"valor": "integer"})
+    assert len(parsed) == 2
+    assert parsed[0] == {"departamento": "Potosí", "valor": 10}
+    assert parsed[1] == {"departamento": "Ñuflo de Chávez", "valor": 20}
+
+    # Classification & concept coverage API
+    cls_cov = cat.classification_coverage("ine-dpa:departamentos")
+    assert cls_cov["classification"] == "ine-dpa:departamentos"
+    assert len(cls_cov["datasets"]) >= 1
+
+    lpz_cov = cat.concept_coverage("ine-dpa:departamentos", "La Paz")
+    assert lpz_cov["concept"]["code"] == "02"
+    assert lpz_cov["concept"]["label"] == "Departamento de La Paz"
+    assert lpz_cov["coverage"]["total_datasets"] == len(lpz_cov["datasets"])
+    assert any(d["node_key"] == "ine-dpa:departamentos" for d in lpz_cov["datasets"])
+
+    # Truncated preview must NOT cap extract_classification_concepts when local CSV exists
+    with patch.object(
+        cat,
+        "get_preview",
+        return_value={
+            "columns": [{"name": "codigo_ine", "logical_type": "string"}, {"name": "departamento", "logical_type": "string"}],
+            "rows": [["01", "Chuquisaca"]],
+            "truncated": True,
+        },
+    ):
+        full_concepts = cat.extract_classification_concepts("ine-dpa:departamentos")
+    assert len(full_concepts) == 9
+
+    # MCP entity discovery + entity-filtered search + View preview lookup
+    server = DatosBoMCPServer(source=COMPILED_CATALOG_DIR)
+
+    def _call(name: str, arguments: dict[str, Any], req_id: int = 20) -> tuple[bool, dict[str, Any]]:
+        resp = server.handle_message(
+            json.dumps({"jsonrpc": "2.0", "id": req_id, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+        )
+        assert resp is not None and "result" in resp
+        res = resp["result"]
+        return bool(res["isError"]), json.loads(res["content"][0]["text"])
+
+    is_err, disc = _call(
+        "catalog_discover_variables",
+        {"classification": "ine-dpa:departamentos", "concept": "La Paz"},
+    )
+    assert is_err is False
+    assert disc["entity_coverage"]["concept"]["code"] == "02"
+    assert len(disc["entity_coverage"]["datasets"]) >= 1
+
+    is_err, srch = _call(
+        "catalog_search",
+        {"classification": "ine-dpa:departamentos", "concept": "La Paz", "limit": 10},
+    )
+    assert is_err is False
+    assert srch["entity_coverage"]["concept"]["code"] == "02"
+    assert srch["total"] >= 1
+
+    # Passing concept without classification raises JSON-RPC -32602 invalid params
+    bad_resp = server.handle_message(
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 21,
+                "method": "tools/call",
+                "params": {"name": "catalog_search", "arguments": {"concept": "La Paz"}},
+            }
+        )
+    )
+    assert bad_resp is not None and bad_resp["error"]["code"] == -32602
+
+    # View preview lookup reads view_previews.json["items"]
+    is_err, vp = _call("catalog_get_preview", {"node_key": "ine-dpa:views/mapa_departamentos"})
+    assert is_err is False
+    assert vp["kind"] == "view"
+    assert vp["metrics"]["status"] == "ready"

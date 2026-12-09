@@ -119,7 +119,7 @@ def _validate_allowed_keys(args: dict[str, Any], allowed: set[str]) -> None:
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "catalog_search",
-        "description": "Busca datasets, vistas, clasificaciones, crosswalks y bundles públicos en Datos Bolivia (insensible a acentos).",
+        "description": "Busca datasets, vistas, clasificaciones, crosswalks y bundles públicos en Datos Bolivia (insensible a acentos). Permite filtrar por clasificación y concepto/municipio específico.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -130,6 +130,14 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "description": "Tipo ODKN opcional (Bundle, Dataset, View, Classification, Crosswalk, Concept, Variable).",
                 },
                 "bundle_slug": {"type": "string", "description": "Filtrar por bundle_slug específico."},
+                "classification": {
+                    "type": "string",
+                    "description": "Clasificación ODKN opcional para filtrar por entidad (ej. ine-dpa:municipios, ine-dpa:departamentos).",
+                },
+                "concept": {
+                    "type": "string",
+                    "description": "Concepto o entidad específica dentro de classification (ej. 'Municipio de La Paz', 'La Paz', '020101').",
+                },
                 "limit": {"type": "integer", "minimum": 1, "maximum": 25, "default": 10},
             },
         },
@@ -149,14 +157,18 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "catalog_discover_variables",
-        "description": "Descubre variables transversales del catálogo y lista conceptos compartidos cuando se filtra por clasificación.",
+        "description": "Descubre variables transversales del catálogo, lista conceptos compartidos por clasificación y consulta en qué datasets y vistas aparece una entidad o municipio.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "properties": {
                 "query": {"type": "string", "description": "Subcadena a buscar en nombre o descripción."},
                 "bundle_slug": {"type": "string"},
-                "classification": {"type": "string", "description": "Clasificación ODKN (ej. ine-dpa:departamentos)."},
+                "classification": {"type": "string", "description": "Clasificación ODKN (ej. ine-dpa:departamentos, ine-dpa:municipios)."},
+                "concept": {
+                    "type": "string",
+                    "description": "Entidad o concepto específico dentro de classification (ej. 'La Paz', '020101', 'BOB') para consultar cobertura en datasets y vistas.",
+                },
                 "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25},
             },
         },
@@ -290,11 +302,45 @@ class DatosBoMCPServer:
     # ── Tool Implementations ──────────────────────────────────────────────────
 
     def _tool_catalog_search(self, args: dict[str, Any]) -> dict[str, Any]:
-        _validate_allowed_keys(args, {"query", "entity_type", "bundle_slug", "limit"})
+        _validate_allowed_keys(args, {"query", "entity_type", "bundle_slug", "classification", "concept", "limit"})
         query = _optional_str(args, "query") or ""
         entity_type = _optional_str(args, "entity_type")
         bundle_slug = _optional_str(args, "bundle_slug")
+        classification = _optional_str(args, "classification")
+        concept = _optional_str(args, "concept")
         limit = _clamp_int(args.get("limit"), default=10, lo=1, hi=25, name="limit")
+
+        if concept and not classification:
+            raise TypeError("classification es requerido cuando se especifica concept")
+
+        entity_coverage: dict[str, Any] | None = None
+        allowed_concept_keys: set[str] | None = None
+        allowed_bundle_slugs: set[str] | None = None
+        if classification:
+            if concept:
+                entity_coverage = self.client.concept_coverage(classification, concept)
+                allowed_concept_keys = {
+                    str(d["node_key"]) for d in entity_coverage["datasets"]
+                } | {
+                    str(v["node_key"]) for v in entity_coverage["views"]
+                }
+                allowed_bundle_slugs = {
+                    str(d.get("bundle_slug") or "") for d in entity_coverage["datasets"] if d.get("bundle_slug")
+                } | {
+                    str(v.get("bundle_slug") or "") for v in entity_coverage["views"] if v.get("bundle_slug")
+                }
+            else:
+                cls_cov = self.client.classification_coverage(classification)
+                allowed_concept_keys = {
+                    str(d["node_key"]) for d in cls_cov["datasets"]
+                } | {
+                    str(v["node_key"]) for v in cls_cov["views"]
+                }
+                allowed_bundle_slugs = {
+                    str(d.get("bundle_slug") or "") for d in cls_cov["datasets"] if d.get("bundle_slug")
+                } | {
+                    str(v.get("bundle_slug") or "") for v in cls_cov["views"] if v.get("bundle_slug")
+                }
 
         if query:
             raw_hits = self.client.search(query, entity_type=entity_type, bundle_slug=bundle_slug)
@@ -312,6 +358,16 @@ class DatosBoMCPServer:
                     key=lambda x: str(x.get("node_key") or ""),
                 )
             ]
+
+        if allowed_concept_keys is not None and allowed_bundle_slugs is not None:
+            filtered_hits: list[dict[str, Any]] = []
+            for item in raw_hits:
+                if item.get("kind") == "bundle" or item.get("entity_type") == "Bundle":
+                    if str(item.get("bundle_slug") or "") in allowed_bundle_slugs:
+                        filtered_hits.append(item)
+                elif str(item.get("node_key") or "") in allowed_concept_keys:
+                    filtered_hits.append(item)
+            raw_hits = filtered_hits
 
         total = len(raw_hits)
         sliced = raw_hits[:limit]
@@ -341,7 +397,14 @@ class DatosBoMCPServer:
                         "url": self._concept_url(nk),
                     }
                 )
-        return {"total": total, "truncated": total > limit, "results": results}
+        out: dict[str, Any] = {"total": total, "truncated": total > limit, "results": results}
+        if entity_coverage is not None:
+            out["entity_coverage"] = {
+                "classification": entity_coverage["classification"],
+                "concept": entity_coverage["concept"],
+                "coverage": entity_coverage["coverage"],
+            }
+        return out
 
     def _tool_catalog_get_concept(self, args: dict[str, Any]) -> dict[str, Any]:
         _validate_allowed_keys(args, {"node_key", "include_body"})
@@ -390,11 +453,15 @@ class DatosBoMCPServer:
         return out
 
     def _tool_catalog_discover_variables(self, args: dict[str, Any]) -> dict[str, Any]:
-        _validate_allowed_keys(args, {"query", "bundle_slug", "classification", "limit"})
+        _validate_allowed_keys(args, {"query", "bundle_slug", "classification", "concept", "limit"})
         query = _optional_str(args, "query")
         bundle_slug = _optional_str(args, "bundle_slug")
         classification = _optional_str(args, "classification")
+        concept = _optional_str(args, "concept")
         limit = _clamp_int(args.get("limit"), default=25, lo=1, hi=50, name="limit")
+
+        if concept and not classification:
+            raise TypeError("classification es requerido cuando se especifica concept")
 
         rows = self.client.variables(
             query=query,
@@ -420,7 +487,31 @@ class DatosBoMCPServer:
             "variables": variables,
         }
         if classification:
-            out["shared_concepts"] = self.client.extract_classification_concepts(classification)
+            if concept:
+                out["entity_coverage"] = self.client.concept_coverage(classification, concept)
+            else:
+                cls_cov = self.client.classification_coverage(classification)
+                out["classification_summary"] = {
+                    "classification": classification,
+                    "title": cls_cov["title"],
+                    "dataset_count": len(cls_cov["datasets"]),
+                    "view_count": len(cls_cov["views"]),
+                    "concept_count": len(cls_cov["concepts"]),
+                }
+                out["shared_concepts"] = [
+                    {
+                        "code": c.get("code"),
+                        "canonical_name": c.get("canonical_name"),
+                        "label": c.get("label"),
+                        "aliases": list(c.get("aliases") or [])[:5],
+                        **(
+                            {"coverage": c["coverage"]}
+                            if isinstance(c.get("coverage"), dict)
+                            else {}
+                        ),
+                    }
+                    for c in cls_cov["concepts"][:limit]
+                ]
         return out
 
     def _tool_catalog_joinable(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -500,7 +591,11 @@ class DatosBoMCPServer:
         node_key = str(node["node_key"])
         if str(node.get("okf_type") or "") == "View":
             vp = self.client.view_previews()
-            views_map = vp.get("views") if isinstance(vp.get("views"), dict) else vp
+            views_map = (
+                vp.get("items")
+                if isinstance(vp.get("items"), dict)
+                else (vp.get("views") if isinstance(vp.get("views"), dict) else vp)
+            )
             entry = views_map.get(node_key) if isinstance(views_map, dict) else None
             if entry is not None:
                 return {

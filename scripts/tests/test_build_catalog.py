@@ -34,10 +34,22 @@ def test_precompute_join_graph_schema_and_concepts() -> None:
     assert jg["generated_at"] == "2026-12-08T00:00:00Z"
     assert "ine-dpa:departamentos" in jg["classifications"]
 
-    dpa_concepts = jg["classifications"]["ine-dpa:departamentos"]["concepts"]
+    dpa_cls = jg["classifications"]["ine-dpa:departamentos"]
+    assert dpa_cls["bundle_slug"] == "ine-dpa"
+    assert isinstance(dpa_cls["datasets"], list) and len(dpa_cls["datasets"]) >= 1
+    assert isinstance(dpa_cls["views"], list) and len(dpa_cls["views"]) >= 1
+    assert any(d["node_key"] == "ine-dpa:departamentos" and d["coverage_mode"] == "observed" for d in dpa_cls["datasets"])
+
+    dpa_concepts = dpa_cls["concepts"]
     la_paz = next((c for c in dpa_concepts if c["code"] == "02"), None)
     assert la_paz is not None
     assert la_paz["label"] == "Departamento de La Paz"
+    assert isinstance(la_paz["present_in"], list) and len(la_paz["present_in"]) >= 1
+    assert any(p["node_key"] == "ine-dpa:departamentos" and p["coverage_mode"] == "observed" and p["observed_rows"] == 1 for p in la_paz["present_in"])
+    assert isinstance(la_paz["view_node_keys"], list)
+    assert la_paz["coverage"]["observed_datasets"] >= 1
+    assert la_paz["coverage"]["total_datasets"] == len(la_paz["present_in"])
+    assert la_paz["coverage"]["total_views"] == len(la_paz["view_node_keys"])
 
     # Both directed orientations exist for delitos-fiscalia <-> ine-dpa:departamentos
     fwd = next(
@@ -110,3 +122,117 @@ def test_rewrite_llms_txt_absolute_encoded_urls_and_sha256_parity(tmp_path: Path
     # Unsafe http:// mcp_url is omitted without crashing offline
     bc.rewrite_llms_txt(COMPILED_DIR, out_dir, {**portal_cfg, "mcp_url": "http://evil.local/mcp"})
     assert "http://evil.local/mcp" not in (out_dir / "llms.txt").read_text(encoding="utf-8")
+
+
+def test_remote_csv_admission_encoding_delimiter_and_caching(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+
+    bc = _load_build_catalog()
+    latin1_semi = "departamento;valor\nPotosí;123.5\nÑuflo de Chávez;45\n".encode("latin-1")
+
+    calls = 0
+
+    class _FakeResp:
+        def __init__(self, body: bytes, content_type: str = "text/csv") -> None:
+            self._buf = io.BytesIO(body)
+            self.headers = {"Content-Type": content_type}
+
+        def read(self, size: int = -1) -> bytes:
+            return self._buf.read(size)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return None
+
+    class _FakeOpener:
+        def open(self, req, timeout=10):
+            nonlocal calls
+            calls += 1
+            if "html" in req.full_url:
+                return _FakeResp(b"<!doctype html><html>login</html>", "text/html")
+            return _FakeResp(latin1_semi)
+
+    monkeypatch.setattr(bc, "_assert_public_https_url", lambda url, **_kw: url)
+    monkeypatch.setattr(bc.urllib.request, "build_opener", lambda *_a, **_kw: _FakeOpener())
+
+    node = {"node_key": "demo:dataset", "bundle_slug": "demo", "access_tier_hint": "L0", "access_rights": "PUBLIC"}
+    doc = {
+        "distributions": [
+            {"ref": "https://example.org/html_page.csv", "media_type": "text/csv"},
+            {"ref": "https://example.org/data.csv", "media_type": "text/csv"},
+        ]
+    }
+    cache: dict[str, tuple[bytes | None, str]] = {}
+    rows, origin = bc._load_source_csv_rows(node, doc, {}, local_only=False, remote_cache=cache)
+    assert origin == "remote_csv"
+    assert len(rows) == 2
+    assert rows[0]["departamento"] == "Potosí"
+    assert rows[1]["departamento"] == "Ñuflo de Chávez"
+    assert calls == 2
+
+    # Second load hits remote_cache with zero additional HTTP calls
+    rows2, origin2 = bc._load_source_csv_rows(node, doc, {}, local_only=False, remote_cache=cache)
+    assert origin2 == "remote_csv" and len(rows2) == 2
+    assert calls == 2
+
+
+def test_precompute_view_previews_cross_dataset_cte_duckdb(monkeypatch: pytest.MonkeyPatch) -> None:
+    if not (COMPILED_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    bc = _load_build_catalog()
+    bundle_dirs = sorted(
+        p for p in (REPO_ROOT / "knowledge" / "bundles").iterdir() if p.is_dir() and (p / "index.md").is_file()
+    )
+    delitos_csv = b"caso,hecho_departamento\n1,LA PAZ\n2,LA PAZ\n3,POTOSI\n4,SANTA CRUZ\n"
+    real_load = bc._load_source_csv_rows
+
+    def _mock_load(source_node, source_doc, bundle_dirs_by_slug, **kwargs):
+        if source_node.get("node_key") == "delitos-fiscalia:dataset":
+            return bc._parse_csv_bytes_to_dicts(delitos_csv), "remote_csv"
+        return real_load(source_node, source_doc, bundle_dirs_by_slug, **kwargs)
+
+    monkeypatch.setattr(bc, "_load_source_csv_rows", _mock_load)
+    previews = bc.precompute_view_previews(
+        COMPILED_DIR,
+        bundle_dirs,
+        local_only=True,
+        clock="2026-12-08T00:00:00Z",
+    )
+    cruce = previews["items"].get("ine-dpa:views/cruce_delitos_departamentos")
+    assert cruce is not None
+    assert cruce["status"] == "ready"
+    assert cruce["source_node_keys"] == ["ine-dpa:departamentos", "delitos-fiscalia:dataset"]
+    assert cruce["classification"] == "ine-dpa:departamentos"
+    assert len(cruce["bars"]) >= 3
+    by_label = {b["label"]: b["value"] for b in cruce["bars"]}
+    assert by_label["Potosí"] > 0 and by_label["La Paz"] > 0
+
+
+def test_count_concept_occurrences_zero_padding_and_dots() -> None:
+    bc = _load_build_catalog()
+    rows_mun = [{"cod_ine": "10101"}, {"cod_ine": "20101"}, {"cod_ine": "020101"}]
+    counts_mun = bc._count_concept_occurrences(
+        rows_mun,
+        field_name="cod_ine",
+        field_type="integer",
+        width=6,
+        code_by_norm={"010101": "010101", "020101": "020101"},
+        unique_alias_to_code={},
+        cw_rows=None,
+    )
+    assert counts_mun == {"010101": 1, "020101": 2}
+
+    rows_dep = [{"departamento": "la.paz"}, {"departamento": "SANTA CRUZ"}, {"departamento": "potosi"}]
+    counts_dep = bc._count_concept_occurrences(
+        rows_dep,
+        field_name="departamento",
+        field_type="string",
+        width=2,
+        code_by_norm={"02": "02", "05": "05", "07": "07"},
+        unique_alias_to_code={"la paz": "02", "potosi": "05", "santa cruz": "07"},
+        cw_rows=None,
+    )
+    assert counts_dep == {"02": 1, "05": 1, "07": 1}
