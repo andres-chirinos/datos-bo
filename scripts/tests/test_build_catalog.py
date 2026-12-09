@@ -181,6 +181,9 @@ def test_remote_csv_admission_encoding_delimiter_and_caching(monkeypatch: pytest
 def test_precompute_view_previews_cross_dataset_cte_duckdb(monkeypatch: pytest.MonkeyPatch) -> None:
     if not (COMPILED_DIR / "catalog_manifest.json").is_file():
         pytest.skip("compiled catalog not present in web/public")
+    assert importlib.util.find_spec("duckdb") is not None, (
+        "duckdb is required to precompute multi-dataset CTE views (install datos-bo[dev,duckdb])"
+    )
 
     bc = _load_build_catalog()
     bundle_dirs = sorted(
