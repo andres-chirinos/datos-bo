@@ -1776,6 +1776,11 @@ def main() -> int:
     parser.add_argument("--local-only", action="store_true", help="Skip fetching active external repos.")
     parser.add_argument("--min-trust", default="discovery")
     parser.add_argument("--max-tlp", default="TLP:CLEAR")
+    parser.add_argument(
+        "--acknowledge-static-exposure",
+        action="store_true",
+        help="Required when --max-tlp TLP:GREEN to acknowledge publishing TLP:GREEN discovery metadata in static artifacts.",
+    )
     parser.add_argument("--now", default=None, help="Explicit RFC 3339 UTC timestamp.")
     parser.add_argument("--python", dest="python_bin", default=None, help="Python interpreter with odkn installed.")
     args = parser.parse_args()
@@ -1846,6 +1851,7 @@ def main() -> int:
         args.min_trust,
         "--max-tlp",
         args.max_tlp,
+        *(["--acknowledge-static-exposure"] if args.acknowledge_static_exposure else []),
         "--no-default-trust-config",
         "--now",
         clock,

@@ -170,8 +170,9 @@ def test_datos_bo_catalog_client_and_top_level_facade() -> None:
     m = cat.manifest()
     assert m["catalog_format_version"] == "1.0.0"
 
-    assert len(datos_bo.bundles()) == 25
+    assert len(datos_bo.bundles()) == 26
     assert any(b["bundle_slug"] == "ine-dpa" for b in datos_bo.bundles())
+    assert any(b["bundle_slug"] == "catalogo-prueba-sociest-org" for b in datos_bo.bundles())
     assert len(datos_bo.views()) >= 3
 
     # 1-line load on local hashed CSV (ine-dpa:departamentos)
@@ -512,7 +513,7 @@ def test_datos_bo_cli_catalog_and_validate() -> None:
         res_info = runner.invoke(datos_bo_cli, ["catalog", "info", "--json"])
         assert res_info.exit_code == 0
         payload = json.loads(res_info.output)
-        assert payload["bundles"] == 25
+        assert payload["bundles"] == 26
         assert payload["concepts"] >= 80
 
         res_search = runner.invoke(datos_bo_cli, ["catalog", "search", "censo", "--type", "Dataset", "--json"])
@@ -845,3 +846,56 @@ def test_concept_coverage_csv_decoding_and_mcp_entity_queries() -> None:
     assert is_err is False
     assert vp["kind"] == "view"
     assert vp["metrics"]["status"] == "ready"
+
+
+def test_sociest_ckan_mirror_l0_to_l3_access_governance() -> None:
+    if not (COMPILED_CATALOG_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    cat = open_datos_bo_catalog(COMPILED_CATALOG_DIR)
+    nodes = {n["node_key"]: n for n in cat.nodes(bundle_slug="catalogo-prueba-sociest-org")}
+    assert "catalogo-prueba-sociest-org:mirror_dpa_l0" in nodes
+    assert "catalogo-prueba-sociest-org:mirror_municipios_l1" in nodes
+    assert "catalogo-prueba-sociest-org:mirror_gob_l2" in nodes
+    assert "catalogo-prueba-sociest-org:mirror_restricted_l3" in nodes
+
+    assert nodes["catalogo-prueba-sociest-org:mirror_dpa_l0"]["access_tier_hint"] == "L0"
+    assert nodes["catalogo-prueba-sociest-org:mirror_dpa_l0"]["access_rights"] == "PUBLIC"
+    assert nodes["catalogo-prueba-sociest-org:mirror_municipios_l1"]["access_tier_hint"] == "L1"
+    assert nodes["catalogo-prueba-sociest-org:mirror_municipios_l1"]["access_rights"] == "RESTRICTED"
+    assert nodes["catalogo-prueba-sociest-org:mirror_gob_l2"]["access_tier_hint"] == "L2"
+    assert nodes["catalogo-prueba-sociest-org:mirror_gob_l2"]["access_rights"] == "NON_PUBLIC"
+    assert nodes["catalogo-prueba-sociest-org:mirror_restricted_l3"]["access_tier_hint"] == "L3"
+    assert nodes["catalogo-prueba-sociest-org:mirror_restricted_l3"]["access_rights"] == "NON_PUBLIC"
+
+    # Fail-closed PermissionError on L2 & L3 direct loads
+    with pytest.raises(PermissionError, match="solo de descubrimiento"):
+        cat.load("catalogo-prueba-sociest-org:mirror_gob_l2")
+    with pytest.raises(PermissionError, match="solo de descubrimiento"):
+        cat.load("catalogo-prueba-sociest-org:mirror_restricted_l3")
+
+    # MCP server (enforce_llm_context=True) admits L0 PUBLIC and blocks L1/L2/L3 fail-closed
+    from datos_bo.mcp_server import DatosBoMCPServer
+
+    server = DatosBoMCPServer(source=COMPILED_CATALOG_DIR)
+
+    def _call(name: str, arguments: dict[str, Any], req_id: int = 30) -> tuple[bool, dict[str, Any]]:
+        resp = server.handle_message(
+            json.dumps({"jsonrpc": "2.0", "id": req_id, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+        )
+        assert resp is not None and "result" in resp
+        res = resp["result"]
+        return bool(res["isError"]), json.loads(res["content"][0]["text"])
+
+    is_err, l0_meta = _call("catalog_get_concept", {"node_key": "catalogo-prueba-sociest-org:mirror_dpa_l0"})
+    assert is_err is False
+    assert l0_meta["node_key"] == "catalogo-prueba-sociest-org:mirror_dpa_l0"
+
+    for blocked in (
+        "catalogo-prueba-sociest-org:mirror_municipios_l1",
+        "catalogo-prueba-sociest-org:mirror_gob_l2",
+        "catalogo-prueba-sociest-org:mirror_restricted_l3",
+    ):
+        is_err, err_body = _call("catalog_get_concept", {"node_key": blocked})
+        assert is_err is True
+        assert err_body["error"] == "PermissionError"

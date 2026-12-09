@@ -43,7 +43,7 @@ jobs:
         env:
           SOURCE_DATE_EPOCH: "1765152000"
         run: |
-          python scripts/build_catalog.py --min-trust discovery --max-tlp TLP:CLEAR
+          python scripts/build_catalog.py --min-trust discovery --max-tlp TLP:GREEN --acknowledge-static-exposure
 
       - name: Upload ODKN Audit Report Artifact
         uses: actions/upload-artifact@v4
