@@ -6,15 +6,6 @@ export interface HumanBadge {
 }
 
 export function describeAccessTier(tier: string | null | undefined, rights: string): HumanBadge {
-  if (tier === "L3" || rights === "NON_PUBLIC") {
-    return {
-      label: "Solo metadatos (L3)",
-      tone: "restricted",
-      technicalCode: `${tier || "L3"} · ${rights}`,
-      explanation:
-        "Nivel L3 (Acceso controlado/enclave): solo se publican metadatos de descubrimiento; sin vistas previas ni contexto LLM.",
-    };
-  }
   if (tier === "L2") {
     return {
       label: "Acceso gestionado (L2)",
@@ -22,6 +13,15 @@ export function describeAccessTier(tier: string | null | undefined, rights: stri
       technicalCode: `L2 · ${rights}`,
       explanation:
         "Nivel L2 (Acuerdo institucional/ODRL): requiere autorización previa del titular. Solo ficha de descubrimiento.",
+    };
+  }
+  if (tier === "L3" || rights === "NON_PUBLIC") {
+    return {
+      label: "Solo metadatos (L3)",
+      tone: "restricted",
+      technicalCode: `${tier || "L3"} · ${rights}`,
+      explanation:
+        "Nivel L3 (Acceso controlado/enclave): solo se publican metadatos de descubrimiento; sin vistas previas ni contexto LLM.",
     };
   }
   if (tier === "L1" || rights === "RESTRICTED") {

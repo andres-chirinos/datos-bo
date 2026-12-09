@@ -459,7 +459,7 @@ export function ConceptDetailPage({ catalog }: Props) {
       {isRestrictedTier && (
         <div className="rounded-[3px] border border-[#e3c396] bg-[var(--dm-warn-soft)] p-4 flex items-start gap-3 text-sm text-[var(--dm-warn)]">
           <Lock className="w-5 h-5 shrink-0 mt-0.5" />
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <div className="font-bold">
               Ficha de descubrimiento (solo metadatos · {node.access_tier_hint || node.access_rights})
             </div>
@@ -471,6 +471,53 @@ export function ConceptDetailPage({ catalog }: Props) {
                   {" "}
                   Política ODRL declarada (SHA-256:{" "}
                   <code>{doc.governance_hint.odrl_policy_sha256 || "verificada"}</code>).
+                </>
+              )}
+            </p>
+            {doc?.governance_hint?.enforcement?.pdp_uri?.startsWith("https://") && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                <a
+                  href={doc.governance_hint.enforcement.pdp_uri}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-[#d6ae76] bg-white/80 hover:bg-white font-bold text-[var(--dm-warn)]"
+                >
+                  Solicitar o verificar acceso en nodo federado
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                {doc.governance_hint.enforcement.auth_schemes &&
+                  doc.governance_hint.enforcement.auth_schemes.length > 0 && (
+                    <span className="font-mono text-[11px] opacity-90">
+                      auth: {doc.governance_hint.enforcement.auth_schemes.join(", ")}
+                    </span>
+                  )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!isRestrictedTier && (node.access_tier_hint === "L1" || node.access_rights === "RESTRICTED") && (
+        <div className="rounded-[3px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] p-4 flex items-start gap-3 text-sm text-[var(--dm-text)]">
+          <Lock className="w-4 h-4 shrink-0 mt-0.5 text-[var(--dm-warn)]" />
+          <div className="space-y-1 text-xs">
+            <div className="font-bold text-[var(--dm-primary)]">
+              Acceso comunitario / términos controlados ({node.access_tier_hint || "L1"} · {node.access_rights})
+            </div>
+            <p className="text-[var(--dm-text-muted)]">
+              Este recurso permite descarga verificada para investigación o comunidad, pero queda
+              excluido del contexto LLM/MCP externo por política ODKN.
+              {doc?.governance_hint?.enforcement?.pdp_uri?.startsWith("https://") && (
+                <>
+                  {" "}
+                  <a
+                    href={doc.governance_hint.enforcement.pdp_uri}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[var(--dm-interactive)] font-semibold hover:underline inline-flex items-center gap-0.5"
+                  >
+                    Ver ficha en nodo federado <ExternalLink className="w-3 h-3" />
+                  </a>
                 </>
               )}
             </p>

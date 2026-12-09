@@ -171,6 +171,11 @@ export interface SanitizedGovernanceHint {
   client_guardrails?: {
     allow_external_llm_context?: boolean;
   };
+  enforcement?: {
+    pdp_uri?: string;
+    auth_schemes?: string[];
+    challenge_contract?: string;
+  } | null;
 }
 
 export interface DistributionEntry {

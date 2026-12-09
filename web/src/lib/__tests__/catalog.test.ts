@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { describeAccessTier } from "../dataspaceLabels";
 import { buildClientSnippets, buildCursorDeepLink, buildVsCodeDeepLink } from "../mcpLinks";
 import { isSafeHttpsUrl } from "../urlSafety";
 import {
@@ -1275,5 +1276,13 @@ describe("entityCoverage (join_graph.json entity/municipality lookup & filtering
     expect(sit!.counts.declaredDatasets).toBe(2);
     expect(sit!.counts.observedDatasets).toBe(0);
     expect(sit!.counts.totalViews).toBe(0);
+  });
+
+  it("distinguishes L0, L1, L2, and L3 access tier badges even when L2 carries NON_PUBLIC", () => {
+    expect(describeAccessTier("L0", "PUBLIC").label).toBe("Acceso abierto");
+    expect(describeAccessTier("L1", "RESTRICTED").label).toBe("Acceso con registro (L1)");
+    expect(describeAccessTier("L2", "NON_PUBLIC").label).toBe("Acceso gestionado (L2)");
+    expect(describeAccessTier("L3", "NON_PUBLIC").label).toBe("Solo metadatos (L3)");
+    expect(describeAccessTier(null, "NON_PUBLIC").label).toBe("Solo metadatos (L3)");
   });
 });
