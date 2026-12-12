@@ -170,9 +170,19 @@ def test_datos_bo_catalog_client_and_top_level_facade() -> None:
     m = cat.manifest()
     assert m["catalog_format_version"] == "1.0.0"
 
-    assert len(datos_bo.bundles()) == 26
+    expected_bundles = 26
+    fed_path = COMPILED_CATALOG_DIR / "federation_status.json"
+    fed_status = json.loads(fed_path.read_text(encoding="utf-8")) if fed_path.is_file() else {}
+    if fed_status:
+        expected_bundles = len(fed_status.get("local_bundles") or []) + (
+            0 if fed_status.get("local_only") else len(fed_status.get("active_external") or [])
+        )
+    assert expected_bundles >= 26
+    assert len(datos_bo.bundles()) == expected_bundles
     assert any(b["bundle_slug"] == "ine-dpa" for b in datos_bo.bundles())
     assert any(b["bundle_slug"] == "catalogo-prueba-sociest-org" for b in datos_bo.bundles())
+    if fed_status and not fed_status.get("local_only"):
+        assert any(b["bundle_slug"] == "obscd" for b in datos_bo.bundles())
     assert len(datos_bo.views()) >= 3
 
     # 1-line load on local hashed CSV (ine-dpa:departamentos)
@@ -513,7 +523,16 @@ def test_datos_bo_cli_catalog_and_validate() -> None:
         res_info = runner.invoke(datos_bo_cli, ["catalog", "info", "--json"])
         assert res_info.exit_code == 0
         payload = json.loads(res_info.output)
-        assert payload["bundles"] == 26
+        fed_path = COMPILED_CATALOG_DIR / "federation_status.json"
+        fed_status = json.loads(fed_path.read_text(encoding="utf-8")) if fed_path.is_file() else {}
+        expected_bundles = (
+            len(fed_status.get("local_bundles") or [])
+            + (0 if fed_status.get("local_only") else len(fed_status.get("active_external") or []))
+            if fed_status
+            else 26
+        )
+        assert expected_bundles >= 26
+        assert payload["bundles"] == expected_bundles
         assert payload["concepts"] >= 80
 
         res_search = runner.invoke(datos_bo_cli, ["catalog", "search", "censo", "--type", "Dataset", "--json"])

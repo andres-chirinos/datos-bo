@@ -68,6 +68,60 @@ _INTEGER_RE = re.compile(r"^[+-]?\d+$")
 _NUMERIC_LOGICAL_TYPES = frozenset(
     {"integer", "int", "bigint", "number", "float", "double", "decimal", "numeric"}
 )
+_BUNDLE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
+_NON_SLUG_RE = re.compile(r"[^a-z0-9_-]+")
+
+
+def _parse_markdown_frontmatter(path: Path) -> dict[str, Any]:
+    """Parse YAML frontmatter from a Markdown file, returning {} if absent or invalid."""
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---"):
+        return {}
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == "---":
+            try:
+                parsed = yaml.safe_load("\n".join(lines[1:idx]))
+            except yaml.YAMLError:
+                return {}
+            return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+def _slugify_bundle_candidate(raw: str) -> str:
+    cleaned = _NON_SLUG_RE.sub("-", raw.strip().lower()).strip("-_")
+    if not cleaned:
+        return ""
+    if not cleaned[0].isalnum():
+        cleaned = cleaned.lstrip("-_")
+    return cleaned[:63]
+
+
+def _derive_local_bundle_slug(bdir: Path) -> str:
+    """Derive bundle_slug matching odkn.domain.catalog_rules.derive_bundle_slug for local bundles."""
+    fm = _parse_markdown_frontmatter(bdir / "index.md")
+    xodkn = fm.get("x-odkn")
+    if isinstance(xodkn, dict):
+        did = xodkn.get("did")
+        if isinstance(did, str) and did.strip():
+            cand = _slugify_bundle_candidate(did.strip().rsplit(":", 1)[-1])
+            if cand and _BUNDLE_SLUG_RE.fullmatch(cand):
+                return cand
+        base_uri = xodkn.get("base_uri")
+        if isinstance(base_uri, str) and base_uri.strip():
+            parts = [p for p in base_uri.strip().rstrip("/").split("/") if p]
+            if parts:
+                cand = _slugify_bundle_candidate(parts[-1])
+                if cand and _BUNDLE_SLUG_RE.fullmatch(cand):
+                    return cand
+    cand = _slugify_bundle_candidate(bdir.name)
+    if cand and _BUNDLE_SLUG_RE.fullmatch(cand):
+        return cand
+    raise RuntimeError(f"cannot derive valid bundle_slug for local bundle {bdir}")
 
 
 def resolve_odkn_cmd(python_bin: str | None) -> list[str]:
@@ -144,10 +198,16 @@ def fetch_external_bundle(entry: dict[str, Any], staging_root: Path) -> Path:
     return dst
 
 
-def preflight_validate(odkn_cmd: list[str], bundle_dirs: list[Path], env: dict[str, str]) -> list[dict[str, Any]]:
+def preflight_validate(
+    odkn_cmd: list[str],
+    bundle_dirs: list[Path],
+    env: dict[str, str],
+    bundle_slugs: list[str] | None = None,
+) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     failed: list[str] = []
-    for bdir in bundle_dirs:
+    for idx, bdir in enumerate(bundle_dirs):
+        bundle_id = bundle_slugs[idx] if bundle_slugs and idx < len(bundle_slugs) else bdir.name
         proc = subprocess.run(
             [*odkn_cmd, "validate", str(bdir), "--check-crosswalk", "--json"],
             capture_output=True,
@@ -160,7 +220,7 @@ def preflight_validate(odkn_cmd: list[str], bundle_dirs: list[Path], env: dict[s
         warns = [f for f in findings if f.get("severity") != "error"]
         results.append(
             {
-                "bundle_id": bdir.name,
+                "bundle_id": bundle_id,
                 "errors": len(errs),
                 "warnings": len(warns),
                 "warning_codes": sorted({str(w.get("code") or "") for w in warns if w.get("code")}),
@@ -168,8 +228,8 @@ def preflight_validate(odkn_cmd: list[str], bundle_dirs: list[Path], env: dict[s
             }
         )
         if errs or proc.returncode != 0:
-            failed.append(bdir.name)
-            sys.stderr.write(f"[FAIL] {bdir.name}: {len(errs)} error(s)\n")
+            failed.append(bundle_id)
+            sys.stderr.write(f"[FAIL] {bundle_id}: {len(errs)} error(s)\n")
             for f in errs[:5]:
                 sys.stderr.write(f"  - {f.get('code')} ({f.get('path', '')}): {f.get('message')}\n")
     if failed:
@@ -438,9 +498,14 @@ class _TabularSourceLoader:
         local_only: bool,
         max_bytes: int = DEFAULT_REMOTE_MAX_BYTES,
         timeout: float = DEFAULT_REMOTE_TIMEOUT,
+        bundle_dirs_by_slug: dict[str, Path] | None = None,
     ) -> None:
         self.export_dir = export_dir
-        self.bundle_dirs_by_slug = {b.name: b for b in bundle_dirs}
+        self.bundle_dirs_by_slug = (
+            dict(bundle_dirs_by_slug)
+            if bundle_dirs_by_slug is not None
+            else {b.name: b for b in bundle_dirs}
+        )
         self.local_only = local_only
         self.max_bytes = max_bytes
         self.timeout = timeout
@@ -797,6 +862,7 @@ def precompute_view_previews(
                 export_dir,
                 enforce_llm_context=False,
                 local_bundles_root=bundles_root,
+                local_bundle_dirs=data_loader.bundle_dirs_by_slug,
             )
         return client
 
@@ -1029,7 +1095,12 @@ def precompute_view_previews(
     return {"schema_version": SCHEMA_VERSION, "generated_at": clock, "items": items}
 
 
-def precompute_attributions_and_quality_index(export_dir: Path, *, clock: str) -> dict[str, Any]:
+def precompute_attributions_and_quality_index(
+    export_dir: Path,
+    *,
+    clock: str,
+    bundle_dirs_by_slug: dict[str, Path] | None = None,
+) -> dict[str, Any]:
     """Compile a compact Tier-1 index of declared attributions and declared/observed completeness flags.
 
     Reads already-exported (IPI-checked) Tier-2 `packs/docs-*.json` and `tables/catalog_variables.ndjson`
@@ -1102,6 +1173,34 @@ def precompute_attributions_and_quality_index(export_dir: Path, *, clock: str) -
                 if uri and _is_safe_http_uri(uri):
                     item["uri"] = uri
                 attrs.append(item)
+
+        # Fallback for standard ODKN bundles without x-datos-bo.attributions: read x-odkn.metadata[].publisher
+        if not attrs and bundle_dirs_by_slug and slug in bundle_dirs_by_slug:
+            bdir = bundle_dirs_by_slug[slug]
+            rel_path = str(n.get("rel_path") or "").strip()
+            if rel_path:
+                src_md = (bdir / rel_path.lstrip("/")).resolve()
+                if bdir.resolve() in (src_md, *src_md.parents) and src_md.is_file():
+                    fm = _parse_markdown_frontmatter(src_md)
+                    xodkn = fm.get("x-odkn")
+                    meta_list = xodkn.get("metadata") if isinstance(xodkn, dict) else None
+                    if isinstance(meta_list, list):
+                        seen_pub: set[str] = set()
+                        for meta_entry in meta_list:
+                            if not isinstance(meta_entry, dict):
+                                continue
+                            pub = meta_entry.get("publisher")
+                            if not isinstance(pub, dict):
+                                continue
+                            pub_name = str(pub.get("name") or "").strip()
+                            if not pub_name or pub_name in seen_pub:
+                                continue
+                            seen_pub.add(pub_name)
+                            pub_item: dict[str, str] = {"name": pub_name, "role": "publisher"}
+                            pub_ref = str(pub.get("ref") or pub.get("uri") or "").strip()
+                            if pub_ref and _is_safe_http_uri(pub_ref):
+                                pub_item["uri"] = pub_ref
+                            attrs.append(pub_item)
 
         if attrs:
             rank = (
@@ -1216,6 +1315,11 @@ def precompute_join_graph(
 ) -> dict[str, Any]:
     """Precompute versioned join_graph.json with entity/municipality dataset & view coverage."""
     resolved_bundle_dirs = bundle_dirs if bundle_dirs is not None else _discover_local_bundle_dirs(export_dir)
+    data_loader = loader or _TabularSourceLoader(
+        export_dir,
+        resolved_bundle_dirs,
+        local_only=local_only,
+    )
     bundles_root = (
         resolved_bundle_dirs[0].parent
         if resolved_bundle_dirs
@@ -1225,16 +1329,11 @@ def precompute_join_graph(
         export_dir,
         enforce_llm_context=True,
         local_bundles_root=bundles_root,
+        local_bundle_dirs=data_loader.bundle_dirs_by_slug,
     )
     nodes_by_key = {str(n["node_key"]): n for n in client.nodes()}
     all_vars = client.variables(only_classified=True)
     all_edges = client.edges()
-
-    data_loader = loader or _TabularSourceLoader(
-        export_dir,
-        resolved_bundle_dirs,
-        local_only=local_only,
-    )
 
     # Pre-index public View nodes -> their source_node_keys and explicit classification
     view_meta_list: list[dict[str, Any]] = []
@@ -1799,9 +1898,16 @@ def main() -> int:
     (staging_dir / "bundles").mkdir(parents=True, exist_ok=True)
 
     bundle_dirs: list[Path] = []
+    bundle_slugs: list[str] = []
+    bundle_dirs_by_slug: dict[str, Path] = {}
     local_ids: list[str] = []
     for b in sorted(p for p in local_dir.iterdir() if p.is_dir() and (p / "index.md").is_file()):
+        slug = _derive_local_bundle_slug(b)
+        if slug in bundle_dirs_by_slug:
+            raise RuntimeError(f"bundle slug collision among local bundles: {slug!r}")
         bundle_dirs.append(b)
+        bundle_slugs.append(slug)
+        bundle_dirs_by_slug[slug] = b
         local_ids.append(b.name)
 
     active_external: list[dict[str, Any]] = []
@@ -1809,13 +1915,20 @@ def main() -> int:
     for ext in external_entries:
         status = str(ext.get("status") or "pending").strip().lower()
         if status == "active":
+            ext_id = str(ext["id"]).strip()
+            if not _BUNDLE_SLUG_RE.fullmatch(ext_id):
+                raise RuntimeError(f"invalid external bundle id {ext_id!r}; expected ^[a-z0-9][a-z0-9_-]{{0,62}}$")
             if not args.local_only:
+                if ext_id in bundle_dirs_by_slug:
+                    raise RuntimeError(f"bundle slug collision between local and external bundle: {ext_id!r}")
                 ext_dir = fetch_external_bundle(ext, staging_dir)
                 bundle_dirs.append(ext_dir)
+                bundle_slugs.append(ext_id)
+                bundle_dirs_by_slug[ext_id] = ext_dir
             active_external.append(
                 {
-                    "id": ext["id"],
-                    "title": ext.get("title") or ext["id"],
+                    "id": ext_id,
+                    "title": ext.get("title") or ext_id,
                     "repo": ext["repo"],
                     "sha": ext.get("sha", ""),
                     "subpath": ext.get("subpath", ""),
@@ -1838,15 +1951,19 @@ def main() -> int:
     env = dict(os.environ)
 
     # 1. Per-bundle fail-closed pre-flight validation
-    preflight = preflight_validate(odkn_cmd, bundle_dirs, env)
+    preflight = preflight_validate(odkn_cmd, bundle_dirs, env, bundle_slugs=bundle_slugs)
 
-    # 2. Compile via odkn catalog export
+    # 2. Compile via odkn catalog export (pinning explicit bundle slugs so external subpaths like `odkn` use their id)
     clock = resolve_clock(args.now)
+    slug_args: list[str] = []
+    for slug in bundle_slugs:
+        slug_args.extend(["--bundle-slug", slug])
     export_cmd = [
         *odkn_cmd,
         "catalog",
         "export",
         *[str(b) for b in bundle_dirs],
+        *slug_args,
         "--min-trust",
         args.min_trust,
         "--max-tlp",
@@ -1879,6 +1996,7 @@ def main() -> int:
         export_dir,
         bundle_dirs,
         local_only=bool(args.local_only),
+        bundle_dirs_by_slug=bundle_dirs_by_slug,
     )
     view_previews = precompute_view_previews(
         export_dir,
@@ -1887,7 +2005,11 @@ def main() -> int:
         clock=clock,
         loader=shared_loader,
     )
-    attributions_index = precompute_attributions_and_quality_index(export_dir, clock=clock)
+    attributions_index = precompute_attributions_and_quality_index(
+        export_dir,
+        clock=clock,
+        bundle_dirs_by_slug=bundle_dirs_by_slug,
+    )
     join_graph = precompute_join_graph(
         export_dir,
         clock=clock,

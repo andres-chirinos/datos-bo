@@ -6,6 +6,15 @@ schema_version: 1
 local_dir: knowledge/bundles
 
 external:
+  - id: obscd
+    title: E-Dossier de Seguridad Ciudadana de Bolivia (OBSCD)
+    repo: https://github.com/andres-chirinos/obscd.git
+    sha: "b6bc8af6b2f0a905c1377a96f64898d135b2d12c"
+    subpath: odkn
+    status: active
+    max_size_mb: 50
+    notes: E-Dossier de Seguridad Ciudadana de Bolivia del Ministerio de Gobierno / OBSCD (556 cuadros, 56,434 observaciones, 2019–2025) en formato ODKN v0.3/v0.4.
+
   - id: snis
     title: Sistema Nacional de Información en Salud (SNIS)
     repo: https://github.com/andres-chirinos/snis.git
