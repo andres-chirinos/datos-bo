@@ -380,6 +380,7 @@ class DatosBoCatalogClient:
         enforce_llm_context: bool = False,
         max_remote_bytes: int = DEFAULT_MAX_REMOTE_BYTES,
         local_bundles_root: Path | None = None,
+        local_bundle_dirs: Mapping[str, Path] | None = None,
     ) -> None:
         resolved = source if source is not None else resolve_default_catalog_source()
         self.verify_hashes = verify_hashes
@@ -387,6 +388,11 @@ class DatosBoCatalogClient:
         self.enforce_llm_context = enforce_llm_context
         self.max_remote_bytes = max_remote_bytes
         self._local_bundles_root_override = Path(local_bundles_root) if local_bundles_root is not None else None
+        self._local_bundle_dirs: dict[str, Path] = (
+            {str(k): Path(v) for k, v in local_bundle_dirs.items()}
+            if local_bundle_dirs
+            else {}
+        )
         if isinstance(resolved, str) and resolved.startswith(("https://", "http://")):
             self._base_url: str | None = resolved.rstrip("/")
             self._base_dir: Path | None = None
@@ -937,10 +943,14 @@ class DatosBoCatalogClient:
         media_type = str(dist.get("media_type") or "").lower()
 
         if rel_path and not ref:
-            # Local bundle asset: read full file from knowledge/bundles/<slug>/ if available, verifying SHA-256
-            bundles_root = self._local_bundles_root()
-            if bundles_root is not None:
-                bundle_dir = bundles_root / str(node["bundle_slug"])
+            # Local bundle asset: read full file from explicit staged/local bundle dir if available, verifying SHA-256
+            slug = str(node["bundle_slug"])
+            bundle_dir: Path | None = self._local_bundle_dirs.get(slug)
+            if bundle_dir is None:
+                bundles_root = self._local_bundles_root()
+                if bundles_root is not None:
+                    bundle_dir = bundles_root / slug
+            if bundle_dir is not None and bundle_dir.is_dir():
                 concept_rel = Path(str(node.get("rel_path") or "dataset.md"))
                 cand = (bundle_dir / concept_rel.parent / rel_path).resolve()
                 if not cand.is_file():

@@ -239,3 +239,89 @@ def test_count_concept_occurrences_zero_padding_and_dots() -> None:
         cw_rows=None,
     )
     assert counts_dep == {"02": 1, "05": 1, "07": 1}
+
+
+def test_derive_local_bundle_slug_and_publisher_fallback(tmp_path: Path) -> None:
+    bc = _load_build_catalog()
+
+    # 1. Local slug derivation follows ODKN precedence (did -> base_uri -> dirname)
+    b_did = tmp_path / "dir-one"
+    b_did.mkdir()
+    (b_did / "index.md").write_text(
+        "---\ntitle: One\nx-odkn:\n  did: did:web:example.org:custom-slug\n  base_uri: https://example.org/ignored/\n---\n",
+        encoding="utf-8",
+    )
+    assert bc._derive_local_bundle_slug(b_did) == "custom-slug"
+
+    b_uri = tmp_path / "dir-two"
+    b_uri.mkdir()
+    (b_uri / "index.md").write_text(
+        "---\ntitle: Two\nx-odkn:\n  base_uri: https://example.org/repo/odkn/\n---\n",
+        encoding="utf-8",
+    )
+    assert bc._derive_local_bundle_slug(b_uri) == "odkn"
+
+    # 2. Publisher fallback from x-odkn.metadata[].publisher when x-datos-bo.attributions is absent
+    ext_bundle = tmp_path / "obscd"
+    (ext_bundle / "datasets").mkdir(parents=True)
+    (ext_bundle / "datasets" / "obscd_dossier.md").write_text(
+        "---\ntype: Dataset\ntitle: OBSCD\nx-odkn:\n  metadata:\n    - path: /datasets/datapackage.yaml\n      publisher:\n        name: OBSCD\n        ref: https://obscd.mingobierno.gob.bo/node/350\n---\n",
+        encoding="utf-8",
+    )
+
+    export_dir = tmp_path / "export"
+    (export_dir / "tables").mkdir(parents=True)
+    (export_dir / "packs").mkdir(parents=True)
+    (export_dir / "tables" / "catalog_nodes.ndjson").write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "node_key": "obscd:datasets/obscd_dossier",
+                        "bundle_slug": "obscd",
+                        "okf_type": "Dataset",
+                        "rel_path": "datasets/obscd_dossier.md",
+                        "doc_pack": "packs/docs-obscd-000.json",
+                        "access_rights": "PUBLIC",
+                        "access_tier_hint": "L0",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "node_key": "obscd:concepts/territorio",
+                        "bundle_slug": "obscd",
+                        "okf_type": "Concept",
+                        "rel_path": "concepts/territorio.md",
+                        "doc_pack": "packs/docs-obscd-000.json",
+                        "access_rights": "PUBLIC",
+                        "access_tier_hint": None,
+                    }
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (export_dir / "tables" / "catalog_variables.ndjson").write_text("", encoding="utf-8")
+    (export_dir / "packs" / "docs-obscd-000.json").write_text(
+        json.dumps(
+            {
+                "items": {
+                    "obscd:datasets/obscd_dossier": {"extensions": {}, "distributions": []},
+                    "obscd:concepts/territorio": {"extensions": {}, "distributions": []},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    idx = bc.precompute_attributions_and_quality_index(
+        export_dir,
+        clock="2026-12-12T00:00:00Z",
+        bundle_dirs_by_slug={"obscd": ext_bundle},
+    )
+    expected = [{"name": "OBSCD", "role": "publisher", "uri": "https://obscd.mingobierno.gob.bo/node/350"}]
+    assert idx["by_bundle"]["obscd"] == expected
+    assert idx["by_node"]["obscd:datasets/obscd_dossier"]["attributions"] == expected
+    assert idx["by_node"]["obscd:concepts/territorio"]["attributions"] == expected
+

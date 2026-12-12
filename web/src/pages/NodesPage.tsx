@@ -8,6 +8,9 @@ interface Props {
 
 export function NodesPage({ catalog }: Props) {
   const pending = catalog.federation?.pending_external || [];
+  const activeExternalById = new Map(
+    (catalog.federation?.active_external || []).map((ext) => [ext.id, ext])
+  );
   const preflightById = new Map(
     (catalog.federation?.preflight_summary || []).map((p) => [p.bundle_id, p])
   );
@@ -44,6 +47,7 @@ export function NodesPage({ catalog }: Props) {
       <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {catalog.bundles.map((b) => {
           const pf = preflightById.get(b.bundle_slug);
+          const extInfo = activeExternalById.get(b.bundle_slug);
           const hasWarnings = (pf?.warnings ?? 0) > 0;
           const stats = rollupsBySlug.get(b.bundle_slug) || {
             publicCount: b.concept_count,
@@ -59,10 +63,21 @@ export function NodesPage({ catalog }: Props) {
             >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1 font-mono text-[var(--dm-primary)] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] px-2 py-0.5 rounded-[2px]">
-                    <FolderOpen className="w-3 h-3" />
-                    {b.bundle_slug}
-                  </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="inline-flex items-center gap-1 font-mono text-[var(--dm-primary)] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] px-2 py-0.5 rounded-[2px]">
+                      <FolderOpen className="w-3 h-3" />
+                      {b.bundle_slug}
+                    </span>
+                    {extInfo && (
+                      <span
+                        title={`Repositorio federado: ${extInfo.repo.replace(/\.git$/, "")}${extInfo.sha ? ` @ ${extInfo.sha.slice(0, 7)}` : ""}`}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-interactive-soft)] text-[var(--dm-interactive)] font-bold"
+                      >
+                        <ExternalLink className="w-2.5 h-2.5" />
+                        Federado
+                      </span>
+                    )}
+                  </div>
                   {hasWarnings ? (
                     <span className="inline-flex items-center gap-1 text-[var(--dm-warn)] font-bold">
                       <AlertTriangle className="w-3.5 h-3.5" />
