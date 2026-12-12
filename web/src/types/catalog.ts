@@ -378,6 +378,38 @@ export interface ViewPreviewSeries {
   points: Array<{ x: string; y: number }>;
 }
 
+export interface ViewPreviewScatterPoint {
+  label: string;
+  x: number;
+  y: number;
+  size?: number;
+  group?: string;
+}
+
+export interface ViewPreviewSlice {
+  label: string;
+  value: number;
+  pct: number;
+}
+
+export interface ViewPreviewGeoPoint {
+  label: string;
+  capital?: string;
+  sigla?: string;
+  lat: number;
+  lon: number;
+  value: number;
+}
+
+export type ViewPreviewChartKind =
+  | "hbar"
+  | "bar"
+  | "line"
+  | "area"
+  | "scatter"
+  | "donut"
+  | "map";
+
 export interface ViewPreviewItem {
   view_key: string;
   source_node_key: string;
@@ -385,12 +417,17 @@ export interface ViewPreviewItem {
   classification?: string | null;
   status: string;
   origin?: string;
-  chart_kind: "hbar" | "bar" | "line";
+  chart_kind: ViewPreviewChartKind;
   x_title: string;
   y_title: string;
+  size_title?: string;
   unit?: string;
+  total_value?: number;
   bars: ViewPreviewBar[];
   series: ViewPreviewSeries[];
+  points?: ViewPreviewScatterPoint[];
+  slices?: ViewPreviewSlice[];
+  geo_points?: ViewPreviewGeoPoint[];
 }
 
 export interface ViewPreviewBundle {

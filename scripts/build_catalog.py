@@ -793,6 +793,62 @@ def _execute_view_sql_duckdb(
             p.unlink(missing_ok=True)
 
 
+def _extract_geo_points_from_geojson(geojson_code: str) -> list[dict[str, Any]]:
+    """Fallback geo point extraction from an inline GeoJSON FeatureCollection."""
+    if not geojson_code.strip():
+        return []
+    try:
+        gj = json.loads(geojson_code)
+    except ValueError:
+        return []
+    feats = gj.get("features") if isinstance(gj, dict) else None
+    if not isinstance(feats, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for f in feats:
+        if not isinstance(f, dict):
+            continue
+        geom = f.get("geometry")
+        props = f.get("properties") if isinstance(f.get("properties"), dict) else {}
+        if not isinstance(geom, dict) or geom.get("type") != "Point":
+            continue
+        coords = geom.get("coordinates")
+        if not isinstance(coords, list) or len(coords) < 2:
+            continue
+        lon = _to_float(coords[0])
+        lat = _to_float(coords[1])
+        if lon is None or lat is None:
+            continue
+        label = str(
+            props.get("departamento")
+            or props.get("nombre")
+            or props.get("label")
+            or props.get("name")
+            or ""
+        ).strip()
+        val: float | None = None
+        for k, v in props.items():
+            if k in ("lat", "lon", "lng", "latitude", "longitude"):
+                continue
+            fv = _to_float(v)
+            if fv is not None:
+                val = fv
+                break
+        if label and val is not None:
+            pt: dict[str, Any] = {
+                "label": label,
+                "lat": round(lat, 4),
+                "lon": round(lon, 4),
+                "value": round(val, 2),
+            }
+            cap = str(props.get("capital") or "").strip()
+            if cap:
+                pt["capital"] = cap
+            out.append(pt)
+    out.sort(key=lambda p: (-float(p["value"]), str(p["label"])))
+    return out
+
+
 def _extract_chart_preview_from_rows(
     rows: list[dict[str, Any]],
     *,
@@ -802,13 +858,142 @@ def _extract_chart_preview_from_rows(
     c_field: str,
     x_title: str,
     y_title: str,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str]:
-    """Convert executed SQL (or raw CSV) rows into compact SVG-ready bars or downsampled series."""
+    size_field: str = "",
+    theta_field: str = "",
+    label_field: str = "",
+    theta_title: str = "",
+    geojson_code: str = "",
+) -> dict[str, Any]:
+    """Convert executed SQL (or raw CSV) rows into compact SVG-ready payloads for all chart kinds."""
+    if chart_kind == "map":
+        cat_field = label_field or (y_field if y_field else x_field)
+        val_field = x_field if (y_field and y_field == cat_field) else (y_field or x_field)
+        unit_label = x_title if val_field == x_field else y_title
+        geo_points: list[dict[str, Any]] = []
+        for r in rows:
+            lat = _to_float(r.get("lat") if "lat" in r else r.get("latitude"))
+            lon = _to_float(r.get("lon") if "lon" in r else r.get("longitude"))
+            lbl = str(r.get(cat_field) if r.get(cat_field) is not None else "").strip()
+            val = _to_float(r.get(val_field))
+            if lat is None or lon is None or not lbl or val is None:
+                continue
+            item: dict[str, Any] = {
+                "label": lbl,
+                "lat": round(lat, 4),
+                "lon": round(lon, 4),
+                "value": round(val, 2),
+            }
+            cap = str(r.get("capital") or "").strip()
+            if cap:
+                item["capital"] = cap
+            sigla = str(r.get("sigla") or "").strip()
+            if sigla:
+                item["sigla"] = sigla
+            geo_points.append(item)
+        if not geo_points and geojson_code:
+            geo_points = _extract_geo_points_from_geojson(geojson_code)
+        geo_points.sort(key=lambda p: (-float(p["value"]), str(p["label"])))
+        bars = [{"label": p["label"], "value": p["value"]} for p in geo_points[:9]]
+        return {
+            "bars": bars,
+            "series": [],
+            "geo_points": geo_points[:24],
+            "unit": unit_label,
+            "has_data": bool(geo_points),
+        }
+
+    if chart_kind == "donut":
+        val_field = theta_field or x_field or y_field
+        cat_field = c_field or label_field or (y_field if val_field != y_field else x_field)
+        unit_label = theta_title or x_title or y_title
+        totals: dict[str, float] = {}
+        for r in rows:
+            lbl = str(r.get(cat_field) if r.get(cat_field) is not None else "").strip()
+            val = _to_float(r.get(val_field))
+            if lbl and val is not None and val > 0:
+                totals[lbl] = totals.get(lbl, 0.0) + val
+        ranked = sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))
+        total_val = sum(v for _, v in ranked)
+        if len(ranked) > 6:
+            top = ranked[:5]
+            other_sum = sum(v for _, v in ranked[5:])
+            if other_sum > 0:
+                top.append(("Otros", other_sum))
+            ranked = top
+        slices = [
+            {
+                "label": k,
+                "value": round(v, 2),
+                "pct": round((v / total_val) * 100.0, 1) if total_val > 0 else 0.0,
+            }
+            for k, v in ranked
+        ]
+        bars = [{"label": s["label"], "value": s["value"]} for s in slices]
+        return {
+            "bars": bars,
+            "series": [],
+            "slices": slices,
+            "total_value": round(total_val, 2),
+            "unit": unit_label,
+            "has_data": bool(slices),
+        }
+
+    if chart_kind == "scatter":
+        points: list[dict[str, Any]] = []
+        inferred_label = label_field or c_field
+        if not inferred_label and rows:
+            skip_cols = {x_field, y_field, size_field}
+            for col in rows[0]:
+                if col not in skip_cols:
+                    sample_v = rows[0].get(col)
+                    if sample_v is not None and _to_float(sample_v) is None and str(sample_v).strip():
+                        inferred_label = col
+                        break
+        for idx, r in enumerate(rows):
+            xv = _to_float(r.get(x_field))
+            yv = _to_float(r.get(y_field))
+            if xv is None or yv is None:
+                continue
+            lbl = (
+                str(r.get(inferred_label)).strip()
+                if inferred_label and r.get(inferred_label) is not None
+                else f"#{idx + 1}"
+            )
+            pt: dict[str, Any] = {
+                "label": lbl or f"#{idx + 1}",
+                "x": round(xv, 2),
+                "y": round(yv, 2),
+            }
+            if size_field:
+                sv = _to_float(r.get(size_field))
+                if sv is not None:
+                    pt["size"] = round(sv, 2)
+            if c_field and c_field != inferred_label and r.get(c_field) is not None:
+                grp = str(r.get(c_field)).strip()
+                if grp:
+                    pt["group"] = grp
+            points.append(pt)
+        points.sort(
+            key=lambda p: (
+                -float(p.get("size", p["y"])),
+                -float(p["y"]),
+                str(p["label"]),
+            )
+        )
+        points = points[:24]
+        return {
+            "bars": [],
+            "series": [],
+            "points": points,
+            "unit": y_title or x_title,
+            "has_data": len(points) >= 2,
+        }
+
     if chart_kind in ("hbar", "bar"):
         cat_field = y_field if chart_kind == "hbar" else x_field
         val_field = x_field if chart_kind == "hbar" else y_field
         unit_label = x_title if chart_kind == "hbar" else y_title
-        totals: dict[str, float] = {}
+        totals = {}
         for r in rows:
             lbl = str(r.get(cat_field) if r.get(cat_field) is not None else "").strip()
             val = _to_float(r.get(val_field))
@@ -818,7 +1003,12 @@ def _extract_chart_preview_from_rows(
             {"label": k, "value": round(v, 2)}
             for k, v in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))[:9]
         ]
-        return bars, [], unit_label
+        return {
+            "bars": bars,
+            "series": [],
+            "unit": unit_label,
+            "has_data": bool(bars),
+        }
 
     grouped: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
@@ -830,10 +1020,109 @@ def _extract_chart_preview_from_rows(
         gname = str(raw_g).strip() if raw_g is not None and str(raw_g).strip() else (y_title or "Serie")
         grouped.setdefault(gname, []).append({"x": xv, "y": round(yv, 4)})
     series_out: list[dict[str, Any]] = []
-    for sname, pts in sorted(grouped.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:3]:
+    for sname, pts in sorted(grouped.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:4]:
         pts_sorted = sorted(pts, key=lambda p: p["x"])
-        series_out.append({"name": sname, "points": _downsample(pts_sorted, max_points=36)})
-    return [], series_out, y_title
+        series_out.append({"name": sname, "points": _downsample(pts_sorted, max_points=48)})
+    return {
+        "bars": [],
+        "series": series_out,
+        "unit": y_title,
+        "has_data": bool(series_out),
+    }
+
+
+def _resolve_vega_preview_spec(vega: dict[str, Any], geojson_code: str) -> dict[str, str]:
+    """Derive chart_kind and encoding fields/titles from a View's Vega-Lite & GeoJSON specs."""
+    mark_raw = vega.get("mark")
+    mark_type = (
+        str(mark_raw.get("type") or "bar").strip().lower()
+        if isinstance(mark_raw, dict)
+        else str(mark_raw or "bar").strip().lower()
+    )
+    enc = vega.get("encoding") if isinstance(vega.get("encoding"), dict) else {}
+    x_enc = enc.get("x") if isinstance(enc.get("x"), dict) else {}
+    y_enc = enc.get("y") if isinstance(enc.get("y"), dict) else {}
+    c_enc = enc.get("color") if isinstance(enc.get("color"), dict) else {}
+    s_enc = enc.get("size") if isinstance(enc.get("size"), dict) else {}
+    t_enc = enc.get("theta") if isinstance(enc.get("theta"), dict) else {}
+
+    x_field = str(x_enc.get("field") or "")
+    y_field = str(y_enc.get("field") or "")
+    c_field = str(c_enc.get("field") or "")
+    size_field = str(s_enc.get("field") or "")
+    theta_field = str(t_enc.get("field") or "")
+
+    label_field = ""
+    tooltip_enc = enc.get("tooltip")
+    if isinstance(tooltip_enc, list):
+        for titem in tooltip_enc:
+            if isinstance(titem, dict) and titem.get("field") and titem.get("type") in ("nominal", "ordinal", None):
+                cand = str(titem["field"]).strip()
+                if cand and cand not in (x_field, y_field, size_field, theta_field):
+                    label_field = cand
+                    break
+
+    x_title = str(x_enc.get("title") or x_field)
+    y_title = str(y_enc.get("title") or y_field)
+    size_title = str(s_enc.get("title") or size_field)
+    theta_title = str(t_enc.get("title") or theta_field)
+
+    if geojson_code.strip() and _extract_geo_points_from_geojson(geojson_code):
+        chart_kind = "map"
+    elif mark_type == "area":
+        chart_kind = "area"
+    elif mark_type == "line":
+        chart_kind = "line"
+    elif mark_type in ("point", "circle", "square"):
+        chart_kind = "scatter"
+    elif mark_type == "arc":
+        chart_kind = "donut"
+    elif y_enc.get("type") in ("nominal", "ordinal"):
+        chart_kind = "hbar"
+    else:
+        chart_kind = "bar"
+
+    return {
+        "chart_kind": chart_kind,
+        "x_field": x_field,
+        "y_field": y_field,
+        "c_field": c_field,
+        "size_field": size_field,
+        "theta_field": theta_field,
+        "label_field": label_field,
+        "x_title": x_title,
+        "y_title": y_title,
+        "size_title": size_title,
+        "theta_title": theta_title,
+    }
+
+
+def _finalize_preview_entry(
+    base_entry: dict[str, Any],
+    extracted: dict[str, Any],
+    *,
+    origin: str,
+    size_title: str = "",
+) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        **base_entry,
+        "status": "ready" if extracted["has_data"] else "empty",
+        "origin": origin,
+        "unit": extracted["unit"],
+        "bars": extracted["bars"],
+        "series": extracted["series"],
+    }
+    if extracted.get("points"):
+        entry["points"] = extracted["points"]
+    if size_title:
+        entry["size_title"] = size_title
+    if extracted.get("slices"):
+        entry["slices"] = extracted["slices"]
+    if "total_value" in extracted:
+        entry["total_value"] = extracted["total_value"]
+    if extracted.get("geo_points"):
+        entry["geo_points"] = extracted["geo_points"]
+    return entry
 
 
 def precompute_view_previews(
@@ -844,10 +1133,11 @@ def precompute_view_previews(
     clock: str,
     loader: _TabularSourceLoader | None = None,
 ) -> dict[str, Any]:
-    """Pre-process real chart series for published `type: View` cards on Inicio (0 KB WASM).
+    """Pre-process real chart data for published `type: View` cards on Inicio (0 KB WASM).
 
     Executes single-table AND multi-table cross-dataset CTE Views with DuckDB when available,
-    admitting local CSV/Parquet assets and public L0 HTTPS distributions (when not --local-only).
+    admitting local CSV/Parquet assets and public L0 HTTPS distributions (when not --local-only),
+    and emits compact SVG-ready payloads for line, area, map, scatter, donut, bar, and hbar charts.
     """
     nodes = _read_ndjson(export_dir / "tables" / "catalog_nodes.ndjson")
     nodes_by_key = {str(n["node_key"]): n for n in nodes}
@@ -880,6 +1170,7 @@ def precompute_view_previews(
         blocks = vdoc.get("code_blocks") or []
         sql_code = next((str(b.get("code") or "") for b in blocks if b.get("lang") == "sql"), "")
         vega_code = next((str(b.get("code") or "") for b in blocks if b.get("lang") == "vega-lite"), "")
+        geojson_code = next((str(b.get("code") or "") for b in blocks if b.get("lang") == "geojson"), "")
 
         meta = _parse_view_sql_metadata(sql_code)
         src_key = meta["left_key"]
@@ -893,28 +1184,16 @@ def precompute_view_previews(
         except ValueError:
             vega = {}
 
-        mark_raw = vega.get("mark")
-        mark_type = mark_raw.get("type") if isinstance(mark_raw, dict) else str(mark_raw or "bar")
-        enc = vega.get("encoding") if isinstance(vega.get("encoding"), dict) else {}
-        x_enc = enc.get("x") if isinstance(enc.get("x"), dict) else {}
-        y_enc = enc.get("y") if isinstance(enc.get("y"), dict) else {}
-        c_enc = enc.get("color") if isinstance(enc.get("color"), dict) else {}
-
-        x_field = str(x_enc.get("field") or "")
-        y_field = str(y_enc.get("field") or "")
-        c_field = str(c_enc.get("field") or "")
-        x_title = str(x_enc.get("title") or x_field)
-        y_title = str(y_enc.get("title") or y_field)
-
-        chart_kind = "line" if mark_type in ("line", "area") else ("hbar" if y_enc.get("type") == "nominal" else "bar")
+        spec = _resolve_vega_preview_spec(vega, geojson_code)
+        chart_kind = spec["chart_kind"]
 
         base_entry: dict[str, Any] = {
             "view_key": vkey,
             "source_node_key": src_key,
             "source_node_keys": meta["source_node_keys"],
             "chart_kind": chart_kind,
-            "x_title": x_title,
-            "y_title": y_title,
+            "x_title": spec["x_title"],
+            "y_title": spec["y_title"],
         }
         if cls_key:
             base_entry["classification"] = cls_key
@@ -956,24 +1235,26 @@ def precompute_view_previews(
 
             exec_rows = _execute_view_sql_duckdb(sql_code, single_specs)
             chart_rows: list[dict[str, Any]] = exec_rows if exec_rows is not None else src_rows
-            bars, series_out, unit_label = _extract_chart_preview_from_rows(
+            extracted = _extract_chart_preview_from_rows(
                 chart_rows,
                 chart_kind=chart_kind,
-                x_field=x_field,
-                y_field=y_field,
-                c_field=c_field,
-                x_title=x_title,
-                y_title=y_title,
+                x_field=spec["x_field"],
+                y_field=spec["y_field"],
+                c_field=spec["c_field"],
+                x_title=spec["x_title"],
+                y_title=spec["y_title"],
+                size_field=spec["size_field"],
+                theta_field=spec["theta_field"],
+                label_field=spec["label_field"],
+                theta_title=spec["theta_title"],
+                geojson_code=geojson_code,
             )
-            has_data = bool(bars) if chart_kind in ("hbar", "bar") else bool(series_out)
-            items[vkey] = {
-                **base_entry,
-                "status": "ready" if has_data else "empty",
-                "origin": origin,
-                "unit": unit_label,
-                "bars": bars,
-                "series": series_out,
-            }
+            items[vkey] = _finalize_preview_entry(
+                base_entry,
+                extracted,
+                origin=origin,
+                size_title=spec["size_title"],
+            )
             continue
 
         # Multi-table cross-dataset view (left + right + optional crosswalks)
@@ -1068,29 +1349,31 @@ def precompute_view_previews(
             items[vkey] = {**base_entry, "status": "sql_error", "series": [], "bars": []}
             continue
 
-        bars, series_out, unit_label = _extract_chart_preview_from_rows(
+        extracted = _extract_chart_preview_from_rows(
             exec_rows,
             chart_kind=chart_kind,
-            x_field=x_field,
-            y_field=y_field,
-            c_field=c_field,
-            x_title=x_title,
-            y_title=y_title,
+            x_field=spec["x_field"],
+            y_field=spec["y_field"],
+            c_field=spec["c_field"],
+            x_title=spec["x_title"],
+            y_title=spec["y_title"],
+            size_field=spec["size_field"],
+            theta_field=spec["theta_field"],
+            label_field=spec["label_field"],
+            theta_title=spec["theta_title"],
+            geojson_code=geojson_code,
         )
-        has_data = bool(bars) if chart_kind in ("hbar", "bar") else bool(series_out)
         combined_origin = (
             "remote_csv"
             if any(o.startswith("remote_") for o in (left_origin, right_origin))
             else "local_csv"
         )
-        items[vkey] = {
-            **base_entry,
-            "status": "ready" if has_data else "empty",
-            "origin": combined_origin,
-            "unit": unit_label,
-            "bars": bars,
-            "series": series_out,
-        }
+        items[vkey] = _finalize_preview_entry(
+            base_entry,
+            extracted,
+            origin=combined_origin,
+            size_title=spec["size_title"],
+        )
 
     return {"schema_version": SCHEMA_VERSION, "generated_at": clock, "items": items}
 

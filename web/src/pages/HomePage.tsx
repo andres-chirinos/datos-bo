@@ -6,7 +6,7 @@ import { describeEntityTypeEs } from "../lib/dataspaceLabels";
 import { GovernanceBadges } from "../components/GovernanceBadges";
 import { TypesenseSearchBox } from "../components/TypesenseSearchBox";
 import { AiQuickConnectBar } from "../components/AiQuickConnectBar";
-import { PreprocessedPaperChart } from "../components/PreprocessedPaperChart";
+import { PreprocessedPaperChart, describeChartKindEs } from "../components/PreprocessedPaperChart";
 import { LogoStrip, type LogoStripItem } from "../components/LogoStrip";
 
 interface Props {
@@ -163,11 +163,7 @@ export function HomePage({ catalog, searchEngine }: Props) {
                 <div className="p-5 pb-3 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="uppercase tracking-wider font-bold text-[var(--dm-accent)]">
-                      {isCross
-                        ? "Cruce multi-dataset"
-                        : precomputed?.status === "ready"
-                          ? "Datos preprocesados"
-                          : "Gráfica interactiva"}
+                      {describeChartKindEs(precomputed?.chart_kind, isCross)}
                     </span>
                     <span className="font-mono text-[var(--dm-text-subtle)]">{view.bundle_slug}</span>
                   </div>

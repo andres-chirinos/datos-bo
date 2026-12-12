@@ -17,12 +17,12 @@
     "elecciones-bolivia:dataset"
   ],
   "featured_view_keys": [
-    "ine-dpa:views/cruce_mortalidad_municipios",
+    "bcb-semanal:views/evolucion_rin",
+    "indicadores-inflacion:views/inflacion_mensual",
+    "ine-dpa:views/mapa_departamentos",
     "ine-dpa:views/cruce_cartera_departamentos",
-    "datos-gob-bo:views/cruce_entidades_datos_tramites",
-    "ine-dpa:views/cruce_elecciones_provincias",
-    "dolares:views/cruce_monedas_reservas_bcb",
-    "ine-dpa:views/mapa_departamentos"
+    "elecciones-bolivia:views/resultados_nacionales_2020",
+    "ine-dpa:views/cruce_mortalidad_municipios"
   ],
   "supporters": [
     {

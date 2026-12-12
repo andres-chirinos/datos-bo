@@ -40,28 +40,27 @@ WHERE opcion IS NOT NULL
   AND UPPER(TRIM(opcion)) NOT IN ('INSCRITOS', 'EMITIDOS', 'VALIDOS', 'BLANCOS', 'NULOS')
   AND conteo IS NOT NULL
 GROUP BY TRIM(opcion)
+HAVING SUM(TRY_CAST(conteo AS BIGINT)) > 0
 ORDER BY votos DESC;
 ```
 
 ```vega-lite
 {
   "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
-  "description": "Votos válidos por organización política en las Elecciones Generales 2020",
+  "description": "Distribución de votos válidos por organización política en las Elecciones Generales 2020",
   "data": { "name": "table" },
-  "mark": { "type": "bar", "cornerRadiusEnd": 3 },
+  "mark": { "type": "arc", "innerRadius": 64, "tooltip": true },
   "encoding": {
-    "y": {
-      "field": "organizacion_politica",
-      "type": "nominal",
-      "sort": "-x",
-      "title": "Organización política"
-    },
-    "x": {
+    "theta": {
       "field": "votos",
       "type": "quantitative",
-      "title": "Votos totales"
+      "title": "Votos válidos"
     },
-    "color": { "value": "#1e40af" }
+    "color": {
+      "field": "organizacion_politica",
+      "type": "nominal",
+      "title": "Organización política"
+    }
   }
 }
 ```

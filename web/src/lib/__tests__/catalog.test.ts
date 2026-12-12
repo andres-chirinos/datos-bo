@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { describeChartKindEs, formatCompactEs } from "../../components/PreprocessedPaperChart";
 import { describeAccessTier } from "../dataspaceLabels";
 import { buildClientSnippets, buildCursorDeepLink, buildVsCodeDeepLink } from "../mcpLinks";
 import { isSafeHttpsUrl } from "../urlSafety";
@@ -1284,5 +1285,18 @@ describe("entityCoverage (join_graph.json entity/municipality lookup & filtering
     expect(describeAccessTier("L2", "NON_PUBLIC").label).toBe("Acceso gestionado (L2)");
     expect(describeAccessTier("L3", "NON_PUBLIC").label).toBe("Solo metadatos (L3)");
     expect(describeAccessTier(null, "NON_PUBLIC").label).toBe("Solo metadatos (L3)");
+  });
+
+  it("describes all 7 precomputed chart kinds and formats compact Spanish values", () => {
+    expect(describeChartKindEs("line")).toBe("Serie temporal");
+    expect(describeChartKindEs("area")).toBe("Área histórica");
+    expect(describeChartKindEs("map")).toBe("Mapa de Bolivia");
+    expect(describeChartKindEs("scatter", true)).toBe("Dispersión · cruce");
+    expect(describeChartKindEs("donut")).toBe("Composición");
+    expect(describeChartKindEs("bar")).toBe("Columnas");
+    expect(describeChartKindEs("hbar", true)).toBe("Ranking · cruce");
+    expect(formatCompactEs(3_115_386)).toBe("3.1M");
+    expect(formatCompactEs(125_073)).toBe("125k");
+    expect(formatCompactEs(19.6369)).toBe("19.6");
   });
 });
