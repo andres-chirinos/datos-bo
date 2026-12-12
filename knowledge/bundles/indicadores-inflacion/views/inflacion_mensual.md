@@ -44,7 +44,12 @@ ORDER BY fecha ASC;
   "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
   "description": "Variación interanual (12 meses) del IPC nacional de Bolivia",
   "data": { "name": "table" },
-  "mark": { "type": "line", "strokeWidth": 2.2 },
+  "mark": {
+    "type": "area",
+    "line": { "color": "#b13507", "strokeWidth": 2 },
+    "fillOpacity": 0.16,
+    "color": "#b13507"
+  },
   "encoding": {
     "x": {
       "field": "fecha",
@@ -55,8 +60,7 @@ ORDER BY fecha ASC;
       "field": "variacion_12_meses",
       "type": "quantitative",
       "title": "Variación 12 meses (%)"
-    },
-    "color": { "value": "#b13507" }
+    }
   }
 }
 ```

@@ -82,22 +82,32 @@ ORDER BY cartera_per_capita_bob DESC;
 ```vega-lite
 {
   "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
-  "description": "Cartera de créditos per cápita (BOB/habitante) por departamento (INE DPA × ASFI)",
+  "description": "Población 2024 vs. cartera de créditos (millones BOB) y saldo per cápita por departamento (INE DPA × ASFI)",
   "data": { "name": "table" },
-  "mark": { "type": "bar", "cornerRadiusEnd": 3 },
+  "mark": { "type": "circle", "opacity": 0.82 },
   "encoding": {
-    "y": {
-      "field": "departamento",
-      "type": "nominal",
-      "sort": "-x",
-      "title": "Departamento"
-    },
     "x": {
+      "field": "poblacion_2024",
+      "type": "quantitative",
+      "title": "Población 2024 (hab.)"
+    },
+    "y": {
+      "field": "cartera_millones_bob",
+      "type": "quantitative",
+      "title": "Cartera de créditos (millones BOB)"
+    },
+    "size": {
       "field": "cartera_per_capita_bob",
       "type": "quantitative",
-      "title": "Cartera per cápita (BOB / habitante)"
+      "title": "Cartera per cápita (BOB/hab.)"
     },
-    "color": { "value": "#004ac6" }
+    "color": { "value": "#004ac6" },
+    "tooltip": [
+      { "field": "departamento", "type": "nominal", "title": "Departamento" },
+      { "field": "poblacion_2024", "type": "quantitative", "title": "Población 2024" },
+      { "field": "cartera_millones_bob", "type": "quantitative", "title": "Cartera (M BOB)" },
+      { "field": "cartera_per_capita_bob", "type": "quantitative", "title": "Per cápita (BOB)" }
+    ]
   }
 }
 ```

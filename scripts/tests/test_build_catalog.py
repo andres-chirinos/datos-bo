@@ -325,3 +325,138 @@ def test_derive_local_bundle_slug_and_publisher_fallback(tmp_path: Path) -> None
     assert idx["by_node"]["obscd:datasets/obscd_dossier"]["attributions"] == expected
     assert idx["by_node"]["obscd:concepts/territorio"]["attributions"] == expected
 
+
+def test_extract_chart_preview_multi_chart_kinds() -> None:
+    bc = _load_build_catalog()
+
+    # 1. Area time series
+    area_spec = bc._resolve_vega_preview_spec(
+        {
+            "mark": {"type": "area", "line": True},
+            "encoding": {
+                "x": {"field": "fecha", "type": "temporal", "title": "Mes"},
+                "y": {"field": "ipc", "type": "quantitative", "title": "IPC (%)"},
+            },
+        },
+        "",
+    )
+    assert area_spec["chart_kind"] == "area"
+    area_out = bc._extract_chart_preview_from_rows(
+        [{"fecha": "2024-01-01", "ipc": "3.1"}, {"fecha": "2024-02-01", "ipc": "4.2"}],
+        chart_kind="area",
+        x_field="fecha",
+        y_field="ipc",
+        c_field="",
+        x_title="Mes",
+        y_title="IPC (%)",
+    )
+    assert area_out["has_data"] is True
+    assert len(area_out["series"]) == 1 and len(area_out["series"][0]["points"]) == 2
+
+    # 2. Bubble scatter plot
+    scatter_spec = bc._resolve_vega_preview_spec(
+        {
+            "mark": {"type": "circle"},
+            "encoding": {
+                "x": {"field": "pob", "type": "quantitative", "title": "Población"},
+                "y": {"field": "cartera", "type": "quantitative", "title": "Cartera"},
+                "size": {"field": "per_cap", "type": "quantitative", "title": "Per cápita"},
+                "tooltip": [{"field": "dep", "type": "nominal"}],
+            },
+        },
+        "",
+    )
+    assert scatter_spec["chart_kind"] == "scatter"
+    assert scatter_spec["label_field"] == "dep"
+    scatter_out = bc._extract_chart_preview_from_rows(
+        [
+            {"dep": "Santa Cruz", "pob": "3115386", "cartera": "8368", "per_cap": "2686"},
+            {"dep": "La Paz", "pob": "3022566", "cartera": "4681", "per_cap": "1548"},
+        ],
+        chart_kind="scatter",
+        x_field="pob",
+        y_field="cartera",
+        c_field="",
+        x_title="Población",
+        y_title="Cartera",
+        size_field="per_cap",
+        label_field="dep",
+    )
+    assert scatter_out["has_data"] is True
+    assert scatter_out["points"][0]["label"] == "Santa Cruz"
+    assert scatter_out["points"][0]["size"] == 2686.0
+
+    # 3. Donut composition (excludes 0-vote entries and computes percentages)
+    donut_spec = bc._resolve_vega_preview_spec(
+        {
+            "mark": {"type": "arc", "innerRadius": 64},
+            "encoding": {
+                "theta": {"field": "votos", "type": "quantitative", "title": "Votos"},
+                "color": {"field": "partido", "type": "nominal", "title": "Partido"},
+            },
+        },
+        "",
+    )
+    assert donut_spec["chart_kind"] == "donut"
+    donut_out = bc._extract_chart_preview_from_rows(
+        [
+            {"partido": "A", "votos": "600"},
+            {"partido": "B", "votos": "400"},
+            {"partido": "C", "votos": "0"},
+        ],
+        chart_kind="donut",
+        x_field="",
+        y_field="",
+        c_field="partido",
+        x_title="",
+        y_title="",
+        theta_field="votos",
+        theta_title="Votos",
+    )
+    assert donut_out["has_data"] is True
+    assert donut_out["total_value"] == 1000.0
+    assert [(s["label"], s["pct"]) for s in donut_out["slices"]] == [("A", 60.0), ("B", 40.0)]
+
+    # 4. Geographic map (Bolivia points from SQL lat/lon + GeoJSON detection)
+    gj = json.dumps(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {"departamento": "Santa Cruz", "poblacion_2024": 3115386},
+                    "geometry": {"type": "Point", "coordinates": [-63.1821, -17.7833]},
+                }
+            ],
+        }
+    )
+    map_spec = bc._resolve_vega_preview_spec(
+        {
+            "mark": {"type": "bar"},
+            "encoding": {
+                "y": {"field": "departamento", "type": "nominal"},
+                "x": {"field": "poblacion_2024", "type": "quantitative", "title": "Población 2024"},
+            },
+        },
+        gj,
+    )
+    assert map_spec["chart_kind"] == "map"
+    map_out = bc._extract_chart_preview_from_rows(
+        [
+            {"departamento": "Santa Cruz", "sigla": "SCZ", "capital": "Santa Cruz de la Sierra", "lat": "-17.7833", "lon": "-63.1821", "poblacion_2024": "3115386"},
+            {"departamento": "La Paz", "sigla": "LPZ", "capital": "La Paz", "lat": "-16.5", "lon": "-68.15", "poblacion_2024": "3022566"},
+        ],
+        chart_kind="map",
+        x_field="poblacion_2024",
+        y_field="departamento",
+        c_field="",
+        x_title="Población 2024",
+        y_title="Departamento",
+        geojson_code=gj,
+    )
+    assert map_out["has_data"] is True
+    assert len(map_out["geo_points"]) == 2
+    assert map_out["geo_points"][0]["sigla"] == "SCZ"
+    assert len(map_out["bars"]) == 2
+
+
