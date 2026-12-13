@@ -37,6 +37,15 @@ external:
     max_size_mb: 500
     notes: Catálogo ODKN v0.4 / OKF v0.3 de 601 datasets municipales (2001–2025) de vigilancia epidemiológica y producción de servicios del Ministerio de Salud y Deportes (SNIS).
 
+  - id: ine-data
+    title: Estadísticas Oficiales y Catálogo ANDA del INE Bolivia
+    repo: https://github.com/andres-chirinos/ine-data.git
+    sha: "55b846ed6083a47a9395eb37eee4a74660f75f8a"
+    subpath: knowledge
+    status: active
+    max_size_mb: 200
+    notes: Catálogo ODKN v0.3/v0.4 del INE Bolivia con 121 estudios ANDA DDI, inventario WordPress/Nextcloud (2,378 enlaces) y 15 familias tabulares normalizadas (700,965 filas).
+
   - id: bo-comex
     title: Estadísticas de Comercio Internacional (BO-COMEX)
     repo: https://github.com/pr0nstar/bo-comex.git
@@ -52,8 +61,8 @@ external:
     sha: ""
     subpath: knowledge
     status: pending
-    max_size_mb: 50
-    notes: Auditado en formato OKF v0.2 (series_long.csv 53,938 filas); pendiente de migración a ODKN v0.3 y fijación de commit SHA.
+    max_size_mb: 300
+    notes: Migrado a ODKN v0.3/v0.4 en commit e6c6162 (0 errores en odkn validate), pero bloqueado en odkn catalog export (ODKN-E014) por BOM UTF-8 (U+FEFF) al inicio de los 26 CSV; requiere quitar el BOM en bcb-data (y actualizar SHA-256) o decodificar previews con utf-8-sig en odkn.
 
   - id: bo-combustible
     title: Monitoreo y Abastecimiento de Combustible (ANH / YPFB)

@@ -186,6 +186,7 @@ def test_datos_bo_catalog_client_and_top_level_facade() -> None:
         assert any(b["bundle_slug"] == "obscd" for b in datos_bo.bundles())
         assert any(b["bundle_slug"] == "inmobiliaria-bo" for b in datos_bo.bundles())
         assert any(b["bundle_slug"] == "snis" for b in datos_bo.bundles())
+        assert any(b["bundle_slug"] == "ine-data" for b in datos_bo.bundles())
     assert len(datos_bo.views()) >= 3
 
     # 1-line load on local hashed CSV (ine-dpa:departamentos)
