@@ -467,3 +467,52 @@ def test_extract_chart_preview_multi_chart_kinds() -> None:
     assert len(map_out["bars"]) == 2
 
 
+def test_fetch_external_bundle_uses_sparse_checkout_for_subpath(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import subprocess
+
+    bc = _load_build_catalog()
+    sha = "8" * 40
+    recorded_cmds: list[list[str]] = []
+
+    def _fake_run(cmd, *args, **kwargs):
+        recorded_cmds.append(list(cmd))
+        # Simulate checked-out subpath directory on checkout
+        if "checkout" in cmd:
+            target = tmp_path / "_clones" / "geodatos" / "bundles" / "catalogo"
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "index.md").write_text("---\ntitle: Geodatos\n---\n", encoding="utf-8")
+        stdout = f"{sha}\n" if "rev-parse" in cmd else ""
+        return subprocess.CompletedProcess(cmd, 0, stdout=stdout)
+
+    monkeypatch.setattr(bc.subprocess, "run", _fake_run)
+
+    out_path = bc.fetch_external_bundle(
+        {
+            "id": "geodatos",
+            "repo": "https://github.com/andres-chirinos/geodatos.git",
+            "sha": sha,
+            "subpath": "bundles/catalogo",
+            "max_size_mb": 50,
+        },
+        tmp_path,
+    )
+    assert out_path == tmp_path / "bundles" / "geodatos"
+    assert (out_path / "index.md").is_file()
+    assert any(cmd[-3:] == ["sparse-checkout", "init", "--cone"] for cmd in recorded_cmds)
+    assert any(cmd[-3:] == ["sparse-checkout", "set", "bundles/catalogo"] for cmd in recorded_cmds)
+    assert any("--filter=blob:none" in cmd and "fetch" in cmd for cmd in recorded_cmds)
+
+    # Rejects path traversal in subpath
+    with pytest.raises(RuntimeError, match="invalid subpath"):
+        bc.fetch_external_bundle(
+            {
+                "id": "bad",
+                "repo": "https://github.com/andres-chirinos/geodatos.git",
+                "sha": sha,
+                "subpath": "../outside",
+                "max_size_mb": 50,
+            },
+            tmp_path,
+        )

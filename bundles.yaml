@@ -47,13 +47,78 @@ external:
     notes: Catálogo ODKN v0.3/v0.4 del INE Bolivia con 121 estudios ANDA DDI, inventario WordPress/Nextcloud (2,378 enlaces) y 15 familias tabulares normalizadas (700,965 filas).
 
   - id: bo-comex
-    title: Estadísticas de Comercio Internacional (BO-COMEX)
-    repo: https://github.com/pr0nstar/bo-comex.git
-    sha: ""
+    title: Comercio Exterior de Bolivia — Exportaciones e Importaciones (BO-COMEX)
+    repo: https://github.com/andres-chirinos/bo-comex.git
+    sha: "a58392b4b1c765c1e2512f5c3c84778921089e0e"
     subpath: ""
-    status: pending
+    status: active
+    max_size_mb: 400
+    attributions:
+      - name: Instituto Nacional de Estadística (INE)
+        role: publisher
+        uri: https://www.ine.gob.bo/
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/bo-comex
+    notes: Microdatos oficiales de exportaciones e importaciones de Bolivia (1992–2026) en formato ODKN v0.4 con contratos ODCS/Frictionless, clasificaciones y crosswalks.
+
+  - id: bo-combustible
+    title: Monitoreo y Abastecimiento de Combustible en Bolivia (ANH / YPFB)
+    repo: https://github.com/andres-chirinos/bo-combustible.git
+    sha: "f32e1a45cf029b6388926b20a96c3d11e7e37d68"
+    subpath: knowledge
+    status: active
     max_size_mb: 50
-    notes: Auditado en formato OKF v0.2 (exportaciones/importaciones 2024 Parquet); pendiente de migración a ODKN v0.3 y fijación de commit SHA.
+    attributions:
+      - name: ANH / YPFB
+        role: publisher
+        uri: https://www.anh.gob.bo/
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/bo-combustible
+    notes: Inventarios minoristas en estaciones de servicio (ANH) y despachos mayoristas de cisternas (YPFB) en formato ODKN v0.3/v0.4.
+
+  - id: geodatos
+    title: Catálogo Federado de Datos Geográficos de Bolivia (Geodatos)
+    repo: https://github.com/andres-chirinos/geodatos.git
+    sha: "8b8b9f57ea4a8fbadb66bd1c0f9d24faa0d1bc6a"
+    subpath: bundles/catalogo
+    status: active
+    max_size_mb: 50
+    attributions:
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/geodatos
+    notes: Hub federado ODKN v0.4 que articula 52 geoservidores, 40 bundles hermanos y 9,427 datasets vectoriales de Bolivia (subpath bundles/catalogo).
+
+  - id: datos-abiertos-lapaz
+    title: Datos Abiertos — Anuario Estadístico Municipal de La Paz (GAMLP)
+    repo: https://github.com/andres-chirinos/datos-abiertos-lapaz.git
+    sha: "575d9a900c565b9d0e5d6b37e743459b903f6931"
+    subpath: ""
+    status: active
+    max_size_mb: 50
+    attributions:
+      - name: Gobierno Autónomo Municipal de La Paz (GAMLP)
+        role: publisher
+        uri: https://datos.lapaz.bo/
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/datos-abiertos-lapaz
+    notes: Catálogo ODKN v0.4 del Anuario Estadístico Municipal de La Paz (GAMLP) con clasificaciones, crosswalks, variables y servicios.
+
+  - id: ciencia
+    title: Observatorio de Ciencia Abierta — Bolivia (Biblio-OKF)
+    repo: https://github.com/andres-chirinos/ciencia.git
+    sha: "c550a999d1a84d2532e6bbbabe04a9cf7c03e8fa"
+    subpath: ""
+    status: active
+    max_size_mb: 50
+    attributions:
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/ciencia
+    notes: Conectores bibliográficos federados (OpenAlex, arXiv, Crossref, SciELO, ORCID), datasets científicos de Bolivia y cómputos DuckDB.
 
   - id: bcb-data
     title: Datos del Banco Central de Bolivia (BCB)
@@ -64,20 +129,11 @@ external:
     max_size_mb: 300
     notes: Migrado a ODKN v0.3/v0.4 en commit e6c6162 (0 errores en odkn validate), pero bloqueado en odkn catalog export (ODKN-E014) por BOM UTF-8 (U+FEFF) al inicio de los 26 CSV; requiere quitar el BOM en bcb-data (y actualizar SHA-256) o decodificar previews con utf-8-sig en odkn.
 
-  - id: bo-combustible
-    title: Monitoreo y Abastecimiento de Combustible (ANH / YPFB)
-    repo: https://github.com/sociedatos/bo-combustible.git
+  - id: archivo-asamblea
+    title: Archivo de la Asamblea Legislativa Plurinacional de Bolivia
+    repo: https://github.com/andres-chirinos/archivo-asamblea.git
     sha: ""
-    subpath: knowledge
+    subpath: data
     status: pending
     max_size_mb: 50
-    notes: Auditado en formato OKF v0.2 (stations.csv ya integrado en oil-stations; data_abastecimiento/data_ypfb disponibles); pendiente de migración a ODKN v0.3 y fijación de commit SHA.
-
-  - id: geodatos
-    title: Geodatos Capas Múltiples Bolivia
-    repo: https://github.com/andres-chirinos/geodatos.git
-    sha: ""
-    subpath: knowledge
-    status: pending
-    max_size_mb: 50
-    notes: Auditado en formato OKF v0.2 (directorio de 52 fuentes GeoServer y catálogo STAC 1.1.0); pendiente de migración a ODKN v0.3 y fijación de commit SHA.
+    notes: Migrado a ODKN en commit 5785e23 (0 errores en odkn validate), pero bloqueado en odkn catalog export (ODKN-E014) por BOM UTF-8 (U+FEFF) al inicio de datasets/hemeroteca_completa.csv; requiere quitar el BOM (y actualizar SHA-256) o decodificar previews con utf-8-sig en odkn.
