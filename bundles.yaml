@@ -31,11 +31,11 @@ external:
   - id: snis
     title: Sistema Nacional de Información en Salud (SNIS)
     repo: https://github.com/andres-chirinos/snis.git
-    sha: ""
+    sha: "feb33904d4877b7a012e30271afe90d07c2bdb6e"
     subpath: ""
-    status: pending
-    max_size_mb: 50
-    notes: Pendiente de migración a ODKN v0.3, publicación de índice público y fijación de commit SHA verificado.
+    status: active
+    max_size_mb: 500
+    notes: Catálogo ODKN v0.4 / OKF v0.3 de 601 datasets municipales (2001–2025) de vigilancia epidemiológica y producción de servicios del Ministerio de Salud y Deportes (SNIS).
 
   - id: bo-comex
     title: Estadísticas de Comercio Internacional (BO-COMEX)
