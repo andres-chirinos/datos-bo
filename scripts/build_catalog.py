@@ -170,10 +170,25 @@ def fetch_external_bundle(entry: dict[str, Any], staging_root: Path) -> Path:
 
     subprocess.run(["git", "init", "-q", str(clone_dir)], check=True)
     subprocess.run(["git", "-C", str(clone_dir), "remote", "add", "origin", repo], check=True)
-    subprocess.run(
-        ["git", "-C", str(clone_dir), "fetch", "--depth=1", "--no-tags", "origin", sha],
-        check=True,
-    )
+    if subpath:
+        if ".." in Path(subpath).parts:
+            raise RuntimeError(f"invalid subpath {subpath!r} for external bundle {bid!r}")
+        subprocess.run(["git", "-C", str(clone_dir), "sparse-checkout", "init", "--cone"], check=True)
+        subprocess.run(["git", "-C", str(clone_dir), "sparse-checkout", "set", subpath], check=True)
+        fetch_cmd = [
+            "git",
+            "-C",
+            str(clone_dir),
+            "fetch",
+            "--filter=blob:none",
+            "--depth=1",
+            "--no-tags",
+            "origin",
+            sha,
+        ]
+    else:
+        fetch_cmd = ["git", "-C", str(clone_dir), "fetch", "--depth=1", "--no-tags", "origin", sha]
+    subprocess.run(fetch_cmd, check=True)
     subprocess.run(
         ["git", "-C", str(clone_dir), "checkout", "--detach", "-q", "FETCH_HEAD"],
         check=True,

@@ -183,10 +183,18 @@ def test_datos_bo_catalog_client_and_top_level_facade() -> None:
     assert any(b["bundle_slug"] == "catalogo-prueba-sociest-org" for b in datos_bo.bundles())
     assert any(b["bundle_slug"] == "sismos" for b in datos_bo.bundles())
     if fed_status and not fed_status.get("local_only"):
-        assert any(b["bundle_slug"] == "obscd" for b in datos_bo.bundles())
-        assert any(b["bundle_slug"] == "inmobiliaria-bo" for b in datos_bo.bundles())
-        assert any(b["bundle_slug"] == "snis" for b in datos_bo.bundles())
-        assert any(b["bundle_slug"] == "ine-data" for b in datos_bo.bundles())
+        for ext_slug in (
+            "obscd",
+            "inmobiliaria-bo",
+            "snis",
+            "ine-data",
+            "bo-comex",
+            "bo-combustible",
+            "geodatos",
+            "datos-abiertos-lapaz",
+            "ciencia",
+        ):
+            assert any(b["bundle_slug"] == ext_slug for b in datos_bo.bundles())
     assert len(datos_bo.views()) >= 3
 
     # 1-line load on local hashed CSV (ine-dpa:departamentos)
