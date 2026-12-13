@@ -1,0 +1,95 @@
+name: sismos
+title: Sismología de Bolivia — Observatorio San Calixto (OSC)
+description: Catálogo oficial de eventos sísmicos registrados en Bolivia con coordenadas epicentrales, profundidad focal y magnitud Richter.
+resources:
+- name: sismology
+  title: Compilación de eventos sísmicos de Bolivia (CSV)
+  type: table
+  path: https://raw.githubusercontent.com/andres-chirinos/sismos/main/data/sismology.csv
+  scheme: https
+  format: csv
+  mediatype: text/csv
+  encoding: utf-8
+  schema:
+    fields:
+    - name: enlace_detalle
+      type: string
+      description: Enlace al boletín de detalle del evento sísmico en el Observatorio San Calixto
+    - name: magnitud
+      type: number
+      description: Magnitud estimada del sismo en escala de Richter (ML)
+    - name: region_base
+      type: string
+      description: Provincia y departamento o región base del epicentro
+    - name: profundidad
+      type: number
+      description: Profundidad focal del hipocentro en kilómetros
+    - name: distancia_epicentral
+      type: string
+      description: Distancias epicentrales hacia localidades de referencia
+    - name: observaciones
+      type: string
+      description: Observaciones técnicas y percepción del evento sísmico
+    - name: responsable
+      type: string
+      description: Analista sismológico responsable del boletín
+    - name: referencias
+      type: string
+      description: Cita institucional del boletín diario del Observatorio San Calixto
+    - name: latitud
+      type: number
+      description: Latitud geográfica del epicentro (WGS84)
+    - name: longitud
+      type: number
+      description: Longitud geográfica del epicentro (WGS84)
+    - name: fecha_hora_registro
+      type: datetime
+      description: Fecha y hora de registro del evento sísmico
+    - name: fuente
+      type: string
+      description: Fuente institucional del registro sísmico
+- name: sismology_parquet
+  title: Compilación de eventos sísmicos de Bolivia (Parquet)
+  type: table
+  path: https://raw.githubusercontent.com/andres-chirinos/sismos/main/data/sismology.parquet
+  scheme: https
+  format: parquet
+  mediatype: application/vnd.apache.parquet
+  schema:
+    fields:
+    - name: enlace_detalle
+      type: string
+      description: Enlace al boletín de detalle del evento sísmico en el Observatorio San Calixto
+    - name: magnitud
+      type: number
+      description: Magnitud estimada del sismo en escala de Richter (ML)
+    - name: region_base
+      type: string
+      description: Provincia y departamento o región base del epicentro
+    - name: profundidad
+      type: number
+      description: Profundidad focal del hipocentro en kilómetros
+    - name: distancia_epicentral
+      type: string
+      description: Distancias epicentrales hacia localidades de referencia
+    - name: observaciones
+      type: string
+      description: Observaciones técnicas y percepción del evento sísmico
+    - name: responsable
+      type: string
+      description: Analista sismológico responsable del boletín
+    - name: referencias
+      type: string
+      description: Cita institucional del boletín diario del Observatorio San Calixto
+    - name: latitud
+      type: number
+      description: Latitud geográfica del epicentro (WGS84)
+    - name: longitud
+      type: number
+      description: Longitud geográfica del epicentro (WGS84)
+    - name: fecha_hora_registro
+      type: datetime
+      description: Fecha y hora de registro del evento sísmico
+    - name: fuente
+      type: string
+      description: Fuente institucional del registro sísmico

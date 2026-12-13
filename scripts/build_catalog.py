@@ -1383,6 +1383,7 @@ def precompute_attributions_and_quality_index(
     *,
     clock: str,
     bundle_dirs_by_slug: dict[str, Path] | None = None,
+    fallback_attrs_by_bundle: dict[str, list[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     """Compile a compact Tier-1 index of declared attributions and declared/observed completeness flags.
 
@@ -1507,6 +1508,11 @@ def precompute_attributions_and_quality_index(
             "has_classification": has_classification,
             "direct_l0": is_direct_l0(n, doc),
         }
+
+    if fallback_attrs_by_bundle:
+        for slug, fb_attrs in fallback_attrs_by_bundle.items():
+            if slug not in bundle_primary_attrs and fb_attrs:
+                bundle_primary_attrs[slug] = fb_attrs
 
     # Second pass: inherit bundle primary attributions for child concepts without explicit overrides
     for n in nodes:
@@ -2195,6 +2201,7 @@ def main() -> int:
 
     active_external: list[dict[str, Any]] = []
     pending_external: list[dict[str, Any]] = []
+    external_fallback_attrs: dict[str, list[dict[str, str]]] = {}
     for ext in external_entries:
         status = str(ext.get("status") or "pending").strip().lower()
         if status == "active":
@@ -2208,6 +2215,23 @@ def main() -> int:
                 bundle_dirs.append(ext_dir)
                 bundle_slugs.append(ext_id)
                 bundle_dirs_by_slug[ext_id] = ext_dir
+                raw_ext_attrs = ext.get("attributions")
+                if isinstance(raw_ext_attrs, list):
+                    parsed_ext_attrs: list[dict[str, str]] = []
+                    for entry in raw_ext_attrs:
+                        if not isinstance(entry, dict):
+                            continue
+                        name = str(entry.get("name") or "").strip()
+                        role = str(entry.get("role") or "curator").strip().lower()
+                        if not name:
+                            continue
+                        item: dict[str, str] = {"name": name, "role": role}
+                        uri = str(entry.get("uri") or "").strip()
+                        if uri and _is_safe_http_uri(uri):
+                            item["uri"] = uri
+                        parsed_ext_attrs.append(item)
+                    if parsed_ext_attrs:
+                        external_fallback_attrs[ext_id] = parsed_ext_attrs
             active_external.append(
                 {
                     "id": ext_id,
@@ -2292,6 +2316,7 @@ def main() -> int:
         export_dir,
         clock=clock,
         bundle_dirs_by_slug=bundle_dirs_by_slug,
+        fallback_attrs_by_bundle=external_fallback_attrs,
     )
     join_graph = precompute_join_graph(
         export_dir,
