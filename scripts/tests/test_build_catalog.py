@@ -319,11 +319,18 @@ def test_derive_local_bundle_slug_and_publisher_fallback(tmp_path: Path) -> None
         export_dir,
         clock="2026-12-12T00:00:00Z",
         bundle_dirs_by_slug={"obscd": ext_bundle},
+        fallback_attrs_by_bundle={
+            "obscd": [{"name": "Ignored Fallback", "role": "curator"}],
+            "inmobiliaria-bo": [{"name": "Andres Chirinos", "role": "curator", "uri": "https://github.com/andres-chirinos/inmobiliaria-bo"}],
+        },
     )
     expected = [{"name": "OBSCD", "role": "publisher", "uri": "https://obscd.mingobierno.gob.bo/node/350"}]
     assert idx["by_bundle"]["obscd"] == expected
     assert idx["by_node"]["obscd:datasets/obscd_dossier"]["attributions"] == expected
     assert idx["by_node"]["obscd:concepts/territorio"]["attributions"] == expected
+    assert idx["by_bundle"]["inmobiliaria-bo"] == [
+        {"name": "Andres Chirinos", "role": "curator", "uri": "https://github.com/andres-chirinos/inmobiliaria-bo"}
+    ]
 
 
 def test_extract_chart_preview_multi_chart_kinds() -> None:

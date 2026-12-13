@@ -15,6 +15,19 @@ external:
     max_size_mb: 50
     notes: E-Dossier de Seguridad Ciudadana de Bolivia del Ministerio de Gobierno / OBSCD (556 cuadros, 56,434 observaciones, 2019–2025) en formato ODKN v0.3/v0.4.
 
+  - id: inmobiliaria-bo
+    title: Mercado Inmobiliario de Bolivia (Alquiler, Anticrético y Venta)
+    repo: https://github.com/andres-chirinos/inmobiliaria-bo.git
+    sha: "580aa49463e7edacd8b6adf9237f38d01fb34a65"
+    subpath: odkn
+    status: active
+    max_size_mb: 50
+    attributions:
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/inmobiliaria-bo
+    notes: Oferta inmobiliaria armonizada de Bolivia (6 portales públicos, listings y price_history en Parquet/CSV) en formato ODKN v0.3/v0.4.
+
   - id: snis
     title: Sistema Nacional de Información en Salud (SNIS)
     repo: https://github.com/andres-chirinos/snis.git
@@ -41,15 +54,6 @@ external:
     status: pending
     max_size_mb: 50
     notes: Auditado en formato OKF v0.2 (series_long.csv 53,938 filas); pendiente de migración a ODKN v0.3 y fijación de commit SHA.
-
-  - id: sismos
-    title: Sismología de Bolivia - Observatorio San Calixto
-    repo: https://github.com/andres-chirinos/sismos.git
-    sha: ""
-    subpath: knowledge
-    status: pending
-    max_size_mb: 50
-    notes: Auditado en formato OKF v0.2 (data/sismology.csv 4,757 registros OSC); pendiente de migración a ODKN v0.3 y fijación de commit SHA.
 
   - id: bo-combustible
     title: Monitoreo y Abastecimiento de Combustible (ANH / YPFB)
