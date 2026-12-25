@@ -18,7 +18,7 @@ external:
   - id: inmobiliaria-bo
     title: Mercado Inmobiliario de Bolivia (Alquiler, Anticrético y Venta)
     repo: https://github.com/andres-chirinos/inmobiliaria-bo.git
-    sha: "580aa49463e7edacd8b6adf9237f38d01fb34a65"
+    sha: "ceb4c76eba013efe11dff6ddfbefa34022a582f2"
     subpath: odkn
     status: active
     max_size_mb: 50
@@ -26,7 +26,7 @@ external:
       - name: Andres Chirinos
         role: curator
         uri: https://github.com/andres-chirinos/inmobiliaria-bo
-    notes: Oferta inmobiliaria armonizada de Bolivia (6 portales públicos, listings y price_history en Parquet/CSV) en formato ODKN v0.3/v0.4.
+    notes: Oferta inmobiliaria armonizada de Bolivia (6 portales públicos, listings y price_history en Parquet/CSV) + data-service RENAPSI (OpenAPI 3.1, búsqueda de empresas y consulta por CI exacto), snapshot corporativo y crosswalk estricto listings ↔ RENAPSI en formato ODKN v0.3/v0.4.
 
   - id: snis
     title: Sistema Nacional de Información en Salud (SNIS)
