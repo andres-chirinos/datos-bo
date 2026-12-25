@@ -18,7 +18,7 @@ external:
   - id: inmobiliaria-bo
     title: Mercado Inmobiliario de Bolivia (Alquiler, Anticrético y Venta)
     repo: https://github.com/andres-chirinos/inmobiliaria-bo.git
-    sha: "1265e0d0b1233c1648ecea99283bafa7587efd65"
+    sha: "ceb4c76eba013efe11dff6ddfbefa34022a582f2"
     subpath: odkn
     status: active
     max_size_mb: 50
