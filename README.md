@@ -21,9 +21,12 @@ catalogo-datamesh/
 ├── docs/REPLICAR.md            # Guía Apache-2.0 de réplica (Fork y Headless UI)
 ├── packages/datos-bo/          # Extensión Python `datos-bo` sobre `odkn` + cliente de catálogo
 ├── scripts/
-│   └── build_catalog.py        # Pre-flight `odkn validate` + `odkn catalog export` -> web/public/
+│   ├── build_catalog.py        # Pre-flight `odkn validate` + `odkn catalog export` -> web/public/
+│   └── index_github_topic.py   # Descubrimiento mensual fail-closed del topic GitHub `datos-bolivia`
 ├── web/                        # Portal SPA (Vite + React + TS + Tailwind + MiniSearch + Vistas lazy)
-└── .github/workflows/deploy.yml
+└── .github/workflows/
+    ├── deploy.yml              # Build y despliegue fail-closed a GitHub Pages
+    └── index-topic-sources.yml # Cron mensual (día 1, 06:00 UTC) para indexar topic `datos-bolivia`
 ```
 
 ## Rutas de Navegación

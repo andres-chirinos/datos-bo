@@ -1,0 +1,132 @@
+name: Monthly Index GitHub Topic Sources (datos-bolivia)
+
+on:
+  schedule:
+    # Día 1 de cada mes a las 06:00 UTC (02:00 hora de Bolivia)
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "GitHub topic a indexar"
+        required: false
+        default: "datos-bolivia"
+        type: string
+      dry_run:
+        description: "Solo auditar y generar reporte sin modificar bundles.yaml ni abrir PR"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: monthly-topic-index
+  cancel-in-progress: false
+
+env:
+  # Mismo commit inmutable de ODKN fijado en deploy.yml
+  ODKN_REF: "03e9f60"
+  ODKN_REPO: "https://github.com/andres-chirinos/odkn.git"
+  INDEX_BRANCH: "chore/monthly-topic-index"
+
+jobs:
+  index-topic:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install pinned ODKN CLI & datos-bo SDK
+        run: |
+          python -m pip install --upgrade pip
+          pip install "odkn @ git+${ODKN_REPO}@${ODKN_REF}#subdirectory=usecases/odkn/python"
+          pip install -e "./packages/datos-bo[dev,duckdb]"
+
+      - name: Discover & Validate Repositories for Topic
+        id: discover
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TOPIC_NAME: ${{ inputs.topic || 'datos-bolivia' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          args=(
+            --topic "${TOPIC_NAME}"
+            --report-out .build/topic-index-report.md
+            --json-out .build/topic-index-report.json
+          )
+          if [ "${DRY_RUN}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python scripts/index_github_topic.py "${args[@]}"
+          cat .build/topic-index-report.md >> "${GITHUB_STEP_SUMMARY}"
+          if git diff --quiet bundles.yaml; then
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Upload Topic Index Audit Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: topic-index-report
+          path: |
+            .build/topic-index-report.md
+            .build/topic-index-report.json
+
+      - name: Verify Full Catalog Compilation & Tests (fail-closed)
+        if: steps.discover.outputs.changed == 'true' && inputs.dry_run != true
+        env:
+          SOURCE_DATE_EPOCH: "1765152000"
+        run: |
+          python scripts/build_catalog.py --min-trust discovery --max-tlp TLP:GREEN --acknowledge-static-exposure
+          pytest packages/datos-bo/tests scripts/tests -q
+
+      - name: Push Branch & Open or Update Monthly Pull Request
+        if: steps.discover.outputs.changed == 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TOPIC_NAME: ${{ inputs.topic || 'datos-bolivia' }}
+        run: |
+          MONTH_LABEL="$(date -u +%Y-%m)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "${INDEX_BRANCH}"
+          git add bundles.yaml
+          git commit -m "chore(catalog): indexación mensual topic ${TOPIC_NAME} (${MONTH_LABEL})"
+          git push --force origin "${INDEX_BRANCH}"
+
+          PR_TITLE="chore(catalog): indexación mensual de fuentes topic ${TOPIC_NAME} (${MONTH_LABEL})"
+          EXISTING_PR="$(gh pr list --head "${INDEX_BRANCH}" --state open --json number --jq '.[0].number // empty')"
+
+          if [ -n "${EXISTING_PR}" ]; then
+            gh pr edit "${EXISTING_PR}" --title "${PR_TITLE}" --body-file .build/topic-index-report.md
+          else
+            if ! gh pr create \
+              --base main \
+              --head "${INDEX_BRANCH}" \
+              --title "${PR_TITLE}" \
+              --body-file .build/topic-index-report.md; then
+              echo "::warning::GitHub Actions no tiene permiso para crear PRs; se abrirá un Issue con el enlace de comparación."
+              {
+                cat .build/topic-index-report.md
+                echo ""
+                echo "---"
+                echo "La rama \`${INDEX_BRANCH}\` ya fue verificada y publicada. Abre el PR con un clic:"
+                echo "https://github.com/${GITHUB_REPOSITORY}/compare/main...${INDEX_BRANCH}?expand=1"
+                echo ""
+                echo "_Tip: habilita **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** para abrir el PR automáticamente._"
+              } > .build/topic-index-issue.md
+              gh issue create --title "${PR_TITLE}" --body-file .build/topic-index-issue.md
+            fi
+          fi
