@@ -120,6 +120,19 @@ external:
         uri: https://github.com/andres-chirinos/ciencia
     notes: Conectores bibliográficos federados (OpenAlex, arXiv, Crossref, SciELO, ORCID), datasets científicos de Bolivia y cómputos DuckDB.
 
+  - id: datos-bo-stats
+    title: Observatorio de Estadísticas y Adopción de datos-bo
+    repo: https://github.com/andres-chirinos/datos-bo-stats.git
+    sha: "5d0e89535b8860261bdd9692ac4eb40bb55d3b44"
+    subpath: knowledge
+    status: active
+    max_size_mb: 50
+    attributions:
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/datos-bo-stats
+    notes: Métricas longitudinales de adopción, alcance humano deduplicado, tráfico diario de GitHub, PyPI (datos-bo y odkn) y Zenodo del ecosistema datos-bo en formato ODKN v0.4.
+
   - id: bcb-data
     title: Datos del Banco Central de Bolivia (BCB)
     repo: https://github.com/andres-chirinos/bcb-data.git
