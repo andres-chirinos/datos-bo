@@ -5,19 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https: blob: data:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self';"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https: blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'self';"
     />
-    <title>Datos Bolivia — Catálogo Abierto ODKN</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Lato:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap"
-      rel="stylesheet"
+    <title>Datos Bolivia — Portal Abierto de Datos Públicos</title>
+    <meta
+      name="description"
+      content="Portal público de datos abiertos verificados sobre Bolivia: gráficas precalculadas, tableros del entorno, paquetes de datos y fichas enciclopédicas."
     />
-    <link rel="preload" href="./portal.config.json" as="fetch" crossorigin />
-    <link rel="preload" href="./catalog_manifest.json" as="fetch" crossorigin />
-    <link rel="preload" href="./view_previews.json" as="fetch" crossorigin />
-    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="%BASE_URL%theme.css" />
   </head>
   <body class="bg-[var(--dm-bg)] text-[var(--dm-text)] antialiased">
     <div id="root"></div>

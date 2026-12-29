@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { HelpCircle, Lock, ShieldCheck, Globe } from "lucide-react";
+import { Globe, HelpCircle, Lock, ShieldCheck } from "lucide-react";
 import { describeAccessTier, describeTrustTier } from "../lib/dataspaceLabels";
+import { describeTlpEs } from "../lib/humanLabels";
 
 interface Props {
   accessTier: string | null | undefined;
@@ -22,31 +23,36 @@ export function GovernanceBadges({
   const [open, setOpen] = useState(false);
   const access = describeAccessTier(accessTier, accessRights);
   const trust = describeTrustTier(trustTier, cryptoVerified);
+  const visibilityEs = describeTlpEs(effectiveTlp);
 
   const accessClass =
     access.tone === "open"
-      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-      : "bg-amber-50 text-amber-800 border-amber-200";
+      ? "bg-[#ecfdf5] text-[var(--dm-success)] border-[#b7e4d3]"
+      : "bg-[var(--dm-warn-soft)] text-[var(--dm-warn)] border-[#e8cfa5]";
   const trustClass =
     trust.tone === "verified"
-      ? "bg-teal-50 text-teal-800 border-teal-200"
-      : "bg-slate-100 text-slate-700 border-slate-200";
+      ? "bg-[var(--dm-interactive-soft)] text-[var(--dm-interactive)] border-[#bfd1f7]"
+      : "bg-[var(--dm-surface-low)] text-[var(--dm-text-muted)] border-[var(--dm-border)]";
 
   return (
     <div className="relative inline-flex flex-wrap items-center gap-1.5">
       <span
-        title={`${access.technicalCode} — ${access.explanation}`}
-        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${accessClass}`}
+        title={access.explanation}
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] text-xs font-medium border ${accessClass}`}
       >
-        {access.tone === "open" ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+        {access.tone === "open" ? (
+          <Globe className="w-3 h-3" aria-hidden="true" />
+        ) : (
+          <Lock className="w-3 h-3" aria-hidden="true" />
+        )}
         {access.label}
       </span>
 
       <span
-        title={`${trust.technicalCode} (${effectiveTlp}) — ${trust.explanation}`}
-        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${trustClass}`}
+        title={trust.explanation}
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] text-xs font-medium border ${trustClass}`}
       >
-        <ShieldCheck className="w-3 h-3" />
+        <ShieldCheck className="w-3 h-3" aria-hidden="true" />
         {trust.label}
       </span>
 
@@ -54,24 +60,24 @@ export function GovernanceBadges({
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 px-1.5 py-0.5 rounded"
+          className="inline-flex items-center gap-1 text-xs text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] px-1.5 py-0.5 rounded-[2px] cursor-pointer"
           aria-expanded={open}
         >
-          <HelpCircle className="w-3.5 h-3.5" />
+          <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
           Detalles
         </button>
       )}
 
       {open && (
-        <div className="w-full mt-2 p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 space-y-1.5">
+        <div className="w-full mt-2 p-3 rounded-[3px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] text-xs text-[var(--dm-text)] space-y-1.5">
           <div>
-            <strong>Nivel Dataspace:</strong> <code>{access.technicalCode}</code> — {access.explanation}
+            <strong>Condición de acceso:</strong> {access.label} — {access.explanation}
           </div>
           <div>
-            <strong>Visibilidad FIRST TLP 2.0:</strong> <code>{effectiveTlp}</code>
+            <strong>Alcance de difusión:</strong> {visibilityEs}
           </div>
           <div>
-            <strong>Confianza ODKN:</strong> <code>{trust.technicalCode}</code> — {trust.explanation}
+            <strong>Estado de verificación:</strong> {trust.label} — {trust.explanation}
           </div>
         </div>
       )}

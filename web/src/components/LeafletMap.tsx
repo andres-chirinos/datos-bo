@@ -120,11 +120,13 @@ export function LeafletMap({ mapConfig, geojsonText, rows }: Props) {
   return (
     <div className="space-y-1.5">
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">{error}</div>
+        <div className="rounded-[3px] border border-[#e6bfb2] bg-[var(--dm-danger-soft)] p-3 text-xs text-[var(--dm-danger)]">
+          {error}
+        </div>
       )}
       <div
         ref={containerRef}
-        className="w-full h-[360px] rounded-xl border border-slate-200 overflow-hidden z-0"
+        className="w-full h-[360px] rounded-[3px] border border-[var(--dm-border)] overflow-hidden z-0"
       />
       <div className="text-[11px] text-[var(--dm-text-subtle)] text-right">
         Mapa:{" "}

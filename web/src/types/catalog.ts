@@ -1,6 +1,7 @@
 export interface TableEntry {
   ndjson: string;
   csv: string | null;
+  csv_sha256?: string | null;
   rows: number;
   sha256: string;
 }
@@ -8,7 +9,8 @@ export interface TableEntry {
 export interface PackEntry {
   path: string;
   bundle_slug: string;
-  item_count: number;
+  count?: number;
+  item_count?: number;
   bytes: number;
   sha256: string;
 }
@@ -18,8 +20,10 @@ export interface BundleManifestEntry {
   bundle_id: string;
   title: string;
   concept_count: number;
-  doc_packs: string[];
-  preview_packs: string[];
+  overview_markdown?: string;
+  snapshot_valid_end?: string | null;
+  doc_packs?: string[];
+  preview_packs?: string[];
 }
 
 export interface CatalogManifest {
@@ -31,6 +35,8 @@ export interface CatalogManifest {
   min_trust: string;
   max_tlp: string;
   exported_tlp_ceiling?: string;
+  discovery?: Record<string, unknown>;
+  table_schemas?: Record<string, unknown>;
   bundles: BundleManifestEntry[];
   tables: {
     catalog_nodes: TableEntry;
@@ -44,6 +50,14 @@ export interface CatalogManifest {
   };
 }
 
+export interface BundleConceptGroupItem {
+  node_key: string;
+  relative_path: string;
+  title: string;
+  okf_type: string;
+  summary?: string;
+}
+
 export interface BundleSummaryRow {
   bundle_slug: string;
   bundle_id: string;
@@ -52,14 +66,25 @@ export interface BundleSummaryRow {
   base_uri: string | null;
   did: string | null;
   concept_count: number;
+  node_count?: number;
   edge_count?: number;
   variable_count: number;
+  license?: string | null;
   exported_tlp_ceiling?: string | null;
   okf_version?: string | null;
   min_trust_applied?: string | null;
   last_drift_run_at?: string | null;
   git_main_sha?: string | null;
   snapshot_valid_end?: string | null;
+  overview_markdown?: string;
+  repo_url?: string | null;
+  commit_sha?: string | null;
+  dashboard_url?: string | null;
+  dashboard_title?: string | null;
+  dashboard_preview?: string | null;
+  expanded_bundle_slug?: string | null;
+  related_bundle_slug?: string | null;
+  concept_groups?: Record<string, BundleConceptGroupItem[]>;
   // Optional legacy rollup fields for backward-compatible test fixtures
   dataset_count?: number;
   crosswalk_count?: number;
@@ -68,7 +93,6 @@ export interface BundleSummaryRow {
   tlp_clear_count?: number;
   tlp_green_count?: number;
   restricted_tier_count?: number;
-  overview_markdown?: string;
 }
 
 export interface CatalogNodeRow {
@@ -182,6 +206,7 @@ export interface DistributionEntry {
   name?: string;
   path?: string;
   ref?: string;
+  format?: string;
   media_type?: string;
   sha256?: string;
   byte_size?: number;
@@ -248,6 +273,58 @@ export interface AttributionsIndex {
   by_bundle: Record<string, DeclaredAttribution[]>;
 }
 
+export interface OdknLabelsMap {
+  pref_label?: Record<string, string> | string;
+  alt_label?: Record<string, string[] | string> | string[];
+  [key: string]: unknown;
+}
+
+export interface WikiSourceRef {
+  id: string;
+  title?: string;
+  resource?: string;
+  url?: string;
+  doi?: string;
+}
+
+export interface WikidataQualifier {
+  label: string;
+  value: string;
+}
+
+export interface WikidataReference {
+  label: string;
+  url?: string;
+  sha256?: string;
+}
+
+export interface WikidataStatement {
+  property_id: string;
+  property_label: string;
+  value: string;
+  value_label: string;
+  href?: string;
+  node_key?: string;
+  qid?: string;
+  qualifiers?: WikidataQualifier[];
+  references?: WikidataReference[];
+}
+
+export interface WikidataStatementBoxes {
+  semantic: WikidataStatement[];
+  distributions: WikidataStatement[];
+  schema_contracts: WikidataStatement[];
+  provenance_governance: WikidataStatement[];
+}
+
+export interface DocWikiMeta {
+  labels?: OdknLabelsMap;
+  wikidata_qid?: string | null;
+  sources?: WikiSourceRef[];
+  territorial_label?: string;
+  statements?: WikidataStatementBoxes;
+}
+
 export interface DocItem {
   node_key: string;
   bundle_slug: string;
@@ -261,6 +338,7 @@ export interface DocItem {
   code_blocks: CodeBlockItem[];
   distributions: DistributionEntry[];
   contracts: Record<string, unknown>[];
+  computation?: Record<string, unknown> | null;
   attributions?: VerifiedAttributionItem[];
   access_descriptor: SanitizedAccessDescriptor | null;
   governance_hint: SanitizedGovernanceHint | null;
@@ -268,6 +346,8 @@ export interface DocItem {
   inline_variables: CatalogVariableRow[];
   inline_crosswalk_warnings: InlineCrosswalkWarning[];
   inline_rules: InlineRuleRef[];
+  labels?: OdknLabelsMap;
+  wiki_meta?: DocWikiMeta;
   extensions: Record<string, unknown>;
 }
 
@@ -313,6 +393,21 @@ export interface SourceInstitutionEntry {
   logo_path?: string;
 }
 
+export type EnvironmentDashboardKind = "federated_odkn" | "ecosystem";
+
+export interface EnvironmentDashboardEntry {
+  id: string;
+  title: string;
+  description: string;
+  dashboard_url: string;
+  repo_url?: string | null;
+  bundle_slug?: string | null;
+  kind: EnvironmentDashboardKind;
+  institution?: string | null;
+  coverage?: string | null;
+  preview_image?: string | null;
+}
+
 export interface PortalConfig {
   site_title: string;
   site_tagline?: string;
@@ -325,6 +420,7 @@ export interface PortalConfig {
   locale: string;
   featured_concept_keys: string[];
   featured_view_keys: string[];
+  environment_dashboards?: EnvironmentDashboardEntry[];
   supporters?: SupporterEntry[];
   source_institutions?: SourceInstitutionEntry[];
   map: {
@@ -349,6 +445,10 @@ export interface ExternalFederationNode {
   subpath?: string;
   status: "active" | "pending";
   notes?: string;
+  dashboard_url?: string | null;
+  dashboard_title?: string | null;
+  dashboard_preview?: string | null;
+  related_bundle_slug?: string | null;
 }
 
 export interface PreflightBundleResult {
@@ -410,11 +510,17 @@ export type ViewPreviewChartKind =
   | "donut"
   | "map";
 
+export type OwidMapLevel = "departamento" | "municipio";
+
 export interface ViewPreviewItem {
   view_key: string;
+  bundle_slug?: string;
+  view_path?: string;
   source_node_key: string;
   source_node_keys?: string[];
+  source_bundle_slugs?: string[];
   classification?: string | null;
+  map_level?: OwidMapLevel | null;
   status: string;
   origin?: string;
   chart_kind: ViewPreviewChartKind;
@@ -434,6 +540,178 @@ export interface ViewPreviewBundle {
   schema_version?: string;
   generated_at: string;
   items: Record<string, ViewPreviewItem>;
+}
+
+export type OwidColumnType = "number" | "string" | "temporal";
+
+export interface OwidViewColumn {
+  name: string;
+  label: string;
+  type: OwidColumnType;
+}
+
+export interface OwidViewSourceSummary {
+  producer: string;
+  title?: string;
+  url?: string;
+  periodicity?: string;
+  updated_at?: string;
+}
+
+export interface FullOwidViewPayload {
+  node_key: string;
+  bundle_slug: string;
+  view_path: string;
+  title: string;
+  subtitle: string;
+  status: string;
+  chart_kind: ViewPreviewChartKind;
+  classification?: string | null;
+  map_level?: OwidMapLevel | null;
+  unit?: string;
+  time_field?: string | null;
+  entity_field?: string | null;
+  entity_code_field?: string | null;
+  value_fields: string[];
+  columns: OwidViewColumn[];
+  rows: Array<Record<string, string | number | null>>;
+  key_insights: string[];
+  methodology_notes?: string;
+  sources_summary: OwidViewSourceSummary[];
+  source_node_keys?: string[];
+  source_bundle_slugs?: string[];
+  sql_query: string;
+}
+
+/** Direct map `node_key -> FullOwidViewPayload` stored in `packs/views-<bundle>.json` */
+export type OwidPrecomputedViewPack = Record<string, FullOwidViewPayload>;
+
+export interface GeoJsonGeometry {
+  type: "Polygon" | "MultiPolygon";
+  coordinates: number[][][] | number[][][][];
+}
+
+export interface BoliviaDepartmentProperties {
+  codigo: string;
+  codigo_ine: string;
+  nombre: string;
+  departamento: string;
+  sigla: string;
+  capital: string;
+  superficie_km2: number;
+  poblacion_2024: number;
+}
+
+export interface BoliviaMunicipalityProperties {
+  codigo: string;
+  codigo_ine: string;
+  nombre: string;
+  municipio: string;
+  codigo_departamento: string;
+  departamento: string;
+  codigo_provincia: string;
+  provincia: string;
+  poblacion_2024: number;
+}
+
+export interface BoliviaDepartmentFeature {
+  type: "Feature";
+  id: string;
+  codigo: string;
+  codigo_ine: string;
+  nombre: string;
+  sigla: string;
+  capital: string;
+  superficie_km2: number;
+  poblacion_2024: number;
+  centroid: [number, number];
+  label_xy: [number, number];
+  bbox_xy: [number, number, number, number];
+  vertex_count: number;
+  svg_path: string;
+  path: string;
+  properties: BoliviaDepartmentProperties;
+  geometry: GeoJsonGeometry;
+}
+
+export interface BoliviaMunicipalityFeature {
+  type: "Feature";
+  id: string;
+  codigo: string;
+  codigo_ine: string;
+  nombre: string;
+  codigo_departamento: string;
+  departamento: string;
+  codigo_provincia: string;
+  provincia: string;
+  poblacion_2024: number;
+  centroid: [number, number];
+  label_xy: [number, number];
+  bbox_xy: [number, number, number, number];
+  vertex_count: number;
+  svg_path: string;
+  path: string;
+  properties: BoliviaMunicipalityProperties;
+  geometry: GeoJsonGeometry;
+}
+
+export interface BoliviaCartographyCollection<L extends OwidMapLevel, F> {
+  type: "FeatureCollection";
+  schema_version: string;
+  level: L;
+  source: string;
+  source_sha256?: string;
+  crs: string;
+  bbox: [number, number, number, number];
+  view_box: string;
+  viewBox: string;
+  width: number;
+  height: number;
+  feature_count: number;
+  total_vertices: number;
+  features: F[];
+}
+
+export type BoliviaDepartamentosGeo = BoliviaCartographyCollection<
+  "departamento",
+  BoliviaDepartmentFeature
+>;
+
+export type BoliviaMunicipiosGeo = BoliviaCartographyCollection<
+  "municipio",
+  BoliviaMunicipalityFeature
+>;
+
+export type SharedEntityKind =
+  | "departamento"
+  | "municipio"
+  | "institucion"
+  | "clasificador_item";
+
+export interface SharedEntityRecord {
+  id: string;
+  classification_key: string;
+  bundle_slug: string;
+  bundle_title: string;
+  classification_path: string;
+  code: string;
+  name: string;
+  display_title: string;
+  entity_kind: SharedEntityKind;
+  type_label_es: string;
+  subtitle: string;
+  aliases: string[];
+  route: string;
+  parent_department_code?: string;
+  parent_department_name?: string;
+  parent_province_code?: string;
+  parent_province_name?: string;
+  sigla?: string;
+  capital?: string;
+  poblacion_2024?: number;
+  superficie_km2?: number;
+  sector?: string;
+  nivel?: string;
 }
 
 export type CoverageMode = "observed" | "declared";

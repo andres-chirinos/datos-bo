@@ -4,15 +4,16 @@ import { Bot, Check, Copy, ExternalLink, FileText } from "lucide-react";
 import type { CoreCatalogData } from "../lib/catalogClient";
 import { buildClientSnippets } from "../lib/mcpLinks";
 
-const DEFAULT_CATALOG_URL = "https://datos-bolivia.github.io/catalogo-datamesh";
+const DEFAULT_CATALOG_URL = "https://www.andreschirinos.com/datos-bo";
 
 interface Props {
   catalog: CoreCatalogData;
+  align?: "left" | "center";
 }
 
 type FeedbackState = { key: string; message: string } | null;
 
-export function AiQuickConnectBar({ catalog }: Props) {
+export function AiQuickConnectBar({ catalog, align = "left" }: Props) {
   const [feedback, setFeedback] = useState<FeedbackState>(null);
 
   const catalogUrl = (catalog.config.catalog_url || DEFAULT_CATALOG_URL).replace(/\/+$/, "");
@@ -31,13 +32,17 @@ export function AiQuickConnectBar({ catalog }: Props) {
 
   return (
     <div
-      className="mt-3 pt-2.5 border-t border-[var(--dm-border-subtle)] space-y-1.5"
-      aria-label="Conexión rápida con agentes de IA"
+      className="pt-2.5 border-t border-[var(--dm-border-subtle)] space-y-1.5"
+      aria-label="Conexión rápida con asistentes de inteligencia artificial"
     >
-      <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--dm-text-muted)] mr-0.5">
-          <Bot className="w-3.5 h-3.5 text-[var(--dm-interactive)]" />
-          Conectar IA:
+      <div
+        className={`flex flex-wrap items-center gap-1.5 text-xs ${
+          align === "center" ? "justify-center" : "justify-start"
+        }`}
+      >
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[var(--dm-text-muted)] mr-0.5">
+          <Bot className="w-3.5 h-3.5 text-[var(--dm-interactive)]" aria-hidden="true" />
+          Conectar IA / MCP:
         </span>
 
         {snippets.hasRemoteMcp && snippets.remoteMcpUrl && snippets.claudeWebUrl && (
@@ -49,14 +54,14 @@ export function AiQuickConnectBar({ catalog }: Props) {
               copyWithFeedback(
                 "claude",
                 snippets.remoteMcpUrl!,
-                "MCP URL copiada — pégala en Claude -> Conectores ✓"
+                "URL del conector copiada — pégala en Claude -> Conectores"
               )
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] hover:text-[var(--dm-interactive)] text-[var(--dm-primary)] font-semibold transition"
-            title="Copia la URL del servidor MCP y abre Conectores de Claude"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] hover:text-[var(--dm-interactive)] text-[var(--dm-primary)] font-semibold transition-colors"
+            title="Copia la URL del conector y abre Conectores de Claude"
           >
             <span>Claude</span>
-            <ExternalLink className="w-3 h-3 opacity-70" />
+            <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
           </a>
         )}
 
@@ -69,14 +74,14 @@ export function AiQuickConnectBar({ catalog }: Props) {
               copyWithFeedback(
                 "chatgpt",
                 snippets.remoteMcpUrl!,
-                "MCP URL copiada — pégala en ChatGPT -> Conectores ✓"
+                "URL del conector copiada — pégala en ChatGPT -> Conectores"
               )
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] hover:text-[var(--dm-interactive)] text-[var(--dm-primary)] font-semibold transition"
-            title="Copia la URL del servidor MCP y abre Conectores de ChatGPT"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] hover:text-[var(--dm-interactive)] text-[var(--dm-primary)] font-semibold transition-colors"
+            title="Copia la URL del conector y abre Conectores de ChatGPT"
           >
             <span>ChatGPT</span>
-            <ExternalLink className="w-3 h-3 opacity-70" />
+            <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
           </a>
         )}
 
@@ -89,14 +94,14 @@ export function AiQuickConnectBar({ catalog }: Props) {
               copyWithFeedback(
                 "gemini",
                 snippets.remoteMcpUrl!,
-                "MCP URL copiada — pégala en Gemini -> Conectores ✓"
+                "URL del conector copiada — pégala en Gemini -> Conectores"
               )
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] hover:text-[var(--dm-interactive)] text-[var(--dm-primary)] font-semibold transition"
-            title="Copia la URL del servidor MCP y abre Conectores de Gemini"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] hover:text-[var(--dm-interactive)] text-[var(--dm-primary)] font-semibold transition-colors"
+            title="Copia la URL del conector y abre Conectores de Gemini"
           >
             <span>Gemini</span>
-            <ExternalLink className="w-3 h-3 opacity-70" />
+            <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
           </a>
         )}
 
@@ -104,19 +109,19 @@ export function AiQuickConnectBar({ catalog }: Props) {
           <button
             type="button"
             onClick={() =>
-              copyWithFeedback("mcp", snippets.remoteMcpUrl!, "MCP URL copiada al portapapeles ✓")
+              copyWithFeedback("mcp", snippets.remoteMcpUrl!, "URL del servidor MCP copiada al portapapeles")
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] hover:text-[var(--dm-interactive)] text-[var(--dm-text-muted)] font-medium transition cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] hover:text-[var(--dm-interactive)] text-[var(--dm-text-muted)] font-medium transition-colors cursor-pointer"
             title={snippets.remoteMcpUrl}
           >
             {feedback?.key === "mcp" ? (
               <>
-                <Check className="w-3 h-3 text-emerald-600" />
-                <span>Copiado ✓</span>
+                <Check className="w-3 h-3 text-[var(--dm-success)]" aria-hidden="true" />
+                <span>MCP copiado</span>
               </>
             ) : (
               <>
-                <Copy className="w-3 h-3" />
+                <Copy className="w-3 h-3" aria-hidden="true" />
                 <span>Copiar MCP</span>
               </>
             )}
@@ -126,19 +131,19 @@ export function AiQuickConnectBar({ catalog }: Props) {
         <button
           type="button"
           onClick={() =>
-            copyWithFeedback("llms", snippets.llmsTxtUrl, "URL llms.txt copiada al portapapeles ✓")
+            copyWithFeedback("llms", snippets.llmsTxtUrl, "URL llms.txt copiada al portapapeles")
           }
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] hover:text-[var(--dm-interactive)] text-[var(--dm-text-muted)] font-medium transition cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] hover:text-[var(--dm-interactive)] text-[var(--dm-text-muted)] font-medium transition-colors cursor-pointer"
           title={snippets.llmsTxtUrl}
         >
           {feedback?.key === "llms" ? (
             <>
-              <Check className="w-3 h-3 text-emerald-600" />
-              <span>Copiado ✓</span>
+              <Check className="w-3 h-3 text-[var(--dm-success)]" aria-hidden="true" />
+              <span>Copiado</span>
             </>
           ) : (
             <>
-              <FileText className="w-3 h-3" />
+              <FileText className="w-3 h-3" aria-hidden="true" />
               <span>llms.txt</span>
             </>
           )}
@@ -146,14 +151,18 @@ export function AiQuickConnectBar({ catalog }: Props) {
 
         <Link
           to="/documentacion?tab=ia"
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--dm-interactive)]/30 bg-[var(--dm-interactive)]/5 hover:bg-[var(--dm-interactive)] hover:text-white text-[var(--dm-interactive)] font-semibold transition"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-[#bfd1f7] bg-[var(--dm-interactive-soft)] hover:bg-[var(--dm-interactive)] hover:text-white text-[var(--dm-interactive)] font-semibold transition-colors"
         >
-          <span>Cursor, VS Code, Antigravity →</span>
+          <span>Guía MCP y Python →</span>
         </Link>
       </div>
 
       {feedback && (
-        <p className="text-[11px] font-medium text-emerald-700" role="status" aria-live="polite">
+        <p
+          className="text-[11px] font-medium text-[var(--dm-success)]"
+          role="status"
+          aria-live="polite"
+        >
           {feedback.message}
         </p>
       )}

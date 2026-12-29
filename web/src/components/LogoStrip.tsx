@@ -36,7 +36,11 @@ function StripChip({
     >
       <img
         src={publicDiscoveryUrl(item.logoPath)}
-        alt={item.subtitle || item.name}
+        alt={
+          item.subtitle && item.subtitle !== item.name
+            ? `${item.name} — ${item.subtitle}`
+            : item.name
+        }
         height={28}
         onLoad={onImageLoad}
         className="h-6 sm:h-7 w-auto max-w-[112px] object-contain"

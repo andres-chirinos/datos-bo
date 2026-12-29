@@ -3,7 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import type { CatalogEdgeRow, CatalogNodeRow } from "../types/catalog";
 import { isSafeHttpUrl } from "../lib/urlSafety";
-import { describeEntityTypeEs } from "../lib/dataspaceLabels";
+import {
+  describeEntityTypeEs,
+  describePredicateEs,
+  scrubLayer1TextEs,
+} from "../lib/humanLabels";
+import { buildCanonicalNodePath } from "../lib/routing";
 
 interface Props {
   nodes: CatalogNodeRow[];
@@ -64,7 +69,9 @@ function computeClusteredLayout(
       const extId = `ext:${e.target_iri}`;
       if (!externalMap.has(extId)) {
         externalMap.set(extId, {
-          label: e.target_label || e.target_iri.replace(/^https?:\/\//, "").slice(0, 26),
+          label:
+            scrubLayer1TextEs(e.target_label) ||
+            e.target_iri.replace(/^https?:\/\//, "").slice(0, 26),
           iri: e.target_iri,
         });
       }
@@ -118,7 +125,7 @@ function computeClusteredLayout(
       const y = count === 1 && ry < 100 ? cy : cy + ry * Math.sin(angle);
       positioned.push({
         id: n.node_key,
-        label: n.title || n.concept_id,
+        label: scrubLayer1TextEs(n.title || n.concept_id) || n.concept_id,
         bundleSlug: n.bundle_slug,
         okfType: n.okf_type,
         x,
@@ -369,7 +376,21 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
                       window.open(n.externalUrl, "_blank", "noopener,noreferrer");
                     } else if (!n.isExternal) {
                       setFullscreen(false);
-                      navigate(`/concepto/${encodeURIComponent(n.id)}`);
+                      const matched = nodes.find((row) => row.node_key === n.id);
+                      if (matched) {
+                        navigate(buildCanonicalNodePath(matched));
+                      } else {
+                        const colonIdx = n.id.indexOf(":");
+                        if (colonIdx > 0) {
+                          navigate(
+                            buildCanonicalNodePath({
+                              bundle_slug: n.id.slice(0, colonIdx),
+                              concept_id: n.id.slice(colonIdx + 1),
+                              okf_type: n.okfType,
+                            })
+                          );
+                        }
+                      }
                     }
                   }}
                 >
@@ -398,7 +419,7 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
 
         {/* Hover Inspector Card */}
         {hoveredNode && (
-          <div className="absolute bottom-3 left-3 max-w-sm bg-white/95 border border-[var(--dm-border)] rounded-[3px] p-3 shadow-sm text-xs pointer-events-none space-y-1">
+          <div className="absolute bottom-3 left-3 max-w-sm bg-white/95 border border-[var(--dm-border)] rounded-[3px] p-3 text-xs pointer-events-none space-y-1">
             <div className="flex items-center gap-2">
               <span
                 className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
@@ -408,13 +429,15 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
                 {hoveredNode.label}
               </span>
             </div>
-            <div className="text-[11px] text-[var(--dm-text-muted)] font-mono">
+            <div className="text-[11px] text-[var(--dm-text-muted)]">
               {describeEntityTypeEs(hoveredNode.okfType)} · {hoveredNode.bundleSlug}
             </div>
             {hoveredEdges.length > 0 && (
-              <div className="text-[10.5px] text-[var(--dm-text-muted)] pt-1 border-t border-[var(--dm-border-subtle)]">
+              <div className="text-[10.5px] text-[var(--dm-text-muted)] pt-1 border-t border-[var(--dm-border-subtle)] tabular-nums">
                 {hoveredEdges.length} conexión(es):{" "}
-                {Array.from(new Set(hoveredEdges.map((e) => e.predicate)))
+                {Array.from(
+                  new Set(hoveredEdges.map((e) => describePredicateEs(e.predicate)))
+                )
                   .slice(0, 3)
                   .join(", ")}
               </div>
@@ -441,7 +464,7 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
             )
           )}
         </div>
-        <span>Arrastra para mover · Rueda para zoom · Clic para navegar</span>
+        <span>Arrastra para mover · Rueda para zoom · Clic para abrir ficha</span>
       </div>
     </div>
   );

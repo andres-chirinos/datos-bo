@@ -1,8 +1,148 @@
 @import "tailwindcss";
 
+@theme {
+  --font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-sans: "Lato", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Self-hosted Latin .woff2 fonts (zero external Google Fonts CDN calls) */
+@font-face {
+  font-family: "Playfair Display";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/playfair-display-latin-400-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Playfair Display";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/playfair-display-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Playfair Display";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/playfair-display-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Playfair Display";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/playfair-display-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/lato-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Lato";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/lato-latin-400-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/lato-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2");
+}
+
+:root {
+  --dm-primary: #002147;
+  --dm-primary-hover: #0b3260;
+  --dm-on-primary: #ffffff;
+  --dm-interactive: #004ac6;
+  --dm-interactive-hover: #003999;
+  --dm-interactive-soft: #eef3ff;
+  --dm-secondary: #355486;
+  --dm-accent: #b13507;
+  --dm-accent-hover: #8f2905;
+  --dm-accent-soft: #f5efe6;
+  --dm-neutral: #f2f0e9;
+  --dm-bg: #f8f7f3;
+  --dm-surface: #ffffff;
+  --dm-surface-low: #f5f3ec;
+  --dm-surface-dim: #f2f0e9;
+  --dm-surface-muted: #ebe8df;
+  --dm-border: #dcd9d0;
+  --dm-border-subtle: #eae7df;
+  --dm-text: #1c242b;
+  --dm-text-muted: #505a64;
+  --dm-text-subtle: #56606b;
+  --dm-success: #1f6b50;
+  --dm-warn: #7c4700;
+  --dm-warn-soft: #fbf3e2;
+  --dm-danger: #b13507;
+  --dm-danger-soft: #fceae5;
+  --dm-radius: 3px;
+  --dm-font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --dm-font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --dm-font-sans: "Lato", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --dm-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 @layer base {
+  main [id],
+  main textarea,
+  main input,
+  main select,
+  main button {
+    scroll-margin-top: 4.5rem;
+  }
+
+  @media (max-width: 767px) {
+    main [id],
+    main textarea,
+    main input,
+    main select,
+    main button {
+      scroll-margin-top: 6.5rem;
+    }
+  }
+
   body {
     font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
+    font-size-adjust: from-font;
     background-color: var(--dm-bg, #f8f7f3);
     color: var(--dm-text, #1c242b);
     font-feature-settings: "kern" 1, "liga" 1;
@@ -10,27 +150,46 @@
 
   h1, h2, h3 {
     font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
+    font-size-adjust: from-font;
   }
 
-  code, pre {
-    font-family: var(--dm-font-mono, ui-monospace, monospace);
+  code, pre, kbd, samp {
+    font-family: var(--dm-font-mono, "JetBrains Mono", ui-monospace, monospace);
+    font-size-adjust: from-font;
   }
+
+  table, th, td, kbd, .tabular-nums, [data-numeric] {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Native <dialog> scroll containment without mutating body overflow (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(0, 33, 71, 0.48);
 }
 
 .font-editorial {
   font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
+  font-size-adjust: from-font;
 }
 
 .font-display {
   font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
+  font-size-adjust: from-font;
 }
 
-/* Editorial paper sheet (Our World in Data / archival publication aesthetic) */
+/* Editorial paper sheet — 1px hairline border, 3px sharp radius, zero drop shadows */
 .owid-paper-sheet {
   background-color: #ffffff;
   border: 1px solid var(--dm-border, #dcd9d0);
   border-radius: 3px;
-  box-shadow: 0 1px 2px rgba(0, 33, 71, 0.04);
+  box-shadow: none;
 }
 
 .owid-grapher-frame {
@@ -38,7 +197,7 @@
   border: 1px solid var(--dm-border, #dcd9d0);
   border-top: 3px solid var(--dm-primary, #002147);
   border-radius: 2px;
-  box-shadow: 0 2px 6px rgba(0, 33, 71, 0.05);
+  box-shadow: none;
 }
 
 .owid-kicker {
@@ -83,7 +242,7 @@
 .prose-odkn p { @apply my-2.5 leading-relaxed text-[#2d3741]; }
 .prose-odkn ul { @apply list-disc pl-6 my-2.5 space-y-1 text-[#2d3741]; }
 .prose-odkn ol { @apply list-decimal pl-6 my-2.5 space-y-1 text-[#2d3741]; }
-.prose-odkn a { @apply text-[#286bbb] underline decoration-[#c7d6ec] hover:text-[#002147]; }
+.prose-odkn a { @apply text-[#004ac6] underline decoration-[#bfd1f7] hover:text-[#002147]; }
 .prose-odkn table { @apply w-full text-sm border-collapse my-4 tabular-nums; }
 .prose-odkn th { @apply text-left bg-[#f5f3ec] border-y border-[#dcd9d0] px-3 py-2 font-bold text-[#002147]; }
 .prose-odkn td { @apply border-b border-[#eae7df] px-3 py-1.5; }

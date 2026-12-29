@@ -1132,8 +1132,8 @@ export function PreprocessedPaperChart({
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="px-2.5 py-1 bg-white/95 border border-[var(--dm-border)] rounded-[2px] text-[10.5px] text-[var(--dm-text-muted)]">
             {preview?.y_title
-              ? `Serie L0 en vivo (${preview.y_title}) · abrir en Explorador`
-              : "Consulta L0 en vivo · abrir en Explorador"}
+              ? `Serie interactiva (${preview.y_title}) · disponible en gráfica completa`
+              : "Serie interactiva disponible en gráfica completa"}
           </span>
         </div>
       </div>

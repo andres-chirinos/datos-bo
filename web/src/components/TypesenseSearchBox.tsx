@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Search, Tag, X } from "lucide-react";
+import { describeEntityTypeEs, scrubLayer1TextEs } from "../lib/humanLabels";
 import type { CatalogSearchEngine } from "../lib/searchEngine";
-import { describeEntityTypeEs } from "../lib/dataspaceLabels";
 
 interface Props {
   engine: CatalogSearchEngine;
@@ -14,19 +14,18 @@ export const STATIC_THEMATIC_TAGS: ReadonlyArray<{ slug: string; label: string }
   { slug: "finanzas", label: "Finanzas" },
   { slug: "demografia", label: "Demografía" },
   { slug: "energia", label: "Energía" },
-  { slug: "geoespacial", label: "Geoespacial" },
+  { slug: "geoespacial", label: "Territorio" },
   { slug: "gobierno-digital", label: "Gobierno digital" },
   { slug: "salud", label: "Salud" },
   { slug: "seguridad", label: "Seguridad" },
   { slug: "ambiente", label: "Ambiente" },
   { slug: "educacion", label: "Educación" },
   { slug: "democracia", label: "Democracia" },
-  { slug: "crosswalk", label: "Crosswalk" },
 ];
 
 export function TypesenseSearchBox({
   engine,
-  placeholder = "Buscar indicadores, datasets, vistas o variables (ej. reservas, censo 2024, inflación)...",
+  placeholder = "Buscar gráficas, conjuntos de datos, conceptos o paquetes (ej. reservas, censo 2024, inflación)...",
 }: Props) {
   const [query, setQuery] = useState("");
   const [activeTag, setActiveTag] = useState("");
@@ -34,7 +33,6 @@ export function TypesenseSearchBox({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const navigate = useNavigate();
 
-  // Close floating match list on outside click (never on tag click!)
   useEffect(() => {
     const onPointerDown = (ev: MouseEvent) => {
       if (wrapperRef.current && !wrapperRef.current.contains(ev.target as Node)) {
@@ -66,17 +64,18 @@ export function TypesenseSearchBox({
     const params = new URLSearchParams();
     if (query.trim()) params.set("q", query.trim());
     if (activeTag) params.set("tag", activeTag);
-    navigate(`/buscador?${params.toString()}`);
+    const qs = params.toString();
+    navigate(qs ? `/catalogo?${qs}` : "/catalogo");
   };
 
   return (
     <div ref={wrapperRef} className="relative w-full text-left">
       <form onSubmit={handleSubmit}>
-        <div className="relative bg-white rounded-[3px] border border-[#bfbba9] focus-within:border-[var(--dm-primary)] focus-within:ring-2 focus-within:ring-[#002147]/15 transition-all flex items-center pl-3.5 pr-1.5 py-1.5 gap-2.5 shadow-[0_1px_2px_rgba(0,33,71,0.04)]">
-          <Search className="w-4 h-4 text-[var(--dm-text-muted)] shrink-0" />
+        <div className="relative bg-white rounded-[3px] border border-[var(--dm-border)] focus-within:border-[var(--dm-primary)] focus-within:ring-2 focus-within:ring-[#002147]/15 transition-colors flex items-center pl-3.5 pr-1.5 py-1.5 gap-2">
+          <Search className="w-4 h-4 text-[var(--dm-text-muted)] shrink-0" aria-hidden="true" />
           <input
             id="main-search-input"
-            type="text"
+            type="search"
             autoComplete="off"
             value={query}
             onChange={(e) => {
@@ -93,7 +92,7 @@ export function TypesenseSearchBox({
             onFocus={() => setListOpen(true)}
             placeholder={placeholder}
             aria-label="Buscar en Datos Bolivia"
-            className="w-full bg-transparent text-[var(--dm-text)] placeholder:text-[var(--dm-text-subtle)] focus:outline-none text-sm sm:text-[0.95rem] py-1.5"
+            className="w-full min-w-0 bg-transparent text-[var(--dm-text)] placeholder:text-[var(--dm-text-subtle)] focus:outline-none text-sm sm:text-[0.95rem] py-1.5"
           />
           {(query || activeTag) && (
             <button
@@ -104,21 +103,20 @@ export function TypesenseSearchBox({
                 setListOpen(false);
               }}
               aria-label="Limpiar búsqueda y etiqueta"
-              className="text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] p-1"
+              className="text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] p-1 cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
           <button
             type="submit"
-            className="px-4 py-2 rounded-[2px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-white text-xs font-bold uppercase tracking-wider transition-colors shrink-0"
+            className="px-4 py-2 rounded-[2px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-white text-xs font-bold uppercase tracking-wider transition-colors shrink-0 cursor-pointer"
           >
             Buscar
           </button>
         </div>
       </form>
 
-      {/* Static thematic tags — always visible with live match counts */}
       <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
         {STATIC_THEMATIC_TAGS.map((tag) => {
           const count = tagCounts[tag.slug] ?? 0;
@@ -143,11 +141,11 @@ export function TypesenseSearchBox({
                     : "bg-[var(--dm-surface-low)] text-[var(--dm-text)] border-[var(--dm-border)] hover:border-[var(--dm-interactive)] hover:bg-white"
               }`}
             >
-              <Tag className="w-3 h-3 opacity-70" />
+              <Tag className="w-3 h-3 opacity-75" aria-hidden="true" />
               <span>{tag.label}</span>
               <span
                 className={`tabular-nums ${
-                  active ? "text-blue-100" : "text-[var(--dm-text-subtle)]"
+                  active ? "text-[#dce8ff]" : "text-[var(--dm-text-subtle)]"
                 }`}
               >
                 ({count})
@@ -157,9 +155,8 @@ export function TypesenseSearchBox({
         })}
       </div>
 
-      {/* Persistent matching list whenever typing, focusing, or selecting a static tag */}
       {showMatchList && (
-        <div className="mt-2.5 rounded-[3px] border border-[#bfbba9] bg-white shadow-md overflow-hidden">
+        <div className="mt-2.5 rounded-[3px] border border-[var(--dm-border)] bg-white overflow-hidden">
           <div className="px-4 py-2 bg-[var(--dm-neutral)] border-b border-[var(--dm-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--dm-text-muted)]">
             <span className="tabular-nums">
               <strong className="text-[var(--dm-primary)]">{total}</strong> coincidencia
@@ -184,7 +181,7 @@ export function TypesenseSearchBox({
                 onClick={handleSubmit}
                 className="text-[var(--dm-interactive)] font-bold inline-flex items-center gap-1 hover:underline cursor-pointer"
               >
-                Ver todos en Buscador <ArrowRight className="w-3 h-3" />
+                Ver todos en Catálogo <ArrowRight className="w-3 h-3" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -195,7 +192,7 @@ export function TypesenseSearchBox({
                 aria-label="Cerrar listado de coincidencias"
                 className="text-[var(--dm-text-subtle)] hover:text-[var(--dm-primary)] cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -212,22 +209,22 @@ export function TypesenseSearchBox({
                   <button
                     type="button"
                     onClick={() => navigate(hit.route)}
-                    className="w-full text-left px-4 py-2.5 hover:bg-[var(--dm-surface-low)] flex items-start justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full text-left px-4 py-2.5 hover:bg-[var(--dm-surface-low)] flex items-start justify-between gap-3 transition-colors cursor-pointer min-w-0"
                   >
                     <div className="min-w-0">
                       <div className="font-editorial text-sm font-semibold text-[var(--dm-primary)] truncate">
-                        {hit.title}
+                        {scrubLayer1TextEs(hit.title)}
                       </div>
                       <div className="text-xs text-[var(--dm-text-muted)] line-clamp-1 mt-0.5">
-                        {hit.summary}
+                        {scrubLayer1TextEs(hit.summary)}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="px-2 py-0.5 rounded-[2px] bg-[var(--dm-neutral)] border border-[var(--dm-border)] text-[var(--dm-primary)] text-[11px] font-medium">
                         {describeEntityTypeEs(hit.entity_type)}
                       </span>
-                      <span className="text-[11px] text-[var(--dm-text-subtle)] font-mono">
-                        {hit.bundle_slug}
+                      <span className="text-[11px] text-[var(--dm-text-subtle)] max-w-[140px] truncate">
+                        {hit.bundle_title}
                       </span>
                     </div>
                   </button>
