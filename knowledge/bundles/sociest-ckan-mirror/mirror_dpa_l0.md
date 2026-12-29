@@ -1,7 +1,7 @@
 ---
 type: Dataset
-title: Mirror CKAN-ODKN — Departamentos INE DPA (L0 Público)
-description: Réplica abierta (Nivel L0 · TLP:CLEAR) del clasificador de 9 departamentos de Bolivia servida desde catalogo-prueba.sociest.org para validar descarga directa, contrato Table Schema y contexto LLM/MCP.
+title: Réplica CKAN — Departamentos INE DPA (Acceso Público Abierto)
+description: Réplica pública abierta del clasificador oficial de los 9 departamentos de Bolivia servida desde catalogo-prueba.sociest.org con descarga directa verificada y esquema tabular.
 status: active
 tags:
 - TLP:CLEAR
@@ -54,18 +54,18 @@ x-datos-bo:
     uri: https://github.com/datos-bolivia
 ---
 
-# Mirror CKAN-ODKN — Departamentos INE DPA (L0 Público)
+# Réplica CKAN — Departamentos INE DPA (Acceso Público Abierto)
 
-Réplica de validación en **Nivel Dataspace L0 (`PUBLIC` / `TLP:CLEAR`)** hospedada en `https://catalogo-prueba.sociest.org/dataset/datos-bo-mirror-dpa-l0`.
+Réplica verificada de datos públicos abiertos hospedada en el nodo universitario de DataUMSA / SOCIEST para el clasificador oficial de los nueve departamentos de Bolivia.
 
-## Propósito de Prueba Multinivel
+## Propósito de Verificación Interinstitucional
 
-- **Acceso en CKAN:** `private: false`, `odkn_tlp: "TLP:CLEAR"` (descarga anónima HTTP 200).
-- **Comportamiento en Datos Bolivia:** descarga directa habilitada en `datos-bo`, vistas previas tabulares permitidas y habilitado para contexto LLM/MCP (`allow_external_llm_context: true`).
-- **CKAN Dataset ID:** `7dff8212-cd94-4874-a614-a2d3fa739796`
+- **Disponibilidad en servidor CKAN:** descarga anónima abierta mediante HTTPS con verificación de integridad SHA-256.
+- **Comportamiento en Datos Bolivia:** descarga directa habilitada, vistas previas tabulares disponibles y consulta permitida desde asistentes de investigación.
+- **Identificador en catálogo CKAN:** `7dff8212-cd94-4874-a614-a2d3fa739796`
 
 ## Fuentes y Referencias Oficiales
 
-- **Mirror en vivo (CKAN-ODKN):** [datos-bo-mirror-dpa-l0 en DataUMSA / SOCIEST](https://catalogo-prueba.sociest.org/dataset/datos-bo-mirror-dpa-l0)
+- **Réplica en vivo (Catálogo CKAN):** [Departamentos INE DPA en DataUMSA / SOCIEST](https://catalogo-prueba.sociest.org/dataset/datos-bo-mirror-dpa-l0)
 - **Fuente original:** [Instituto Nacional de Estadística (INE)](https://www.ine.gob.bo)
-- **Estándar CKAN-ODKN:** [ckanext-odkn](https://github.com/andres-chirinos/ckanext-odkn)
+- **Extensión de federación CKAN:** [Repositorio oficial en GitHub](https://github.com/andres-chirinos/ckanext-odkn)

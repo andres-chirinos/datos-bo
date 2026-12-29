@@ -40,8 +40,7 @@ SELECT UPPER(TRIM(tipo)) AS tipo_archivo,
 FROM catalogo
 WHERE tipo IS NOT NULL AND TRIM(tipo) <> ''
 GROUP BY UPPER(TRIM(tipo))
-ORDER BY archivos DESC
-LIMIT 10;
+ORDER BY archivos DESC;
 ```
 
 ```vega-lite

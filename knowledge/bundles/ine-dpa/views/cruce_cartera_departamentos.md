@@ -1,7 +1,7 @@
 ---
 type: View
 title: Cruce — Cartera de Créditos per Cápita por Departamento (INE DPA × ASFI)
-description: Vista multi-dataset que combina la población departamental 2024 (INE DPA) con la cartera de créditos ASFI mediante el Crosswalk nombres_a_ine para calcular el crédito per cápita por departamento.
+description: Comparación territorial que combina la población departamental 2024 (INE) con la cartera de créditos del sistema financiero (ASFI) para calcular el saldo crediticio por habitante.
 status: active
 tags:
 - TLP:CLEAR
@@ -69,6 +69,7 @@ right_ctx AS (
   GROUP BY 1
 )
 SELECT
+  l.concepto_clave AS codigo_ine,
   l.departamento,
   COALESCE(r.cartera_millones_bob, 0) AS cartera_millones_bob,
   COALESCE(r.prestatarios, 0) AS prestatarios,

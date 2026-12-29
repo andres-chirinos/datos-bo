@@ -1,7 +1,7 @@
 ---
 type: Dataset
-title: Mirror CKAN-ODKN — Indicadores Territoriales Sintéticos (L3 Restringido)
-description: Ficha de descubrimiento solo-metadatos (Nivel L3 · NON_PUBLIC · TLP:AMBER+STRICT en CKAN) sobre un fixture sintético sin PII para validar el nivel máximo de restricción Dataspace.
+title: Réplica CKAN — Indicadores Territoriales Sintéticos (Acceso Restringido)
+description: Ficha pública de descubrimiento de metadatos sobre un conjunto sintético sin datos personales diseñado para verificar controles de acceso restringido en el servidor CKAN de DataUMSA / SOCIEST.
 status: active
 tags:
 - TLP:GREEN
@@ -16,7 +16,7 @@ x-odkn:
     sha256: 91934dad005cfae32334c395f4ba08d32b4a344ee04993a3749eb70dd241882b
     standard: tableschema/datapackage
   distributions:
-  - title: muestra_indicadores_l3.csv (acceso controlado L3 / TLP:AMBER+STRICT)
+  - title: muestra_indicadores_l3.csv (acceso restringido bajo autorización expresa)
     ref: https://catalogo-prueba.sociest.org/dataset/f181cf75-dbb0-4aa5-aba2-8df4713e6130/resource/38b355c8-148d-4569-90f5-ddd6e319b758/download/muestra_indicadores_l3.csv
     media_type: text/csv
     format: csv
@@ -46,20 +46,20 @@ x-datos-bo:
     uri: https://catalogo-prueba.sociest.org/
 ---
 
-# Mirror CKAN-ODKN — Indicadores Territoriales Sintéticos (L3 Restringido)
+# Réplica CKAN — Indicadores Territoriales Sintéticos (Acceso Restringido)
 
-Ficha de descubrimiento (**solo metadatos**, Nivel Dataspace **L3 · `NON_PUBLIC`**) correspondiente al fixture sintético `datos-bo-mirror-restricted-l3` (`private: true`, `odkn_tlp: "TLP:AMBER+STRICT"`) alojado en `catalogo-prueba.sociest.org`.
+Ficha pública de descubrimiento (**solo metadatos**) correspondiente a un conjunto de prueba de máxima restricción alojado en `catalogo-prueba.sociest.org`.
 
-> **Nota de privacidad:** el archivo alojado en el servidor CKAN contiene únicamente valores sintéticos departamentales generados para pruebas de autorización L3; no contiene datos personales (PII) ni registros reales sensibles.
+> **Nota de privacidad:** el archivo alojado en el servidor universitario contiene únicamente valores sintéticos departamentales generados para pruebas de autorización; no contiene datos personales ni registros individuales sensibles.
 
 ## Comportamiento de Gobernanza Verificado
 
-- **Servidor CKAN-ODKN:** `private: true` + `odkn_tlp: "TLP:AMBER+STRICT"` devuelve **HTTP 403 Forbidden** a clientes anónimos y requiere autorización Bearer explícita en la organización `sociest`.
-- **Compilador ODKN (`odkn catalog export`):** aplica redacción estricta de distribuciones, fija `access_tier_hint: "L3"` y `access_rights: "NON_PUBLIC"`, y suprime toda vista previa tabular.
-- **SDK `datos-bo`, Explorador y MCP:** bloqueado en modo fail-closed (`PermissionError` en `datos_bo.load()`, ausente de `llms.txt`, `join_graph.json` y herramientas MCP).
-- **CKAN Dataset ID:** `f181cf75-dbb0-4aa5-aba2-8df4713e6130`
+- **Servidor universitario CKAN:** deniega el acceso a solicitudes anónimas y exige credencial institucional expresa otorgada por la organización custodio.
+- **Publicación de metadatos:** redacta las direcciones de descarga directa, conserva únicamente la descripción estructural del esquema y suprime toda vista previa tabular.
+- **Clientes analíticos y asistentes:** bloqueado de manera estricta para descarga automatizada y excluido de herramientas de consulta para asistentes externos.
+- **Identificador en catálogo CKAN:** `f181cf75-dbb0-4aa5-aba2-8df4713e6130`
 
 ## Fuentes y Referencias Oficiales
 
-- **Portal de autorización (PDP CKAN):** [datos-bo-mirror-restricted-l3 en DataUMSA / SOCIEST](https://catalogo-prueba.sociest.org/dataset/datos-bo-mirror-restricted-l3)
-- **Estándar CKAN-ODKN:** [ckanext-odkn](https://github.com/andres-chirinos/ckanext-odkn)
+- **Portal de autorización institucional (CKAN):** [Solicitud de acceso en DataUMSA / SOCIEST](https://catalogo-prueba.sociest.org/dataset/datos-bo-mirror-restricted-l3)
+- **Extensión de federación CKAN:** [Repositorio oficial en GitHub](https://github.com/andres-chirinos/ckanext-odkn)

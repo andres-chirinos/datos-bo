@@ -1,7 +1,7 @@
 ---
 type: View
 title: Cruce Provincial — Padrón y Participación Electoral por Provincia (INE DPA × OEP 2020)
-description: Vista multi-dataset provincial (skos:exactMatch por código INE de 4 dígitos) que cruza las 113 provincias de Bolivia con las actas electorales de las Elecciones Generales 2020 (OEP).
+description: Comparación provincial por código territorial oficial de 4 dígitos que vincula las 113 provincias de Bolivia con las actas electorales de las Elecciones Generales 2020 (OEP).
 status: active
 tags:
 - TLP:CLEAR
@@ -67,8 +67,7 @@ SELECT
 FROM left_ctx l
 JOIN right_ctx r ON l.concepto_clave = r.concepto_clave
 WHERE r.inscritos > 0
-ORDER BY r.inscritos DESC
-LIMIT 15;
+ORDER BY r.inscritos DESC;
 ```
 
 ```vega-lite

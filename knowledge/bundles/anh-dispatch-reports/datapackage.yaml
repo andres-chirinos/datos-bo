@@ -1,6 +1,81 @@
 name: anh-dispatch-reports
-title: Despacho y Distribución de Combustibles (ANH Bolivia)
+title: Despacho y Distribución de Combustibles (ANH / YPFB Bolivia)
 resources:
+- name: ypfb_despachos
+  type: table
+  path: https://raw.githubusercontent.com/sociedatos/bo-combustible/f32e1a45cf029b6388926b20a96c3d11e7e37d68/data_ypfb/despachos/202649.csv
+  scheme: https
+  format: csv
+  mediatype: text/csv
+  encoding: utf-8
+  schema:
+    fields:
+    - name: fecha_captura
+      type: datetime
+      description: Marca temporal de captura del reporte público de despachos YPFB (America/La_Paz, UTC-4)
+    - name: fecha_datos
+      type: date
+      description: Fecha operativa a la que corresponden los despachos publicados por YPFB (YYYY-MM-DD)
+    - name: distrito_id
+      type: integer
+      description: Identificador numérico del distrito comercial YPFB
+    - name: distrito_codigo
+      type: string
+      description: Sigla alfabética del distrito comercial YPFB (SCZ, LPZ, CEN, ORU, POT, TAR, CHU, TRI, COB, etc.)
+    - name: distrito_nombre
+      type: string
+      description: Nombre descriptivo del distrito o zona comercial YPFB
+    - name: producto_general
+      type: string
+      description: Familia general del combustible despachado (Diesel o Gasolina)
+    - name: producto_despachado
+      type: string
+      description: Denominación comercial exacta del combustible despachado desde planta
+    - name: familia
+      type: string
+      description: Subtipo o familia técnica del carburante despachado
+    - name: familia_codigo
+      type: string
+      description: Identificador codificado de la familia técnica del combustible
+    - name: cliente
+      type: string
+      description: Razón social del cliente o entidad destinataria del despacho mayorista
+    - name: estacion
+      type: string
+      description: Nombre de la estación de servicio receptora del despacho
+    - name: placa_despacho
+      type: string
+      description: Placa de control vehicular del camión cisterna despachado
+    - name: cantidad_despachada
+      type: number
+      description: Volumen efectivamente despachado desde planta en litros
+    - name: unidad
+      type: string
+      description: Unidad de medida del volumen despachado (L)
+    - name: fecha_despacho_programado
+      type: date
+      description: Fecha inicialmente programada para el despacho de la cisterna
+    - name: fecha_despacho_efectivo
+      type: date
+      description: Fecha en la que se ejecutó el despacho efectivo en planta
+    - name: fecha_despacho_efectivo_hora
+      type: datetime
+      description: Marca temporal ISO 8601 con desplazamiento horario (-04:00) del despacho efectivo
+    - name: despacho_confirmado
+      type: boolean
+      description: Confirmación oficial de salida de planta registrada en sistema logístico YPFB
+    - name: fecha_despacho_difiere_de_programado
+      type: boolean
+      description: Indica si la fecha efectiva de despacho difiere de la fecha programada
+    - name: ambito
+      type: string
+      description: Clasificación territorial del destino (Ciudad o Provincia)
+    - name: grupo
+      type: string
+      description: Agrupación geográfica u operativa secundaria del distrito
+    - name: gps
+      type: boolean
+      description: Indica si la cisterna cuenta con dispositivo telemático satelital GPS público
 - name: anh_dispatch
   type: table
   path: https://www.kaggle.com/datasets/sociest/anh-dispatch-report/download

@@ -82,8 +82,7 @@ SELECT
   COALESCE(r.decesos_totales, 0) AS decesos_totales
 FROM left_ctx l
 INNER JOIN right_ctx r ON l.concepto_clave = r.concepto_clave
-ORDER BY l.cartera_millones_bob DESC
-LIMIT 15;
+ORDER BY l.cartera_millones_bob DESC;
 ```
 
 ```vega-lite

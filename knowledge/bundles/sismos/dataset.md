@@ -18,12 +18,12 @@ x-odkn:
     standard: tableschema/datapackage
   distributions:
   - name: sismology
-    ref: https://raw.githubusercontent.com/andres-chirinos/sismos/main/data/sismology.csv
+    ref: https://raw.githubusercontent.com/andres-chirinos/sismos/main/bundles/osc/data/sismology.csv
     media_type: text/csv
     format: csv
     title: Catálogo de eventos sísmicos de Bolivia (CSV)
   - name: sismology_parquet
-    ref: https://raw.githubusercontent.com/andres-chirinos/sismos/main/data/sismology.parquet
+    ref: https://raw.githubusercontent.com/andres-chirinos/sismos/main/bundles/osc/data/sismology.parquet
     media_type: application/vnd.apache.parquet
     format: parquet
     title: Catálogo de eventos sísmicos de Bolivia (Parquet)

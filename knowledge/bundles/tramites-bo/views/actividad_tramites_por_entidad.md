@@ -38,8 +38,7 @@ SELECT TRIM(entidad) AS entidad,
 FROM dataset
 WHERE entidad IS NOT NULL AND TRIM(entidad) <> ''
 GROUP BY TRIM(entidad)
-ORDER BY tramites_unicos DESC
-LIMIT 12;
+ORDER BY tramites_unicos DESC;
 ```
 
 ```vega-lite

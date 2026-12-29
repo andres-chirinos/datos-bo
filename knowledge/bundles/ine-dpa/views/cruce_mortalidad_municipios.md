@@ -1,7 +1,7 @@
 ---
 type: View
 title: Cruce Municipal — Defunciones Registradas por Municipio (INE DPA × SERECÍ)
-description: Vista multi-dataset municipal (skos:exactMatch por código INE de 6 dígitos) que une el clasificador oficial de 343 municipios con el registro civil de defunciones SERECÍ.
+description: Cobertura municipal por código territorial oficial de 6 dígitos que integra los municipios de Bolivia con el registro civil histórico de defunciones del SERECÍ.
 status: active
 tags:
 - TLP:CLEAR
@@ -69,8 +69,7 @@ SELECT
   r.registros_mensuales
 FROM left_ctx l
 JOIN right_ctx r ON l.concepto_clave = r.concepto_clave
-ORDER BY r.decesos_totales DESC
-LIMIT 15;
+ORDER BY r.decesos_totales DESC;
 ```
 
 ```vega-lite

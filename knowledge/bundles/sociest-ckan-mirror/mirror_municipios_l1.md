@@ -1,7 +1,7 @@
 ---
 type: Dataset
-title: Mirror CKAN-ODKN — Municipios de Bolivia INE DPA (L1 Comunidad)
-description: Réplica comunitaria (Nivel L1 · TLP:GREEN en servidor CKAN) de 343 municipios de Bolivia servida desde catalogo-prueba.sociest.org para validar acceso L1 / RESTRICTED y exclusión de contexto LLM externo.
+title: Réplica CKAN — Municipios de Bolivia INE DPA (Acceso Comunitario)
+description: Réplica de difusión comunitaria de los 343 municipios de Bolivia servida desde catalogo-prueba.sociest.org con verificación criptográfica de integridad y uso reservado a consulta humana.
 status: active
 tags:
 - TLP:GREEN
@@ -55,18 +55,18 @@ x-datos-bo:
     uri: https://github.com/datos-bolivia
 ---
 
-# Mirror CKAN-ODKN — Municipios de Bolivia (L1 Comunidad)
+# Réplica CKAN — Municipios de Bolivia (Acceso Comunitario)
 
-Réplica de validación en **Nivel Dataspace L1 (`RESTRICTED` / `TLP:GREEN` en servidor CKAN)** hospedada en `https://catalogo-prueba.sociest.org/dataset/datos-bo-mirror-municipios-l1`.
+Réplica de validación bajo régimen de difusión comunitaria hospedada en el nodo universitario de DataUMSA / SOCIEST para el padrón territorial de municipios de Bolivia.
 
-## Propósito de Prueba Multinivel
+## Propósito de Verificación Multinivel
 
-- **Acceso en CKAN:** `private: false`, `odkn_tlp: "TLP:GREEN"` (descarga pública bajo términos de comunidad, excluida del espejo estático `TLP:CLEAR`).
-- **Comportamiento en Datos Bolivia:** aparece bajo faceta `L1` / `RESTRICTED`; `datos-bo` permite la carga verificada por SHA-256, pero el servidor MCP y `llms.txt` lo excluyen en modo fail-closed (`allow_external_llm_context: false`).
-- **CKAN Dataset ID:** `a375a032-56a7-4ff9-a30d-198d5e26ac16`
+- **Disponibilidad en servidor CKAN:** descarga pública bajo condiciones de difusión comunitaria académica.
+- **Comportamiento en Datos Bolivia:** permite la carga tabular verificada por suma SHA-256 para personas investigadoras, mientras permanece excluida de índices de entrenamiento o consulta por asistentes automatizados externos.
+- **Identificador en catálogo CKAN:** `a375a032-56a7-4ff9-a30d-198d5e26ac16`
 
 ## Fuentes y Referencias Oficiales
 
-- **Mirror en vivo (CKAN-ODKN):** [datos-bo-mirror-municipios-l1 en DataUMSA / SOCIEST](https://catalogo-prueba.sociest.org/dataset/datos-bo-mirror-municipios-l1)
+- **Réplica en vivo (Catálogo CKAN):** [Municipios INE DPA en DataUMSA / SOCIEST](https://catalogo-prueba.sociest.org/dataset/datos-bo-mirror-municipios-l1)
 - **Fuente original:** [Instituto Nacional de Estadística (INE)](https://www.ine.gob.bo)
-- **Estándar CKAN-ODKN:** [ckanext-odkn](https://github.com/andres-chirinos/ckanext-odkn)
+- **Extensión de federación CKAN:** [Repositorio oficial en GitHub](https://github.com/andres-chirinos/ckanext-odkn)

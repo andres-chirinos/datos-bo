@@ -1,7 +1,7 @@
 ---
 type: View
 title: Cruce — Estaciones de Servicio por 100 mil Habitantes (INE DPA × ANH)
-description: Vista multi-dataset de cruce estricto (skos:exactMatch) entre la población departamental INE DPA y las estaciones de servicio registradas (oil-stations / ANH).
+description: Comparación departamental entre la población oficial 2024 (INE) y la infraestructura de estaciones de servicio autorizadas por la Agencia Nacional de Hidrocarburos (ANH).
 status: active
 tags:
 - TLP:CLEAR
@@ -61,6 +61,7 @@ right_ctx AS (
   GROUP BY 1
 )
 SELECT
+  l.concepto_clave AS codigo_ine,
   l.departamento,
   COALESCE(r.estaciones_servicio, 0) AS estaciones_servicio,
   l.poblacion_2024,

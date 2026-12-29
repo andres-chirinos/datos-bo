@@ -1,7 +1,7 @@
 ---
 type: Dataset
 title: Censo Nacional Agropecuario 2013 (Nodo DataUMSA / SOCIEST)
-description: Dataset agropecuario publicado en el nodo CKAN-ODKN DataUMSA (catalogo-prueba.sociest.org) con firma criptográfica DSSE Ed25519 y distribución XLSX para La Paz.
+description: Conjunto de datos agropecuario publicado en el nodo universitario CKAN de DataUMSA (catalogo-prueba.sociest.org) con verificación de firma digital Ed25519 y distribución en hoja de cálculo para La Paz.
 status: active
 tags:
 - TLP:CLEAR
@@ -47,16 +47,16 @@ x-datos-bo:
 
 # Censo Nacional Agropecuario 2013 (DataUMSA / SOCIEST)
 
-Recurso público (`TLP:CLEAR`, nivel **L0**) alojado de forma nativa en el nodo federado CKAN 2.11 + `ckanext-odkn` de DataUMSA/SOCIEST, con atestación DSSE Ed25519 y slice ODKN descargable en vivo.
+Recurso de datos públicos abiertos alojado de forma nativa en el catálogo universitario CKAN 2.11 de DataUMSA / SOCIEST, respaldado con firma digital criptográfica Ed25519 y paquete verificable descargable en vivo.
 
 ## Metadatos del Nodo Federado
 
-- **CKAN Dataset ID:** `756663ed-3b9b-4c9c-9131-f63e8c6237ca`
-- **Slice ODKN firmado:** `https://catalogo-prueba.sociest.org/odkn/v1/datasets/756663ed-3b9b-4c9c-9131-f63e8c6237ca/slice.tar.gz`
-- **SHA-256 del slice:** `5468d247b450bfb1ca58a5d9ab1dce5cb1d7f41d362de6e5dd5eb4a84da7f4aa`
+- **Identificador en catálogo CKAN:** `756663ed-3b9b-4c9c-9131-f63e8c6237ca`
+- **Paquete firmado descargable:** [Archivo comprimido verificado](https://catalogo-prueba.sociest.org/odkn/v1/datasets/756663ed-3b9b-4c9c-9131-f63e8c6237ca/slice.tar.gz)
+- **Suma de verificación SHA-256:** `5468d247b450bfb1ca58a5d9ab1dce5cb1d7f41d362de6e5dd5eb4a84da7f4aa`
 
 ## Fuentes y Referencias Oficiales
 
-- **Nodo federado CKAN-ODKN:** [Censo Nacional Agropecuario 2013 — DataUMSA](https://catalogo-prueba.sociest.org/dataset/censo-agropecuario-2013)
+- **Nodo universitario CKAN:** [Censo Nacional Agropecuario 2013 — DataUMSA](https://catalogo-prueba.sociest.org/dataset/censo-agropecuario-2013)
 - **Institución fuente:** [Instituto Nacional de Estadística (INE)](https://www.ine.gob.bo)
-- **Estándar CKAN-ODKN:** [ckanext-odkn](https://github.com/andres-chirinos/ckanext-odkn)
+- **Extensión de federación CKAN:** [Repositorio oficial en GitHub](https://github.com/andres-chirinos/ckanext-odkn)

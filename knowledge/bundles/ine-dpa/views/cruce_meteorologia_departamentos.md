@@ -1,7 +1,7 @@
 ---
 type: View
 title: Cruce — Densidad de Estaciones Meteorológicas por Superficie Departamental (INE DPA × SENAMHI)
-description: Vista multi-dataset que cruza superficie territorial departamental (INE DPA) con la red de estaciones meteorológicas SENAMHI mediante el Crosswalk nombres_a_ine.
+description: Comparación territorial que relaciona la superficie oficial en km² por departamento (INE) con la red nacional de estaciones meteorológicas del SENAMHI.
 status: active
 tags:
 - TLP:CLEAR
@@ -63,6 +63,7 @@ right_ctx AS (
   GROUP BY 1
 )
 SELECT
+  l.concepto_clave AS codigo_ine,
   l.departamento,
   COALESCE(r.estaciones, 0) AS estaciones,
   COALESCE(r.municipios_cubiertos, 0) AS municipios_cubiertos,

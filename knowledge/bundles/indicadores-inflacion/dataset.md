@@ -15,7 +15,9 @@ x-odkn:
     sha256: ea93941ae1c2b8b74a827127a40da453d5855858db14dde0f5300d91e26556d9
     standard: tableschema/datapackage
   distributions:
-  - ref: https://raw.githubusercontent.com/mauforonda/indicadores_inflacion/master/ine_ipc_nacional.csv
+  - name: ine_ipc_nacional
+    path: ine_ipc_nacional.csv
+    sha256: a415a8a466a957bbb83feb2641bf87385d1a5c02eb0f12b4d058b846d0fc8669
     media_type: text/csv
   - ref: https://raw.githubusercontent.com/mauforonda/indicadores_inflacion/master/ine_ipc_nacional_divisiones.csv
     media_type: text/csv

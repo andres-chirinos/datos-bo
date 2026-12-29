@@ -1,7 +1,7 @@
 ---
 okf_version: '0.3'
-title: Nodo Federado DataUMSA / SOCIEST (CKAN-ODKN)
-description: Nodo federado CKAN 2.11 + ckanext-odkn en catalogo-prueba.sociest.org con réplicas de prueba en niveles Dataspace L0, L1, L2 y L3.
+title: Nodo Federado DataUMSA / SOCIEST (Catálogo CKAN)
+description: Nodo universitario federado sobre CKAN 2.11 en catalogo-prueba.sociest.org con réplicas verificadas de datos públicos abiertos, acceso comunitario y fichas de acceso institucional gestionado.
 x-odkn:
   did: did:web:catalogo-prueba.sociest.org
   base_uri: https://catalogo-prueba.sociest.org/odkn
@@ -14,22 +14,22 @@ x-odkn:
     datos-gob-bo: https://datos.bo/bundles/datos-gob-bo/
 ---
 
-# Nodo Federado DataUMSA / SOCIEST (CKAN-ODKN)
+# Nodo Federado DataUMSA / SOCIEST (Catálogo CKAN)
 
-Nodo CKAN 2.11 compatible con el estándar **ODKN v0.3** mediante [`ckanext-odkn`](https://github.com/andres-chirinos/ckanext-odkn), desplegado en [catalogo-prueba.sociest.org](https://catalogo-prueba.sociest.org/) por la Sociedad Científica de Estudiantes de Estadística (SOCIEST — DataUMSA).
+Nodo universitario CKAN 2.11 interoperable con la red de datos abiertos mediante su [extensión de federación CKAN](https://github.com/andres-chirinos/ckanext-odkn), desplegado en [catalogo-prueba.sociest.org](https://catalogo-prueba.sociest.org/) por la Sociedad Científica de Estudiantes de Estadística (SOCIEST — DataUMSA).
 
-Incluye descubrimiento estándar (`/.well-known/odkn.json`), verificación de claves públicas Ed25519 (`/odkn/v1/keys/public.json`) y cuatro réplicas de referencia que cubren **todos los niveles de acceso Dataspace y FIRST TLP 2.0**:
+Incluye descubrimiento público automático, verificación de claves criptográficas Ed25519 y cinco réplicas de referencia que cubren desde datos públicos abiertos hasta fichas institucionales con acceso restringido:
 
-- [Censo Nacional Agropecuario 2013 (CKAN DataUMSA · L0)](censo_agropecuario_2013.md)
-- [Mirror Departamentos INE DPA (L0 · TLP:CLEAR · Público)](mirror_dpa_l0.md)
-- [Mirror Municipios INE DPA (L1 · TLP:GREEN · Comunidad)](mirror_municipios_l1.md)
-- [Mirror Entidades Públicas de Bolivia (L2 · TLP:AMBER · Privado Organización)](mirror_gob_l2.md)
-- [Mirror Indicadores Territoriales Sintéticos (L3 · TLP:AMBER+STRICT · Restringido)](mirror_restricted_l3.md)
+- [Censo Nacional Agropecuario 2013 (Catálogo DataUMSA · Acceso público abierto)](censo_agropecuario_2013.md)
+- [Réplica Departamentos INE DPA (Acceso público abierto)](mirror_dpa_l0.md)
+- [Réplica Municipios INE DPA (Acceso comunitario)](mirror_municipios_l1.md)
+- [Réplica Entidades Públicas de Bolivia (Acceso institucional bajo autorización)](mirror_gob_l2.md)
+- [Réplica Indicadores Territoriales Sintéticos (Acceso restringido)](mirror_restricted_l3.md)
 
-## Endpoints ODKN del Nodo
+## Puntos de Servicio del Nodo Universitario
 
-- **Descubrimiento ODKN:** [`/.well-known/odkn.json`](https://catalogo-prueba.sociest.org/.well-known/odkn.json)
-- **Estado y versión SDK:** [`/odkn/v1/status`](https://catalogo-prueba.sociest.org/odkn/v1/status)
-- **Índice de catálogo:** [`/odkn/v1/catalog/index`](https://catalogo-prueba.sociest.org/odkn/v1/catalog/index)
-- **Claves públicas DSSE Ed25519:** [`/odkn/v1/keys/public.json`](https://catalogo-prueba.sociest.org/odkn/v1/keys/public.json)
-- **Extensión de referencia:** [`ckanext-odkn`](https://github.com/andres-chirinos/ckanext-odkn)
+- **Descubrimiento público del catálogo:** [Manifiesto del nodo](https://catalogo-prueba.sociest.org/.well-known/odkn.json)
+- **Estado y versión del servicio:** [Estado operativo](https://catalogo-prueba.sociest.org/odkn/v1/status)
+- **Índice público de recursos:** [Índice de catálogo](https://catalogo-prueba.sociest.org/odkn/v1/catalog/index)
+- **Claves públicas de firma digital Ed25519:** [Registro de claves públicas](https://catalogo-prueba.sociest.org/odkn/v1/keys/public.json)
+- **Extensión de referencia para portales CKAN:** [Repositorio de extensión CKAN](https://github.com/andres-chirinos/ckanext-odkn)

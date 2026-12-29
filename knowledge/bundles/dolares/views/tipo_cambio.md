@@ -1,7 +1,7 @@
 ---
 type: View
 title: Serie Histórica de Tipo de Cambio (BOB/USD)
-description: Evolución del tipo de cambio paralelo (Binance P2P VWAP) en Bolivia sobre distribución L0.
+description: Evolución diaria del tipo de cambio referencial digital (BOB/USD, promedio ponderado por volumen y mediana) en Bolivia.
 status: active
 tags:
 - TLP:CLEAR
@@ -25,15 +25,19 @@ x-datos-bo:
 
 # Serie Histórica de Tipo de Cambio
 
-Explora la serie temporal cambiaria (VWAP Binance compra en BOB/USD) directamente en el navegador con DuckDB-WASM y Vega-Lite.
+Serie histórica diaria del tipo de cambio digital de compra (BOB por USD, promedio ponderado por volumen y cotización mediana).
 
 ```sql
 -- source: dolares:dataset
-SELECT timestamp, CAST(vwap AS DOUBLE) AS vwap, CAST(median AS DOUBLE) AS median
+SELECT
+  SUBSTR(CAST(timestamp AS VARCHAR), 1, 10) AS timestamp,
+  ROUND(AVG(TRY_CAST(vwap AS DOUBLE)), 2) AS vwap,
+  ROUND(AVG(TRY_CAST(median AS DOUBLE)), 2) AS median
 FROM dataset
-WHERE vwap IS NOT NULL
-ORDER BY timestamp DESC
-LIMIT 300;
+WHERE TRY_CAST(vwap AS DOUBLE) IS NOT NULL
+  AND timestamp IS NOT NULL
+GROUP BY 1
+ORDER BY 1 ASC;
 ```
 
 ```vega-lite

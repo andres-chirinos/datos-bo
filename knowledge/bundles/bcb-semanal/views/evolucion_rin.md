@@ -33,11 +33,16 @@ Consulta en vivo sobre el CSV público semanal del BCB.
 
 ```sql
 -- source: bcb-semanal:dataset
-SELECT fecha, tipo, CAST(valor AS DOUBLE) AS valor
+SELECT
+  SUBSTR(CAST(fecha AS VARCHAR), 1, 7) || '-01' AS fecha,
+  TRIM(CAST(tipo AS VARCHAR)) AS tipo,
+  ROUND(AVG(TRY_CAST(valor AS DOUBLE)), 2) AS valor
 FROM bcb_reservas
-WHERE valor IS NOT NULL
-ORDER BY fecha DESC
-LIMIT 500;
+WHERE TRY_CAST(valor AS DOUBLE) IS NOT NULL
+  AND fecha IS NOT NULL
+  AND LENGTH(TRIM(CAST(fecha AS VARCHAR))) >= 7
+GROUP BY 1, 2
+ORDER BY 1 ASC, 2 ASC;
 ```
 
 ```vega-lite
