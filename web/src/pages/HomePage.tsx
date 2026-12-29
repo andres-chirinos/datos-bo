@@ -10,7 +10,7 @@ import {
   Globe,
   MapPin,
 } from "lucide-react";
-import type { CoreCatalogData } from "../lib/catalogClient";
+import { publicDiscoveryUrl, type CoreCatalogData } from "../lib/catalogClient";
 import { describeEntityTypeEs, scrubLayer1TextEs } from "../lib/humanLabels";
 import { buildBundlePath, buildCanonicalNodePath } from "../lib/routing";
 import type { CatalogSearchEngine } from "../lib/searchEngine";
@@ -40,31 +40,33 @@ interface Props {
 
 const FLAGSHIP_BUNDLE_SLUGS = ["ine-dpa", "bcb-data", "obscd", "censo-2024"];
 
-const QUICK_QUERY_EXAMPLES = [
-  "Población por departamento",
-  "Inflación mensual",
-  "Municipio de La Paz",
-  "Seguridad ciudadana",
-];
-
 const ENTRY_BLOCKS: Array<{
   title: string;
   description: string;
   to: string;
   hash?: boolean;
   icon: typeof BookOpen;
+  tags: Array<{ label: string; to: string; hash?: boolean }>;
 }> = [
   {
     title: "Temas",
     description: "Catálogo completo por área temática e institución",
     to: "/catalogo",
     icon: BookOpen,
+    tags: [
+      { label: "Inflación mensual", to: "/catalogo?q=Inflaci%C3%B3n%20mensual" },
+      { label: "Seguridad ciudadana", to: "/catalogo?q=Seguridad%20ciudadana" },
+    ],
   },
   {
     title: "Territorios",
     description: "9 departamentos y 343 municipios armonizados",
     to: "/paquetes/ine-dpa",
     icon: MapPin,
+    tags: [
+      { label: "Población por departamento", to: "/catalogo?q=Poblaci%C3%B3n%20por%20departamento" },
+      { label: "Municipio de La Paz", to: "/catalogo?q=Municipio%20de%20La%20Paz" },
+    ],
   },
   {
     title: "Gráficas",
@@ -72,6 +74,10 @@ const ENTRY_BLOCKS: Array<{
     to: "#home-graficas-heading",
     hash: true,
     icon: BarChart3,
+    tags: [
+      { label: "Series históricas", to: "#home-graficas-heading", hash: true },
+      { label: "Mapas departamentales", to: "#home-graficas-heading", hash: true },
+    ],
   },
   {
     title: "Tableros",
@@ -79,6 +85,10 @@ const ENTRY_BLOCKS: Array<{
     to: "#home-tableros-heading",
     hash: true,
     icon: ExternalLink,
+    tags: [
+      { label: "Observatorios públicos", to: "#home-tableros-heading", hash: true },
+      { label: "Portales federados", to: "#home-tableros-heading", hash: true },
+    ],
   },
 ];
 
@@ -175,13 +185,22 @@ export function HomePage({ catalog, searchEngine }: Props) {
 
   return (
     <div className="space-y-12">
-      {/* BLOCK 1 — Hero Institucional & Búsqueda Abierta (full-width, strictly free of technical MCP bar) */}
+      {/* BLOCK 1 — Hero Institucional & Búsqueda Centrada (full-width, strictly free of technical MCP bar) */}
       <section aria-labelledby="hero-heading" className="space-y-6">
-        <div className="editorial-sheet px-5 sm:px-9 py-8 sm:py-10 space-y-6">
-          <div className="max-w-4xl space-y-3">
-            <div className="editorial-kicker">
-              {scrubLayer1TextEs(catalog.config.site_tagline) ||
-                "Datos públicos abiertos de Bolivia"}
+        <div className="editorial-sheet px-5 sm:px-9 py-8 sm:py-11 space-y-7">
+          <div className="max-w-3xl mx-auto text-center space-y-3">
+            <div className="inline-flex items-center justify-center gap-2.5">
+              <img
+                src={publicDiscoveryUrl("logos/datos-bolivia.jpg")}
+                alt="Logo Datos Bolivia"
+                width={44}
+                height={44}
+                className="w-11 h-11 rounded-[4px] object-cover border border-[var(--dm-border)]"
+              />
+              <div className="editorial-kicker">
+                {scrubLayer1TextEs(catalog.config.site_tagline) ||
+                  "Datos públicos abiertos de Bolivia"}
+              </div>
             </div>
             <h1
               id="hero-heading"
@@ -189,33 +208,21 @@ export function HomePage({ catalog, searchEngine }: Props) {
             >
               {catalog.config.site_title}
             </h1>
-            <p className="text-sm sm:text-base text-[var(--dm-text-muted)] max-w-3xl leading-relaxed">
+            <p className="text-sm sm:text-base text-[var(--dm-text-muted)] max-w-2xl mx-auto leading-relaxed">
               {scrubLayer1TextEs(catalog.config.site_subtitle)}
             </p>
           </div>
 
-          <div className="max-w-3xl space-y-2.5">
+          <div className="max-w-2xl mx-auto w-full">
             <TypesenseSearchBox engine={searchEngine} />
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-[var(--dm-text-muted)]">
-              <span className="font-medium text-[var(--dm-text-subtle)]">Ejemplos:</span>
-              {QUICK_QUERY_EXAMPLES.map((query) => (
-                <Link
-                  key={query}
-                  to={`/catalogo?q=${encodeURIComponent(query)}`}
-                  className="px-2.5 py-1 rounded-[3px] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-[var(--dm-primary)] transition-colors"
-                >
-                  {query}
-                </Link>
-              ))}
-            </div>
           </div>
 
-          {/* Direct entry points: Temas, Territorios, Gráficas, Tableros */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+          {/* Direct entry blocks with tags inside each block: Temas, Territorios, Gráficas, Tableros */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1">
             {ENTRY_BLOCKS.map((entry) => {
               const Icon = entry.icon;
-              const inner = (
-                <>
+              const headerInner = (
+                <div className="flex items-start gap-2.5">
                   <Icon
                     className="w-4 h-4 text-[var(--dm-primary)] shrink-0 mt-0.5"
                     aria-hidden="true"
@@ -228,18 +235,45 @@ export function HomePage({ catalog, searchEngine }: Props) {
                       {entry.description}
                     </p>
                   </div>
-                </>
+                </div>
               );
-              const cls =
-                "group rounded-[4px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] hover:bg-white hover:border-[var(--dm-primary)] px-4 py-3.5 transition-colors flex items-start gap-3";
-              return entry.hash ? (
-                <a key={entry.title} href={entry.to} className={cls}>
-                  {inner}
-                </a>
-              ) : (
-                <Link key={entry.title} to={entry.to} className={cls}>
-                  {inner}
-                </Link>
+              return (
+                <div
+                  key={entry.title}
+                  className="group rounded-[4px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] hover:bg-white hover:border-[var(--dm-primary)] p-4 transition-colors flex flex-col justify-between gap-3"
+                >
+                  {entry.hash ? (
+                    <a href={entry.to} className="block focus:outline-none">
+                      {headerInner}
+                    </a>
+                  ) : (
+                    <Link to={entry.to} className="block focus:outline-none">
+                      {headerInner}
+                    </Link>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[var(--dm-border-subtle)]">
+                    {entry.tags.map((tag) =>
+                      tag.hash ? (
+                        <a
+                          key={tag.label}
+                          href={tag.to}
+                          className="px-2 py-0.5 rounded-[3px] bg-white border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-[11px] text-[var(--dm-primary)] transition-colors"
+                        >
+                          {tag.label}
+                        </a>
+                      ) : (
+                        <Link
+                          key={tag.label}
+                          to={tag.to}
+                          className="px-2 py-0.5 rounded-[3px] bg-white border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-[11px] text-[var(--dm-primary)] transition-colors"
+                        >
+                          {tag.label}
+                        </Link>
+                      )
+                    )}
+                  </div>
+                </div>
               );
             })}
           </div>

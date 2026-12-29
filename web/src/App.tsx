@@ -11,7 +11,11 @@ import {
   useParams,
 } from "react-router-dom";
 import { Search } from "lucide-react";
-import { loadCoreCatalog, type CoreCatalogData } from "./lib/catalogClient";
+import {
+  loadCoreCatalog,
+  publicDiscoveryUrl,
+  type CoreCatalogData,
+} from "./lib/catalogClient";
 import { scrubLayer1TextEs } from "./lib/humanLabels";
 import {
   isSafeSameOriginAppPath,
@@ -368,6 +372,13 @@ export function InstitutionalBootShell() {
             to="/"
             className="order-1 flex items-center gap-2.5 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dm-primary)] rounded-[2px]"
           >
+            <img
+              src={publicDiscoveryUrl("logos/datos-bolivia.jpg")}
+              alt=""
+              width={28}
+              height={28}
+              className="w-7 h-7 rounded-[3px] object-cover border border-[var(--dm-border)] shrink-0"
+            />
             <span className="font-editorial text-lg sm:text-[1.25rem] font-semibold tracking-tight text-[var(--dm-primary)]">
               Datos Bolivia
             </span>
