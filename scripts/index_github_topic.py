@@ -11,16 +11,19 @@ suitable for automated monthly Pull Requests.
 from __future__ import annotations
 
 import argparse
+import http.cookiejar
 import importlib.util
 import json
 import math
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,6 +32,17 @@ from typing import Any
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+_DATOS_BO_SRC = REPO_ROOT / "packages" / "datos-bo" / "src"
+if _DATOS_BO_SRC.is_dir() and str(_DATOS_BO_SRC) not in sys.path:
+    sys.path.insert(0, str(_DATOS_BO_SRC))
+
+from datos_bo.catalog import (
+    _assert_public_https_url,
+    _build_canonical_netloc,
+    _parse_public_http_url,
+    _SafePublicRedirectHandler,
+)
+
 DEFAULT_TOPIC = "datos-bolivia"
 DEFAULT_EXCLUDE_REPOS = frozenset({"andres-chirinos/datos-bo"})
 CANONICAL_SUBPATHS = ("", "odkn", "knowledge", "bundles/catalogo", "data")
@@ -67,15 +81,106 @@ def normalize_github_repo(url_or_slug: str) -> str:
     return raw.lower()
 
 
+_NON_DASHBOARD_HOSTS = frozenset(
+    {"github.com", "www.github.com", "api.github.com", "raw.githubusercontent.com"}
+)
+_HTML_MARKER_RE = re.compile(r"<!doctype\s+html|<html\b|<head\b|<body\b", re.IGNORECASE)
+_FILE_EXT_RE = re.compile(
+    r"\.(?:html?|xhtml|php|aspx?|json|xml|txt|pdf|webp|png|jpe?g|svg)$",
+    re.IGNORECASE,
+)
+
+
+_INTERNAL_HOST_NAMES = frozenset({"localhost", "localhost.localdomain"})
+_INTERNAL_HOST_SUFFIXES = (".local", ".internal", ".localhost", ".lan", ".home", ".arpa")
+
+
+def normalize_dashboard_url(raw_url: str | None) -> str | None:
+    """Normalize candidate homepage / GitHub Pages URLs, rejecting non-public/internal/GitHub hosts."""
+    if not raw_url or not isinstance(raw_url, str):
+        return None
+    try:
+        parsed = _parse_public_http_url(raw_url, allow_http=True)
+    except ValueError:
+        return None
+
+    host = parsed.host
+    if (
+        host in _NON_DASHBOARD_HOSTS
+        or host in _INTERNAL_HOST_NAMES
+        or host.endswith(_INTERNAL_HOST_SUFFIXES)
+    ):
+        return None
+
+    orig_scheme = parsed.scheme
+    scheme = orig_scheme
+    path = parsed.path or "/"
+    if host in {"andreschirinos.com", "www.andreschirinos.com"}:
+        scheme = "https"
+        host = "www.andreschirinos.com"
+        last_seg = path.rsplit("/", 1)[-1]
+        if path != "/" and not path.endswith("/") and not _FILE_EXT_RE.search(last_seg):
+            path = f"{path}/"
+
+    netloc = _build_canonical_netloc(host, parsed.port, scheme=scheme, orig_scheme=orig_scheme)
+    return urllib.parse.urlunsplit((scheme, netloc, path, parsed.query, ""))
+
+
+def verify_dashboard_url(url: str, *, timeout: float = 10.0, opener: Any = None) -> str | None:
+    """Probe ``url`` via HTTP GET; return normalized HTTPS final URL iff HTTP 200 + non-empty text/html."""
+    normalized = normalize_dashboard_url(url)
+    if not normalized:
+        return None
+    if opener is None:
+        try:
+            _assert_public_https_url(normalized, allow_http=True, allow_proxy_dns=True)
+        except ValueError:
+            return None
+        active_opener = urllib.request.build_opener(
+            _SafePublicRedirectHandler(allow_http=True, allow_proxy_dns=True),
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
+        )
+    else:
+        active_opener = opener
+    req = urllib.request.Request(
+        normalized,
+        headers={
+            "User-Agent": "datos-bo-topic-indexer/1.0",
+            "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+        },
+        method="GET",
+    )
+    try:
+        with active_opener.open(req, timeout=timeout) as resp:
+            status = int(getattr(resp, "status", 200))
+            if status != 200:
+                return None
+            ctype_raw = str(resp.headers.get("Content-Type") or "")
+            media_type = ctype_raw.split(";", 1)[0].strip().lower()
+            if media_type not in {"text/html", "application/xhtml+xml"}:
+                return None
+            snippet = resp.read(16384).decode("utf-8", errors="replace").strip()
+            if not snippet or not _HTML_MARKER_RE.search(snippet):
+                return None
+            final_url = str(getattr(resp, "geturl", lambda: normalized)() or normalized)
+            final_norm = normalize_dashboard_url(final_url)
+            if final_norm is None or not final_norm.startswith("https://"):
+                return None
+            return final_norm
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return None
+
+
 def parse_frontmatter_text(text: str) -> dict[str, Any]:
     """Parse YAML frontmatter from Markdown text, returning ``{}`` if absent or invalid."""
-    if not text.startswith("---"):
+    clean = str(text or "").lstrip("\ufeff")
+    if not clean.startswith("---"):
         return {}
-    lines = text.splitlines()
+    lines = clean.splitlines()
     if not lines or lines[0].strip() != "---":
         return {}
     for idx in range(1, len(lines)):
-        if lines[idx].strip() == "---":
+        if lines[idx].strip() in ("---", "..."):
             try:
                 parsed = yaml.safe_load("\n".join(lines[1:idx]))
             except yaml.YAMLError:
@@ -179,6 +284,8 @@ class RepoCandidate:
     private: bool = False
     updated_at: str = ""
     stargazers_count: int = 0
+    homepage: str = ""
+    has_pages: bool = False
 
 
 @dataclass
@@ -299,6 +406,8 @@ class GitHubTopicClient:
                         private=bool(item.get("private")),
                         updated_at=str(item.get("updated_at") or "").strip(),
                         stargazers_count=int(item.get("stargazers_count") or 0),
+                        homepage=str(item.get("homepage") or "").strip(),
+                        has_pages=bool(item.get("has_pages")),
                     )
                 )
             if len(items) < 100:
@@ -355,6 +464,36 @@ class GitHubTopicClient:
         if status == 404:
             return None
         return body.decode("utf-8", errors="replace")
+
+    def get_pages_html_url(self, full_name: str) -> str | None:
+        payload = self._get_json(f"/repos/{full_name}/pages")
+        if not isinstance(payload, dict):
+            return None
+        raw = str(payload.get("html_url") or "").strip()
+        return raw or None
+
+
+def discover_repo_dashboard_url(
+    client: Any,
+    repo: RepoCandidate,
+    *,
+    verify_url_fn: Callable[[str], str | None] = verify_dashboard_url,
+) -> str | None:
+    """Discover and verify a repository's live HTML dashboard URL from homepage and GitHub Pages."""
+    candidates: list[str] = []
+    norm_home = normalize_dashboard_url(repo.homepage)
+    if norm_home:
+        candidates.append(norm_home)
+    get_pages = getattr(client, "get_pages_html_url", None)
+    if callable(get_pages) and repo.has_pages:
+        norm_pages = normalize_dashboard_url(get_pages(repo.full_name))
+        if norm_pages and norm_pages not in candidates:
+            candidates.append(norm_pages)
+    for cand in candidates:
+        verified = verify_url_fn(cand)
+        if verified:
+            return verified
+    return None
 
 
 def detect_odkn_subpath(
@@ -540,6 +679,33 @@ def dump_bundles_yaml(config: dict[str, Any], *, header: str = _DEFAULT_HEADER) 
     lines: list[str] = [header.rstrip("\n"), ""]
     lines.append(f"schema_version: {config.get('schema_version', 1)}")
     lines.append(f"local_dir: {_yaml_scalar(config.get('local_dir', 'knowledge/bundles'))}")
+
+    local_cfg = config.get("local")
+    if isinstance(local_cfg, dict) and local_cfg:
+        lines.append("")
+        lines.append("local:")
+        local_key_order = (
+            "expanded_bundle_slug",
+            "related_bundle_slug",
+            "repo_url",
+            "dashboard_url",
+            "dashboard_title",
+            "dashboard_preview",
+            "notes",
+        )
+        for lslug, lmeta in local_cfg.items():
+            if not isinstance(lmeta, dict):
+                continue
+            lines.append(f"  {_yaml_scalar(lslug)}:")
+            ordered_lkeys = [k for k in local_key_order if k in lmeta] + [
+                k for k in lmeta if k not in local_key_order
+            ]
+            for lk in ordered_lkeys:
+                lval = lmeta[lk]
+                if lval is None:
+                    continue
+                lines.append(f"    {lk}: {_yaml_scalar(lval)}")
+
     lines.append("")
     external = config.get("external") or []
     if not external:
@@ -547,7 +713,22 @@ def dump_bundles_yaml(config: dict[str, Any], *, header: str = _DEFAULT_HEADER) 
         return "\n".join(lines) + "\n"
 
     lines.append("external:")
-    key_order = ("id", "title", "repo", "sha", "subpath", "status", "max_size_mb", "attributions", "notes")
+    key_order = (
+        "id",
+        "title",
+        "repo",
+        "sha",
+        "subpath",
+        "status",
+        "max_size_mb",
+        "dashboard_url",
+        "dashboard_title",
+        "dashboard_preview",
+        "expanded_bundle_slug",
+        "related_bundle_slug",
+        "attributions",
+        "notes",
+    )
     for idx, entry in enumerate(external):
         if idx > 0:
             lines.append("")
@@ -555,6 +736,8 @@ def dump_bundles_yaml(config: dict[str, Any], *, header: str = _DEFAULT_HEADER) 
         ordered_keys = [k for k in key_order if k in entry] + [k for k in entry if k not in key_order]
         for key in ordered_keys:
             val = entry[key]
+            if val is None and key not in {"sha", "subpath"}:
+                continue
             prefix = "  - " if first_key else "    "
             first_key = False
             if key == "attributions" and isinstance(val, list):
@@ -610,6 +793,7 @@ def sync_topic_sources(
     refresh_existing: bool = True,
     dry_run: bool = False,
     probe_fn: Any = None,
+    verify_url_fn: Callable[[str], str | None] | None = None,
     bc: Any = None,
     odkn_cmd: list[str] | None = None,
     now_iso: str | None = None,
@@ -617,6 +801,7 @@ def sync_topic_sources(
     """Discover topic repositories, validate via ODKN, and update ``bundles.yaml``."""
     bc_mod = bc or _load_build_catalog()
     resolved_odkn_cmd = odkn_cmd or bc_mod.resolve_odkn_cmd(None)
+    resolved_verify_url = verify_url_fn or verify_dashboard_url
     raw_yaml = bundles_config_path.read_text(encoding="utf-8")
     header = _extract_leading_comments(raw_yaml)
     config = yaml.safe_load(raw_yaml) or {}
@@ -669,6 +854,17 @@ def sync_topic_sources(
             max_tlp=max_tlp,
         )
 
+    def _sync_dashboard_url(entry: dict[str, Any], repo: RepoCandidate, url: str | None) -> bool:
+        if url:
+            if entry.get("dashboard_url") != url:
+                entry["dashboard_url"] = url
+                return True
+            return False
+        if (repo.homepage or repo.has_pages) and "dashboard_url" in entry:
+            entry.pop("dashboard_url", None)
+            return True
+        return False
+
     for repo in candidates:
         repo_norm = normalize_github_repo(repo.full_name)
         if repo.private or repo.archived or (repo.fork and not include_forks) or repo_norm in excluded:
@@ -700,8 +896,15 @@ def sync_topic_sources(
                 )
                 continue
 
+            verified_dash_url = discover_repo_dashboard_url(
+                client, repo, verify_url_fn=resolved_verify_url
+            )
+
             if status == "active":
+                dash_changed = _sync_dashboard_url(existing, repo, verified_dash_url)
                 if old_sha == head_sha:
+                    if dash_changed:
+                        changed = True
                     outcomes.append(
                         RepoOutcome(
                             full_name=repo.full_name,
@@ -716,27 +919,56 @@ def sync_topic_sources(
                     )
                     continue
 
-                probe = _run_probe(bid, repo.clone_url, head_sha, configured_subpath, limit_mb)
+                detected_subpath, _fm = detect_odkn_subpath(
+                    client, repo.full_name, head_sha, preferred_subpath=configured_subpath
+                )
+                target_subpath = detected_subpath if detected_subpath is not None else configured_subpath
+                probe = _run_probe(bid, repo.clone_url, head_sha, target_subpath, limit_mb)
+
+                if not probe.ok and target_subpath == configured_subpath:
+                    for cand_sub in client.list_index_md_subpaths(repo.full_name, head_sha):
+                        if cand_sub == configured_subpath:
+                            continue
+                        idx_path = f"{cand_sub}/index.md" if cand_sub else "index.md"
+                        raw_idx = client.get_raw_file(repo.full_name, idx_path, head_sha)
+                        if raw_idx and is_odkn_bundle_frontmatter(parse_frontmatter_text(raw_idx)):
+                            alt_probe = _run_probe(bid, repo.clone_url, head_sha, cand_sub, limit_mb)
+                            if alt_probe.ok:
+                                target_subpath = cand_sub
+                                probe = alt_probe
+                                break
+
                 if probe.ok:
                     existing["sha"] = head_sha
+                    existing["subpath"] = target_subpath
                     suggested_mb = choose_size_bracket_mb(probe.size_mb, cap_mb=max_size_mb)
                     if suggested_mb > float(existing.get("max_size_mb") or 50):
                         existing["max_size_mb"] = suggested_mb
                     changed = True
+                    sub_note = (
+                        f", subpath {configured_subpath or '(raíz)'} -> {target_subpath or '(raíz)'}"
+                        if target_subpath != configured_subpath
+                        else ""
+                    )
                     outcomes.append(
                         RepoOutcome(
                             full_name=repo.full_name,
                             html_url=repo.html_url,
                             bundle_id=bid,
                             action="updated_sha",
-                            subpath=configured_subpath,
+                            subpath=target_subpath,
                             old_sha=old_sha,
                             new_sha=head_sha,
                             exported_concepts=probe.exported_concepts,
-                            reason=f"actualizado {old_sha[:7]} -> {short_sha} ({probe.exported_concepts} conceptos)",
+                            reason=(
+                                f"actualizado {old_sha[:7]} -> {short_sha} "
+                                f"({probe.exported_concepts} conceptos{sub_note})"
+                            ),
                         )
                     )
                 else:
+                    if dash_changed:
+                        changed = True
                     outcomes.append(
                         RepoOutcome(
                             full_name=repo.full_name,
@@ -752,10 +984,13 @@ def sync_topic_sources(
                 continue
 
             # Existing pending entry: re-evaluate against latest HEAD
+            dash_changed = _sync_dashboard_url(existing, repo, verified_dash_url)
             detected_subpath, fm = detect_odkn_subpath(
                 client, repo.full_name, head_sha, preferred_subpath=configured_subpath or None
             )
             if detected_subpath is None:
+                if dash_changed:
+                    changed = True
                 outcomes.append(
                     RepoOutcome(
                         full_name=repo.full_name,
@@ -798,6 +1033,8 @@ def sync_topic_sources(
                     )
                 )
             else:
+                if dash_changed:
+                    changed = True
                 new_note = (
                     f"Pendiente vía topic {topic} en commit {short_sha}: bloqueado en validación/exportación "
                     f"({probe.error_summary})."
@@ -826,12 +1063,15 @@ def sync_topic_sources(
         bid = choose_bundle_id(repo.owner, repo.name, used_ids, bc_mod._slugify_bundle_candidate)
         used_ids.add(bid)
 
+        verified_dash_url = discover_repo_dashboard_url(
+            client, repo, verify_url_fn=resolved_verify_url
+        )
         detected_subpath, fm = detect_odkn_subpath(client, repo.full_name, head_sha)
         default_title = str(fm.get("title") or repo.description or repo.name).strip()
         curator_attrs = [{"name": repo.owner, "role": "curator", "uri": repo.html_url}]
 
         if detected_subpath is None:
-            new_entry = {
+            new_entry: dict[str, Any] = {
                 "id": bid,
                 "title": default_title,
                 "repo": repo.clone_url,
@@ -845,6 +1085,8 @@ def sync_topic_sources(
                     f"sin bundle ODKN (index.md con x-odkn) detectado todavía."
                 ),
             }
+            if verified_dash_url:
+                new_entry["dashboard_url"] = verified_dash_url
             external_list.append(new_entry)
             by_repo_norm[repo_norm] = new_entry
             changed = True
@@ -878,6 +1120,8 @@ def sync_topic_sources(
                     f"{probe.exported_concepts} conceptos ODKN verificados)."
                 ),
             }
+            if verified_dash_url:
+                new_entry["dashboard_url"] = verified_dash_url
             external_list.append(new_entry)
             by_repo_norm[repo_norm] = new_entry
             changed = True
@@ -908,6 +1152,8 @@ def sync_topic_sources(
                     f"bloqueado en validación/exportación ODKN ({probe.error_summary})."
                 ),
             }
+            if verified_dash_url:
+                new_entry["dashboard_url"] = verified_dash_url
             external_list.append(new_entry)
             by_repo_norm[repo_norm] = new_entry
             changed = True

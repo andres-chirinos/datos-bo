@@ -193,6 +193,9 @@ def test_datos_bo_catalog_client_and_top_level_facade() -> None:
             "geodatos",
             "datos-abiertos-lapaz",
             "ciencia",
+            "bcb-data",
+            "seprec-data",
+            "obs-organo-judicial",
         ):
             assert any(b["bundle_slug"] == ext_slug for b in datos_bo.bundles())
     assert len(datos_bo.views()) >= 3
@@ -601,21 +604,53 @@ def test_ssrf_nat64_and_byte_cap_guards() -> None:
     blocked_urls = [
         "http://example.org/data.csv",
         "https://localhost/data.csv",
+        "https://localhost./data.csv",
+        "https://foo.localhost./data.csv",
+        "https://internal.local./data.csv",
+        "https://router.lan./data.csv",
         "https://127.0.0.1/data.csv",
+        "https://127.0.0.1./data.csv",
         "https://169.254.169.254/latest/meta-data",
         "https://10.0.0.1/internal.csv",
         "https://[::ffff:127.0.0.1]/data.csv",
         "https://224.0.0.1/multicast.csv",
         "https://[64:ff9b::127.0.0.1]/nat64.csv",
+        "https://2130706433/data.csv",
+        "https://2852039166/latest/meta-data",
+        "https://0x7f000001/data.csv",
+        "https://0177.0.0.1/data.csv",
+        "https://127.1/data.csv",
+        "https://99999999999/data.csv",
+        "https://[unclosed-ipv6/data.csv",
+        "https://example.org:99999/data.csv",
+        "https://example.org:0/data.csv",
+        "https://example.org:abc/data.csv",
+        "https://example.org:/data.csv",
+        "https://./data.csv",
+        "https://../data.csv",
+        "https://.example.org/data.csv",
+        "https://intranet/data.csv",
+        "https://example.org/path with spaces.csv",
+        "https://example.org/path\r\ninjected.csv",
+        "https://example.org/path\ttab.csv",
         "https://user:pass@1.1.1.1/creds.csv",
         "javascript:alert(1)",
     ]
-    for bad in blocked_urls:
-        with pytest.raises(ValueError):
-            _assert_public_https_url(bad)
+    with patch.dict("os.environ", {"HTTPS_PROXY": "http://proxy.example.org:8080"}):
+        for bad in blocked_urls:
+            assert _is_safe_https_url(bad) is False, f"Expected _is_safe_https_url False for {bad!r}"
+            with pytest.raises(ValueError):
+                _assert_public_https_url(bad)
+            if not bad.startswith("http://"):
+                with pytest.raises(ValueError):
+                    _assert_public_https_url(bad, allow_proxy_dns=True)
 
     assert _assert_public_https_url("https://1.1.1.1/public.csv") == "https://1.1.1.1/public.csv"
+    assert _is_safe_https_url("https://1.1.1.1/public.csv") is True
+    assert _is_safe_https_url("https://[2606:4700:4700::1111]/public.csv") is True
     assert _is_safe_https_url("https://mcp-datos-bo.andreschirinos.com/mcp") is True
+    assert _is_safe_https_url("https://mcp-datos-bo.andreschirinos.com./mcp") is True
+    assert _is_safe_https_url("https://cafe.de/public.csv") is True
     assert _is_safe_https_url("https://user:pass@mcp-datos-bo.andreschirinos.com/mcp") is False
     assert _is_safe_https_url("http://mcp-datos-bo.andreschirinos.com/mcp") is False
 
@@ -705,6 +740,16 @@ def test_datos_bo_mcp_stdio_conformance() -> None:
     from datos_bo.mcp_server import DatosBoMCPServer, _serialize_bounded_json
 
     server = DatosBoMCPServer(source=COMPILED_CATALOG_DIR)
+    assert server._bundle_url("ine-dpa") == "https://www.andreschirinos.com/datos-bo/paquetes/ine-dpa"
+    assert (
+        server._concept_url("ine-dpa:departamentos")
+        == "https://www.andreschirinos.com/datos-bo/paquetes/ine-dpa/departamentos"
+    )
+    assert (
+        server._concept_url("bcb-semanal:views/evolucion_rin")
+        == "https://www.andreschirinos.com/datos-bo/paquetes/bcb-semanal/views/evolucion_rin"
+    )
+    assert "#/concepto/" not in server._concept_url("ine-dpa:crosswalks/nombres_a_ine")
 
     # 1. initialize negotiation + version fallback
     init_resp = server.handle_message(

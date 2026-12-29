@@ -7,6 +7,7 @@ import hashlib
 import io
 import ipaddress
 import json
+import math
 import os
 import re
 import socket
@@ -16,6 +17,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Mapping
+from datetime import date, datetime, time
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
 
@@ -50,16 +53,56 @@ _LABEL_COL_RE = re.compile(
 _ALIAS_COL_RE = re.compile(r"^(sigla|simbolo|alias|aliases|abreviatura)$", re.IGNORECASE)
 
 
-def _is_safe_https_url(url: str | None) -> bool:
-    """Syntactic HTTPS URL validation (no DNS lookup; rejects embedded credentials)."""
-    if not url or not isinstance(url, str):
-        return False
-    parsed = urllib.parse.urlparse(url.strip())
-    if parsed.scheme.lower() != "https" or not parsed.hostname:
-        return False
-    if parsed.username is not None or parsed.password is not None:
-        return False
-    return True
+_INTERNAL_HOST_NAMES = frozenset({"localhost", "localhost.localdomain"})
+_INTERNAL_HOST_SUFFIXES = (".local", ".internal", ".localhost", ".lan", ".home", ".arpa")
+_DNS_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_HEX_OR_INT_LABELS_RE = re.compile(r"^(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+))*$")
+
+
+class _ParsedPublicHttpUrl:
+    """Validated, canonicalized components of a public HTTP/HTTPS URL (zero DNS calls)."""
+
+    __slots__ = ("fragment", "host", "is_ip_literal", "path", "port", "query", "raw", "scheme")
+
+    def __init__(
+        self,
+        *,
+        raw: str,
+        scheme: str,
+        host: str,
+        port: int | None,
+        path: str,
+        query: str,
+        fragment: str,
+        is_ip_literal: bool,
+    ) -> None:
+        self.raw = raw
+        self.scheme = scheme
+        self.host = host
+        self.port = port
+        self.path = path
+        self.query = query
+        self.fragment = fragment
+        self.is_ip_literal = is_ip_literal
+
+
+def _build_canonical_netloc(
+    host: str,
+    port: int | None,
+    *,
+    scheme: str,
+    orig_scheme: str | None = None,
+) -> str:
+    """Rebuild URL netloc from canonical host (without trailing dot) and validated port."""
+    effective_orig = orig_scheme or scheme
+    if port is not None and (
+        (scheme == "https" and port == 443)
+        or (scheme == "http" and port == 80)
+        or (effective_orig == "http" and scheme == "https" and port == 80)
+    ):
+        port = None
+    host_part = f"[{host}]" if ":" in host else host
+    return f"{host_part}:{port}" if port is not None else host_part
 
 
 def _is_public_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -89,6 +132,132 @@ def _is_public_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool
     return True
 
 
+def _parse_public_http_url(raw_url: str, *, allow_http: bool = False) -> _ParsedPublicHttpUrl:
+    """Offline syntactic & IP-literal validation/canonicalization for public HTTP(S) URLs."""
+    if not isinstance(raw_url, str):
+        raise ValueError("Invalid URL: expected string")
+    raw = raw_url.strip()
+    if not raw:
+        raise ValueError("Invalid URL: empty string")
+    if any(ord(ch) <= 0x20 or 0x7F <= ord(ch) <= 0x9F or ch.isspace() for ch in raw):
+        raise ValueError(f"Invalid URL (whitespace or control characters): {raw_url!r}")
+    authority_and_path = raw.split("?", 1)[0].split("#", 1)[0]
+    if "\\" in authority_and_path:
+        raise ValueError(f"Invalid URL (backslash in authority/path): {raw_url!r}")
+
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+    except ValueError as exc:
+        raise ValueError(f"Invalid URL: {raw_url!r}") from exc
+
+    scheme = parsed.scheme.lower()
+    allowed_schemes = ("https", "http") if allow_http else ("https",)
+    if scheme not in allowed_schemes:
+        raise ValueError(f"esquema URL no permitido (se requiere https://): {raw_url!r}")
+    if not parsed.netloc:
+        raise ValueError(f"Invalid URL (missing host): {raw_url!r}")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise ValueError(f"credenciales embebidas en URL no permitidas: {raw_url!r}")
+    if parsed.netloc.endswith(":"):
+        raise ValueError(f"Invalid URL (empty port): {raw_url!r}")
+
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Invalid URL port: {raw_url!r}") from exc
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError(f"Invalid URL port out of range: {raw_url!r}")
+
+    raw_host = (parsed.hostname or "").strip().lower()
+    if not raw_host or "%" in raw_host or raw_host.startswith(".") or ".." in raw_host:
+        raise ValueError(f"Invalid URL hostname: {raw_url!r}")
+    had_trailing_dot = raw_host.endswith(".")
+    host = raw_host.rstrip(".")
+    if not host:
+        raise ValueError(f"Invalid URL hostname: {raw_url!r}")
+
+    if ":" not in host and not host.isascii():
+        try:
+            host = host.encode("idna").decode("ascii").lower()
+        except UnicodeError as exc:
+            raise ValueError(f"Invalid IDNA URL hostname: {raw_url!r}") from exc
+        if not host or host.startswith(".") or ".." in host:
+            raise ValueError(f"Invalid IDNA URL hostname: {raw_url!r}")
+        if host.endswith("."):
+            had_trailing_dot = True
+            host = host.rstrip(".")
+        if not host:
+            raise ValueError(f"Invalid IDNA URL hostname: {raw_url!r}")
+
+    if host in _INTERNAL_HOST_NAMES or host.endswith(_INTERNAL_HOST_SUFFIXES):
+        raise ValueError(f"host local/privado bloqueado por seguridad SSRF: {raw_url!r}")
+
+    try:
+        ip_literal: ipaddress.IPv4Address | ipaddress.IPv6Address | None = ipaddress.ip_address(
+            host.split("%", 1)[0]
+        )
+    except ValueError:
+        ip_literal = None
+
+    if ip_literal is not None:
+        if had_trailing_dot:
+            raise ValueError(f"Invalid IP literal with trailing dot: {raw_url!r}")
+        if not _is_public_ip(ip_literal):
+            raise ValueError(f"IP no pública bloqueada por seguridad SSRF ({ip_literal}): {raw_url!r}")
+        is_ip_literal = True
+    else:
+        is_ip_literal = False
+        if ":" in host:
+            raise ValueError(f"Invalid IPv6 literal in URL: {raw_url!r}")
+        if re.fullmatch(r"[0-9a-fx.]+", host):
+            try:
+                packed_v4 = socket.inet_aton(host)
+            except OSError:
+                packed_v4 = None
+            if packed_v4 is not None:
+                posix_ip = ipaddress.IPv4Address(packed_v4)
+                if not _is_public_ip(posix_ip):
+                    raise ValueError(
+                        f"IP no pública bloqueada por seguridad SSRF ({posix_ip}): {raw_url!r}"
+                    )
+                raise ValueError(
+                    f"literal IPv4 POSIX no canónico bloqueado ({host!r} -> {posix_ip}): {raw_url!r}"
+                )
+            last_label = host.rsplit(".", 1)[-1]
+            if not re.search(r"[a-z]", last_label) or _HEX_OR_INT_LABELS_RE.fullmatch(host):
+                raise ValueError(f"Invalid numeric/hex URL hostname: {raw_url!r}")
+        if "." not in host:
+            raise ValueError(f"host sin dominio público (etiqueta única) bloqueado: {raw_url!r}")
+        labels = host.split(".")
+        if len(host) > 253 or any(not _DNS_LABEL_RE.fullmatch(lbl) for lbl in labels):
+            raise ValueError(f"Invalid DNS hostname in URL: {raw_url!r}")
+        tld = labels[-1]
+        if len(tld) < 2 or not re.search(r"[a-z]", tld):
+            raise ValueError(f"Invalid TLD in URL: {raw_url!r}")
+
+    return _ParsedPublicHttpUrl(
+        raw=raw,
+        scheme=scheme,
+        host=host,
+        port=port,
+        path=parsed.path,
+        query=parsed.query,
+        fragment=parsed.fragment,
+        is_ip_literal=is_ip_literal,
+    )
+
+
+def _is_safe_https_url(url: str | None) -> bool:
+    """Syntactic HTTPS URL validation (no DNS lookup; rejects credentials, internal hosts, and non-public IPs)."""
+    if not url or not isinstance(url, str):
+        return False
+    try:
+        _parse_public_http_url(url, allow_http=False)
+    except ValueError:
+        return False
+    return True
+
+
 def _assert_public_https_url(
     url: str,
     *,
@@ -96,38 +265,19 @@ def _assert_public_https_url(
     allow_proxy_dns: bool = False,
 ) -> str:
     """Reject non-public, loopback, link-local, NAT64, or unsafe scheme URLs (SSRF guard)."""
-    parsed = urllib.parse.urlparse(url.strip())
-    scheme = parsed.scheme.lower()
-    allowed_schemes = ("https", "http") if allow_http else ("https",)
-    if scheme not in allowed_schemes:
-        raise ValueError(f"esquema URL no permitido (se requiere https://): {url!r}")
-    if parsed.username is not None or parsed.password is not None:
-        raise ValueError(f"credenciales embebidas en URL no permitidas: {url!r}")
-    host = (parsed.hostname or "").strip().lower()
-    if (
-        not host
-        or host in ("localhost", "localhost.localdomain")
-        or host.endswith((".local", ".internal", ".localhost", ".lan", ".home", ".arpa"))
-    ):
-        raise ValueError(f"host local/privado bloqueado por seguridad SSRF: {url!r}")
+    parsed = _parse_public_http_url(url, allow_http=allow_http)
+    if parsed.is_ip_literal:
+        return parsed.raw
 
-    port = parsed.port or (443 if scheme == "https" else 80)
-    try:
-        ip_direct = ipaddress.ip_address(host.strip("[]"))
-    except ValueError:
-        ip_direct = None
-
-    if ip_direct is not None:
-        if not _is_public_ip(ip_direct):
-            raise ValueError(f"IP no pública bloqueada por seguridad SSRF ({ip_direct}): {url!r}")
-        return url
+    host = parsed.host
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
 
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError as exc:
         has_proxy = bool(os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"))
         if allow_proxy_dns and has_proxy and "." in host and not host.startswith(".") and not host.endswith("."):
-            return url
+            return parsed.raw
         raise ValueError(f"no se pudo resolver DNS para {host!r}: {exc}") from exc
     if not infos:
         raise ValueError(f"DNS no devolvió direcciones para {host!r}")
@@ -140,7 +290,7 @@ def _assert_public_https_url(
             raise ValueError(f"IP inválida resuelta para {host!r}: {raw_ip!r}") from exc
         if not _is_public_ip(ip_obj):
             raise ValueError(f"IP no pública resuelta para {host!r} ({ip_obj}): {url!r}")
-    return url
+    return parsed.raw
 
 
 class _SafePublicRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -354,10 +504,54 @@ def _format_rows(rows: list[dict[str, Any]], *, fmt: str, as_df: bool) -> Any:
     raise ValueError(f"formato no soportado {fmt!r}; usa 'records', 'pandas' o 'polars'")
 
 
+def _normalize_record_value(val: Any) -> Any:
+    """Convert DuckDB / Parquet / Polars / Pandas cell values to strict RFC-8259 JSON-safe primitives."""
+    if val is None or isinstance(val, bool | int | str):
+        return val
+    if isinstance(val, float):
+        return val if math.isfinite(val) else None
+    if isinstance(val, Decimal):
+        return float(val) if val.is_finite() else None
+    if isinstance(val, datetime | date | time):
+        return val.isoformat()
+    if isinstance(val, bytes | bytearray | memoryview):
+        return bytes(val).decode("utf-8", errors="replace")
+    if isinstance(val, list):
+        return [_normalize_record_value(v) for v in val]
+    if isinstance(val, dict):
+        return {str(k): _normalize_record_value(v) for k, v in val.items()}
+    return val
+
+
+def normalize_catalog_url(raw_url: str | None) -> str:
+    """Normalize Datos Bolivia catalog URLs to canonical https://www.andreschirinos.com (Bloque 1 TLS)."""
+    raw = str(raw_url or DEFAULT_CATALOG_URL).strip().rstrip("/")
+    if not raw:
+        return DEFAULT_CATALOG_URL
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+    except ValueError:
+        return raw
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if host in ("andreschirinos.com", "www.andreschirinos.com"):
+        orig_scheme = parsed.scheme.lower() or "https"
+        netloc = _build_canonical_netloc(
+            "www.andreschirinos.com",
+            parsed.port,
+            scheme="https",
+            orig_scheme=orig_scheme,
+        )
+        path = (parsed.path or "").rstrip("/")
+        return urllib.parse.urlunsplit(("https", netloc, path, "", "")).rstrip("/")
+    return raw
+
+
 def resolve_default_catalog_source() -> str | Path:
     """Resolve default Datos Bolivia catalog source: env var -> local compiled dir -> public URL."""
     env_url = os.environ.get("DATOS_BO_CATALOG_URL", "").strip()
     if env_url:
+        if env_url.startswith(("https://", "http://")):
+            return normalize_catalog_url(env_url)
         return env_url
     parents = Path(__file__).resolve().parents
     if len(parents) > 4:
@@ -394,7 +588,7 @@ class DatosBoCatalogClient:
             else {}
         )
         if isinstance(resolved, str) and resolved.startswith(("https://", "http://")):
-            self._base_url: str | None = resolved.rstrip("/")
+            self._base_url: str | None = normalize_catalog_url(resolved)
             self._base_dir: Path | None = None
         else:
             self._base_url = None
@@ -406,6 +600,9 @@ class DatosBoCatalogClient:
         self._view_previews_cache: dict[str, Any] | None = None
         self._join_graph_cache: dict[str, Any] | None = None
         self._allowed_keys_cache: set[str] | None = None
+        self._fast_idx_key: tuple[int, int, int, bool] | None = None
+        self._fast_idx_data: dict[str, Any] = {}
+        self._cw_rows_cache: dict[tuple[str, bool, int], list[dict[str, Any]]] = {}
 
     @property
     def source_label(self) -> str:
@@ -496,6 +693,66 @@ class DatosBoCatalogClient:
             raw = self._read_bytes(entry["ndjson"], entry.get("sha256"))
             self._table_cache[name] = _parse_ndjson(raw)
         return self._table_cache[name]
+
+    def _fast_indexes(self) -> dict[str, Any]:
+        nodes_tbl = self._load_table("catalog_nodes")
+        edges_tbl = self._load_table("catalog_edges")
+        vars_tbl = self._load_table("catalog_variables")
+        key = (id(nodes_tbl), id(edges_tbl), id(vars_tbl), bool(self.enforce_llm_context))
+        if self._fast_idx_key == key:
+            return self._fast_idx_data
+
+        allowed = {str(n["node_key"]) for n in nodes_tbl if is_node_mcp_allowed(n)} if self.enforce_llm_context else None
+        nodes_by_key: dict[str, dict[str, Any]] = {}
+        nodes_by_bundle: dict[str, list[dict[str, Any]]] = {}
+        cw_nodes: list[dict[str, Any]] = []
+        for n in nodes_tbl:
+            nk = str(n.get("node_key") or "")
+            bs = str(n.get("bundle_slug") or "")
+            if nk:
+                nodes_by_key[nk] = n
+            if bs:
+                nodes_by_bundle.setdefault(bs, []).append(n)
+            if n.get("okf_type") == "Crosswalk":
+                cw_nodes.append(n)
+
+        edge_preds_by_pair: dict[tuple[str, str], list[str]] = {}
+        edge_sources_by_target: dict[str, set[str]] = {}
+        for e in edges_tbl:
+            sk = str(e.get("source_node_key") or "")
+            tk = str(e.get("target_node_key") or "")
+            pr = str(e.get("predicate") or "")
+            if sk and tk:
+                edge_preds_by_pair.setdefault((sk, tk), []).append(pr)
+                edge_sources_by_target.setdefault(tk, set()).add(sk)
+
+        vars_by_owner: dict[str, list[dict[str, Any]]] = {}
+        vars_by_cls: dict[str, list[dict[str, Any]]] = {}
+        classified_vars: list[dict[str, Any]] = []
+        for v in vars_tbl:
+            owner = str(v.get("owner_node_key") or "")
+            if allowed is not None and owner not in allowed:
+                continue
+            if owner:
+                vars_by_owner.setdefault(owner, []).append(v)
+            ck = str(v.get("classification_node_key") or "")
+            if ck:
+                vars_by_cls.setdefault(ck, []).append(v)
+                classified_vars.append(v)
+
+        self._fast_idx_data = {
+            "allowed": allowed,
+            "nodes_by_key": nodes_by_key,
+            "nodes_by_bundle": nodes_by_bundle,
+            "cw_nodes": cw_nodes,
+            "edge_preds_by_pair": edge_preds_by_pair,
+            "edge_sources_by_target": edge_sources_by_target,
+            "vars_by_owner": vars_by_owner,
+            "vars_by_cls": vars_by_cls,
+            "classified_vars": classified_vars,
+        }
+        self._fast_idx_key = key
+        return self._fast_idx_data
 
     def bundles(self) -> list[dict[str, Any]]:
         rows = list(self._load_table("bundle_summaries"))
@@ -624,13 +881,23 @@ class DatosBoCatalogClient:
 
         if entity_type != "Bundle":
             for n in self.nodes(okf_type=entity_type, bundle_slug=bundle_slug):
+                raw_nk = str(n.get("node_key") or "")
+                raw_cid = str(n.get("concept_id") or "")
+                raw_rel = re.sub(r"\.md$", "", str(n.get("rel_path") or ""), flags=re.IGNORECASE)
+                id_raw = f"{raw_nk} {raw_cid} {raw_rel}"
+                id_spaced = re.sub(r"[:/_.-]+", " ", id_raw)
+                id_f = _fold_spanish(f"{id_raw} {id_spaced}")
                 hay = _fold_spanish(
                     f"{n.get('title', '')} {n.get('summary', '')} {n.get('bundle_slug', '')} "
-                    f"{n.get('okf_type', '')} {n.get('tags_pipe', '')}"
+                    f"{n.get('okf_type', '')} {n.get('tags_pipe', '')} {id_f}"
                 )
                 if all(tok in hay for tok in tokens):
                     title_f = _fold_spanish(str(n.get("title", "")))
-                    score = 5 + sum(4 for tok in tokens if tok in title_f)
+                    score = (
+                        5
+                        + sum(4 for tok in tokens if tok in title_f)
+                        + sum(2 for tok in tokens if tok in id_f)
+                    )
                     results.append((score, {"kind": "concept", "entity_type": n.get("okf_type"), **n}))
 
         results.sort(key=lambda pair: (-pair[0], str(pair[1].get("title", ""))))
@@ -639,7 +906,9 @@ class DatosBoCatalogClient:
     def resolve_node(self, target: str) -> dict[str, Any]:
         """Resolve an exact node_key or shorthand bundle slug deterministically."""
         clean = target.strip()
-        all_nodes = self._load_table("catalog_nodes")
+        idx = self._fast_indexes()
+        nodes_by_key = idx["nodes_by_key"]
+        nodes_by_bundle = idx["nodes_by_bundle"]
 
         def _gate(node: dict[str, Any]) -> dict[str, Any]:
             if self.enforce_llm_context and not is_node_mcp_allowed(node):
@@ -650,19 +919,18 @@ class DatosBoCatalogClient:
                 )
             return node
 
-        for n in all_nodes:
-            if n.get("node_key") == clean:
-                return _gate(n)
+        if clean in nodes_by_key:
+            return _gate(nodes_by_key[clean])
 
         # Shorthand bundle slug: prefer `<slug>:dataset`, else unique Dataset/Classification in bundle
         slug = clean.replace("_", "-").lower()
-        in_bundle = [n for n in all_nodes if n.get("bundle_slug") == slug]
+        in_bundle = nodes_by_bundle.get(slug) or []
         if not in_bundle:
             raise KeyError(f"dataset o concepto no encontrado en el catálogo: {target!r}")
 
-        for n in in_bundle:
-            if n.get("node_key") == f"{slug}:dataset":
-                return _gate(n)
+        ds_key = f"{slug}:dataset"
+        if ds_key in nodes_by_key:
+            return _gate(nodes_by_key[ds_key])
 
         primary = [n for n in in_bundle if n.get("okf_type") in ("Dataset", "Classification")]
         if len(primary) == 1:
@@ -822,8 +1090,11 @@ class DatosBoCatalogClient:
                 rel = con.read_parquet(str(tmp_path))
                 if limit is not None:
                     rel = rel.limit(limit)
-                cols = rel.columns
-                return [dict(zip(cols, r, strict=False)) for r in rel.fetchall()]
+                cols = [str(c) for c in rel.columns]
+                return [
+                    {cols[i]: _normalize_record_value(r[i]) for i in range(len(cols))}
+                    for r in rel.fetchall()
+                ]
             finally:
                 con.close()
                 if tmp_path is not None:
@@ -834,7 +1105,7 @@ class DatosBoCatalogClient:
             import polars as pl
 
             df_pl = pl.read_parquet(io.BytesIO(raw), n_rows=limit) if limit is not None else pl.read_parquet(io.BytesIO(raw))
-            return df_pl.to_dicts()
+            return [{str(k): _normalize_record_value(v) for k, v in row.items()} for row in df_pl.to_dicts()]
         except ImportError:
             pass
         try:
@@ -843,7 +1114,10 @@ class DatosBoCatalogClient:
             df_pd = pd.read_parquet(io.BytesIO(raw))
             if limit is not None:
                 df_pd = df_pd.head(limit)
-            return df_pd.to_dict(orient="records")
+            return [
+                {str(k): _normalize_record_value(v) for k, v in row.items()}
+                for row in df_pd.to_dict(orient="records")
+            ]
         except ImportError as exc:
             raise ImportError(
                 'Cargar archivos .parquet requiere un motor opcional. Instala con: pip install "datos-bo[duckdb]"'
@@ -1061,7 +1335,10 @@ class DatosBoCatalogClient:
                 count = seen_cols.get(raw_col, 0) + 1
                 seen_cols[raw_col] = count
                 cols.append(raw_col if count == 1 else f"{raw_col}_{count}")
-            out_rows = [dict(zip(cols, r, strict=False)) for r in rel.fetchall()]
+            out_rows = [
+                {cols[i]: _normalize_record_value(r[i]) for i in range(len(cols))}
+                for r in rel.fetchall()
+            ]
             return _format_rows(out_rows, fmt=format, as_df=as_df)
         finally:
             con.close()
@@ -1073,12 +1350,7 @@ class DatosBoCatalogClient:
     def _predicate_for_variable(self, variable_node_key: str | None, classification_node_key: str) -> str:
         if not variable_node_key:
             return "skos:closeMatch"
-        preds = [
-            str(e.get("predicate") or "")
-            for e in self._load_table("catalog_edges")
-            if e.get("source_node_key") == variable_node_key
-            and e.get("target_node_key") == classification_node_key
-        ]
+        preds = self._fast_indexes()["edge_preds_by_pair"].get((variable_node_key, classification_node_key)) or []
         if "skos:exactMatch" in preds:
             return "skos:exactMatch"
         if "skos:closeMatch" in preds:
@@ -1095,16 +1367,15 @@ class DatosBoCatalogClient:
     ) -> dict[str, Any] | None:
         """Locate a verified Crosswalk linked to classification_node_key compatible with field_type."""
         is_numeric_col = field_type.lower() in _NUMERIC_TYPES
-        cw_nodes = [n for n in self._load_table("catalog_nodes") if n.get("okf_type") == "Crosswalk"]
+        idx = self._fast_indexes()
+        cw_nodes = idx["cw_nodes"]
         if not cw_nodes:
             return None
 
-        edges = self._load_table("catalog_edges")
-        linked_cws = {
-            str(e["source_node_key"])
-            for e in edges
-            if e.get("target_node_key") == classification_node_key
-        }
+        linked_cws = idx["edge_sources_by_target"].get(classification_node_key) or set()
+        if not linked_cws:
+            return None
+
         for cw in cw_nodes:
             if (
                 cw.get("access_tier_hint") in ("L2", "L3")
@@ -1150,18 +1421,32 @@ class DatosBoCatalogClient:
         *,
         allow_truncated_preview: bool = False,
     ) -> list[dict[str, Any]]:
+        is_bound_method = hasattr(self.load, "__func__") and hasattr(self.get_preview, "__func__")
+        nodes_id = id(self._table_cache.get("catalog_nodes")) if "catalog_nodes" in self._table_cache else 0
+        cache_key = (cw_node_key, allow_truncated_preview, nodes_id)
+        if is_bound_method and cache_key in self._cw_rows_cache:
+            return self._cw_rows_cache[cache_key]
         try:
-            return list(self.load(cw_node_key, format="records"))
+            rows = list(self.load(cw_node_key, format="records"))
+            if is_bound_method:
+                self._cw_rows_cache[cache_key] = rows
+            return rows
         except FileNotFoundError:
             prev = self.get_preview(cw_node_key)
             if prev is not None and (not prev.get("truncated") or allow_truncated_preview):
-                return self._rows_from_preview(prev)
+                rows = self._rows_from_preview(prev)
+                if is_bound_method:
+                    self._cw_rows_cache[cache_key] = rows
+                return rows
             return []
         except ValueError as exc:
             if allow_truncated_preview and "muestra truncada" in str(exc):
                 prev = self.get_preview(cw_node_key)
                 if prev is not None and prev.get("rows"):
-                    return self._rows_from_preview(prev)
+                    rows = self._rows_from_preview(prev)
+                    if is_bound_method:
+                        self._cw_rows_cache[cache_key] = rows
+                    return rows
             raise
 
     def _plan_join(
@@ -1177,9 +1462,9 @@ class DatosBoCatalogClient:
         left_key = str(left_node["node_key"])
         right_key = str(right_node["node_key"])
 
-        all_vars = self.variables(classification=on)
-        left_vars = [v for v in all_vars if v.get("owner_node_key") == left_key]
-        right_vars = [v for v in all_vars if v.get("owner_node_key") == right_key]
+        cls_vars = self._fast_indexes()["vars_by_cls"].get(on) or []
+        left_vars = [v for v in cls_vars if v.get("owner_node_key") == left_key]
+        right_vars = [v for v in cls_vars if v.get("owner_node_key") == right_key]
 
         if not left_vars:
             raise ValueError(f"{left_key!r} no tiene ninguna variable clasificada con {on!r}")
@@ -1511,9 +1796,7 @@ class DatosBoCatalogClient:
     ) -> str | None:
         """Select a primary numeric metric field excluding IDs/coordinates/calendar columns."""
         candidates: list[dict[str, Any]] = []
-        for v in self.variables():
-            if v.get("owner_node_key") != node_key:
-                continue
+        for v in self._fast_indexes()["vars_by_owner"].get(node_key) or []:
             if resource_name and v.get("resource_name") and v.get("resource_name") != resource_name:
                 continue
             fname = str(v.get("field_name") or "")
@@ -1536,11 +1819,13 @@ class DatosBoCatalogClient:
         """List all catalog datasets that share a semantic classification with target."""
         node = self.resolve_node(target)
         src_key = str(node["node_key"])
-        all_vars = self.variables(classification=on, only_classified=True)
+        idx = self._fast_indexes()
+        owner_vars = idx["vars_by_owner"].get(src_key) or []
         src_vars = [
             v
-            for v in all_vars
-            if v.get("owner_node_key") == src_key
+            for v in owner_vars
+            if v.get("classification_node_key")
+            and (on is None or v.get("classification_node_key") == on)
             and (
                 on is not None
                 or node.get("okf_type") != "Classification"
@@ -1550,7 +1835,8 @@ class DatosBoCatalogClient:
         if not src_vars:
             return []
 
-        nodes_by_key = {str(n["node_key"]): n for n in self._load_table("catalog_nodes")}
+        nodes_by_key = idx["nodes_by_key"]
+        vars_by_cls = idx["vars_by_cls"]
         suggestions: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
 
@@ -1559,9 +1845,9 @@ class DatosBoCatalogClient:
             s_pred = self._predicate_for_variable(sv.get("variable_node_key"), cls_key)
             s_cw = self._find_eligible_crosswalk(cls_key, str(sv.get("field_type") or "string")) if s_pred != "skos:exactMatch" else None
 
-            for tv in all_vars:
+            for tv in vars_by_cls.get(cls_key) or []:
                 t_key = str(tv["owner_node_key"])
-                if t_key == src_key or str(tv["classification_node_key"]) != cls_key:
+                if t_key == src_key:
                     continue
                 t_node = nodes_by_key.get(t_key, {})
                 if (

@@ -11,6 +11,7 @@ from .catalog import (
     DEFAULT_CATALOG_URL,
     DEFAULT_MAX_REMOTE_BYTES,
     DatosBoCatalogClient,
+    normalize_catalog_url,
     open_datos_bo_catalog,
     resolve_default_catalog_source,
 )
@@ -239,6 +240,7 @@ __all__ = [
     "joinable",
     "load",
     "nodes",
+    "normalize_catalog_url",
     "open_datos_bo_catalog",
     "preview",
     "resolve_default_catalog_source",

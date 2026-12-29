@@ -37,7 +37,17 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 _DATOS_BO_SRC = REPO_ROOT / "packages" / "datos-bo" / "src"
 if _DATOS_BO_SRC.is_dir() and str(_DATOS_BO_SRC) not in sys.path:
     sys.path.insert(0, str(_DATOS_BO_SRC))
+_SCRIPTS_DIR = REPO_ROOT / "scripts"
+if _SCRIPTS_DIR.is_dir() and str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from catalog_enrichment import (
+    PERIODICITY_ES,
+    canonical_node_route_path,
+    enrich_bundles_and_docs,
+    normalize_dashboard_url_https,
+    scrub_layer1_text_es,
+)
 from datos_bo.catalog import (
     DEFAULT_CATALOG_URL,
     DatosBoCatalogClient,
@@ -52,6 +62,7 @@ from datos_bo.catalog import (
     _safe_alias,
     _SafePublicRedirectHandler,
     is_node_mcp_allowed,
+    normalize_catalog_url,
 )
 
 SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -60,6 +71,7 @@ MAX_JOIN_GRAPH_PAIRS = 1500
 DEFAULT_REMOTE_MAX_BYTES = 64 * 1024 * 1024  # 64 MiB per remote tabular asset (admits cartera-creditos 46.7 MB)
 DEFAULT_REMOTE_TIMEOUT = 25.0
 MAX_PARQUET_SCAN_ROWS = 600_000
+MAX_OWID_VIEW_ROWS = 20_000
 _SQL_KEYWORDS_AFTER_FROM = frozenset(
     {"select", "lateral", "unnest", "values", "range", "generate_series", "table", "only"}
 )
@@ -390,6 +402,47 @@ def _parse_parquet_bytes_to_dicts(raw: bytes, *, max_rows: int = MAX_PARQUET_SCA
             tmp_path.unlink(missing_ok=True)
 
 
+def _resolve_local_parquet_paths(
+    source_node: dict[str, Any],
+    source_doc: dict[str, Any],
+    bundle_dirs_by_slug: dict[str, Path],
+    *,
+    preferred_table: str | None = None,
+) -> list[Path]:
+    """Return local .parquet distribution paths inside bundle_dir (supporting multi-year partitioned datasets like bo-comex)."""
+    if source_node.get("access_tier_hint") in ("L2", "L3") or source_node.get("access_rights") == "NON_PUBLIC":
+        return []
+    slug = str(source_node.get("bundle_slug") or "")
+    bdir = bundle_dirs_by_slug.get(slug)
+    if bdir is None:
+        return []
+    raw_dists = [d for d in (source_doc.get("distributions") or []) if isinstance(d, dict)]
+    dists = _prioritize_distributions(
+        raw_dists,
+        preferred_table,
+        access_descriptor=source_doc.get("access_descriptor")
+        if isinstance(source_doc.get("access_descriptor"), dict)
+        else None,
+    )
+    concept_rel = Path(str(source_node.get("rel_path") or "dataset.md"))
+    resolved_parquets: list[Path] = []
+    first_parent: Path | None = None
+    for d in dists:
+        rel_path = str(d.get("path") or "").strip()
+        if not rel_path:
+            continue
+        cand = (bdir / concept_rel.parent / rel_path).resolve()
+        if not cand.is_file():
+            cand = (bdir / rel_path.lstrip("/")).resolve()
+        if bdir.resolve() in (cand, *cand.parents) and cand.is_file() and cand.suffix.lower() == ".parquet":
+            if first_parent is None:
+                first_parent = cand.parent
+                resolved_parquets.append(cand)
+            elif cand.parent == first_parent and cand not in resolved_parquets:
+                resolved_parquets.append(cand)
+    return resolved_parquets
+
+
 def _load_source_csv_rows(
     source_node: dict[str, Any],
     source_doc: dict[str, Any],
@@ -528,6 +581,21 @@ class _TabularSourceLoader:
         self._rows_cache: dict[tuple[str, str], tuple[list[dict[str, str]], str]] = {}
         self._doc_cache: dict[str, dict[str, Any]] = {}
         self._preview_cache: dict[str, dict[str, Any]] = {}
+        self._view_exec_cache: dict[str, dict[str, Any]] = {}
+
+    def resolve_local_parquets(
+        self,
+        node: dict[str, Any],
+        *,
+        preferred_table: str | None = None,
+    ) -> list[Path]:
+        doc = self.get_doc(node)
+        return _resolve_local_parquet_paths(
+            node,
+            doc,
+            self.bundle_dirs_by_slug,
+            preferred_table=preferred_table,
+        )
 
     def get_doc(self, node: dict[str, Any]) -> dict[str, Any]:
         pack_path = str(node.get("doc_pack") or "")
@@ -728,7 +796,7 @@ def _infer_duckdb_column_cast(
 
 def _execute_view_sql_duckdb(
     sql_code: str,
-    table_specs: list[tuple[list[str], list[dict[str, str]], dict[str, Any], bool]],
+    table_specs: list[tuple[Any, ...]],
 ) -> list[dict[str, Any]] | None:
     """Execute a View's SQL query in an isolated in-memory DuckDB instance."""
     try:
@@ -740,13 +808,25 @@ def _execute_view_sql_duckdb(
     temp_paths: list[Path] = []
     registered: set[str] = set()
     try:
-        for aliases, rows, doc, all_varchar in table_specs:
+        for spec_tuple in table_specs:
+            aliases = spec_tuple[0]
+            rows = spec_tuple[1]
+            doc = spec_tuple[2]
+            all_varchar = bool(spec_tuple[3])
+            parquet_paths: list[Path] = list(spec_tuple[4] or []) if len(spec_tuple) >= 5 else []
+
             clean_aliases = [a for a in aliases if a and a not in registered]
             if not clean_aliases:
                 continue
             primary = clean_aliases[0]
             q_primary = '"' + primary.replace('"', '""') + '"'
-            if not rows:
+            if parquet_paths:
+                pq_list_sql = ", ".join("'" + str(p).replace("'", "''") + "'" for p in parquet_paths)
+                con.sql(
+                    f"CREATE OR REPLACE VIEW {q_primary} AS "
+                    f"SELECT * FROM read_parquet([{pq_list_sql}], union_by_name=true)"
+                )
+            elif not rows:
                 con.sql(f"CREATE OR REPLACE TABLE {q_primary} (empty VARCHAR); DELETE FROM {q_primary};")
             else:
                 fieldnames = list(rows[0].keys())
@@ -772,9 +852,14 @@ def _execute_view_sql_duckdb(
                     for col in fieldnames
                 )
                 escaped_path = str(tmp_path).replace("'", "''")
+                raw_tmp = f'"__raw_csv_{len(registered)}"'
+                con.sql(
+                    f"CREATE OR REPLACE TEMP TABLE {raw_tmp} AS "
+                    f"SELECT * FROM read_csv('{escaped_path}', header=true, all_varchar=true, quote='\"', escape='\"')"
+                )
                 con.sql(
                     f"CREATE OR REPLACE TABLE {q_primary} AS "
-                    f"SELECT {projections} FROM read_csv('{escaped_path}', header=true, all_varchar=true, quote='\"', escape='\"')"
+                    f"SELECT {projections} FROM {raw_tmp}"
                 )
             registered.add(primary)
             for extra in clean_aliases[1:]:
@@ -1140,6 +1225,282 @@ def _finalize_preview_entry(
     return entry
 
 
+_ISO_DEPT_TO_DPA: dict[str, str] = {
+    "BO-H": "01",
+    "BO-L": "02",
+    "BO-C": "03",
+    "BO-O": "04",
+    "BO-P": "05",
+    "BO-T": "06",
+    "BO-S": "07",
+    "BO-B": "08",
+    "BO-N": "09",
+}
+
+_CODE_STRING_COLS = frozenset(
+    {
+        "codigo_ine",
+        "codigo_ine_dep",
+        "codigo_ine_departamento",
+        "codigo_ine_municipio",
+        "ine_dpa_codigo",
+        "department_code",
+        "municipio_codigo",
+        "cod_mun",
+        "cod_ine",
+        "codigo_provincia",
+        "codigo_departamento",
+        "ambito_iso",
+    }
+)
+
+_TEMPORAL_COL_NAMES = frozenset(
+    {"fecha", "fecha_iso", "timestamp", "anio", "year", "gestion", "mes", "periodo", "date"}
+)
+
+
+def _build_dpa_territorial_resolvers() -> tuple[dict[str, str], set[str]]:
+    """Build (dept_token_to_2digit_code, valid_6digit_muni_codes) from knowledge/bundles/ine-dpa/."""
+    dpa_dir = REPO_ROOT / "knowledge" / "bundles" / "ine-dpa"
+    dept_lookup: dict[str, str] = {k.lower(): v for k, v in _ISO_DEPT_TO_DPA.items()}
+    for i in range(1, 10):
+        code2 = f"{i:02d}"
+        dept_lookup[code2] = code2
+        dept_lookup[str(i)] = code2
+
+    dep_csv = dpa_dir / "departamentos.csv"
+    if dep_csv.is_file():
+        for row in _parse_csv_bytes_to_dicts(dep_csv.read_bytes()):
+            code = str(row.get("codigo_ine") or "").strip().zfill(2)
+            if len(code) == 2 and code.isdigit():
+                for fld in ("departamento", "sigla", "capital"):
+                    tok = _fold_spanish(str(row.get(fld) or ""))
+                    if tok:
+                        dept_lookup[tok] = code
+
+    cw_csv = dpa_dir / "crosswalks" / "nombres_a_ine.csv"
+    if cw_csv.is_file():
+        for row in _parse_csv_bytes_to_dicts(cw_csv.read_bytes()):
+            src = _fold_spanish(str(row.get("source_code") or ""))
+            tgt = str(row.get("target_code") or "").strip().zfill(2)
+            if src and len(tgt) == 2 and tgt.isdigit():
+                dept_lookup[src] = tgt
+
+    muni_codes: set[str] = set()
+    mun_csv = dpa_dir / "municipios.csv"
+    if mun_csv.is_file():
+        for row in _parse_csv_bytes_to_dicts(mun_csv.read_bytes()):
+            mc = str(row.get("codigo_ine") or "").strip().zfill(6)
+            if len(mc) == 6 and mc.isdigit():
+                muni_codes.add(mc)
+    return dept_lookup, muni_codes
+
+
+def _detect_map_level_and_enrich_rows(
+    raw_rows: list[dict[str, Any]],
+    *,
+    chart_kind: str,
+    cls_key: str | None,
+    dept_lookup: dict[str, str],
+    muni_codes: set[str],
+) -> tuple[str | None, list[dict[str, Any]]]:
+    """Auto-detect map_level ('departamento' | 'municipio' | None) and enrich canonical codigo_ine on rows."""
+    if not raw_rows:
+        return None, []
+
+    cols = list(raw_rows[0].keys())
+    cols_lower = {c.lower(): c for c in cols}
+    map_level: str | None = None
+
+    muni_code_col = next(
+        (
+            cols_lower[k]
+            for k in ("codigo_ine_municipio", "municipio_codigo", "cod_mun")
+            if k in cols_lower
+        ),
+        None,
+    )
+    if cls_key == "ine-dpa:municipios" or muni_code_col is not None:
+        map_level = "municipio"
+    elif "codigo_ine" in cols_lower:
+        c_col = cols_lower["codigo_ine"]
+        samples = [
+            str(r.get(c_col) or "").strip()
+            for r in raw_rows[:50]
+            if r.get(c_col) is not None and str(r.get(c_col)).strip()
+        ]
+        if samples and all(s.isdigit() and 5 <= len(s) <= 6 for s in samples):
+            map_level = "municipio"
+        elif samples and all(s.isdigit() and 1 <= len(s) <= 2 for s in samples):
+            map_level = "departamento"
+
+    if map_level is None:
+        if (
+            chart_kind == "map"
+            or cls_key == "ine-dpa:departamentos"
+            or any(
+                k in cols_lower
+                for k in (
+                    "codigo_ine_departamento",
+                    "codigo_ine_dep",
+                    "ine_dpa_codigo",
+                    "department_code",
+                    "ambito_iso",
+                )
+            )
+        ):
+            map_level = "departamento"
+        elif "departamento" in cols_lower and "municipio" not in cols_lower and "ciudad" not in cols_lower:
+            dep_col = cols_lower["departamento"]
+            matched_depts = {
+                dept_lookup[_fold_spanish(str(r.get(dep_col) or ""))]
+                for r in raw_rows[:50]
+                if _fold_spanish(str(r.get(dep_col) or "")) in dept_lookup
+            }
+            if len(matched_depts) >= 3:
+                map_level = "departamento"
+
+    enriched: list[dict[str, Any]] = []
+    for r in raw_rows[:MAX_OWID_VIEW_ROWS]:
+        clean_row: dict[str, Any] = {}
+        for k, v in r.items():
+            kl = k.lower()
+            if v is None:
+                clean_row[k] = None
+            elif kl in _CODE_STRING_COLS or kl in _TEMPORAL_COL_NAMES:
+                s_val = str(v).strip()
+                clean_row[k] = s_val if s_val != "" else None
+            elif isinstance(v, bool | int):
+                clean_row[k] = v
+            elif isinstance(v, float):
+                clean_row[k] = round(v, 4) if math.isfinite(v) else None
+            else:
+                s_val = str(v).strip()
+                if s_val == "":
+                    clean_row[k] = None
+                elif _LEADING_ZERO_CODE_RE.match(s_val):
+                    clean_row[k] = s_val
+                elif _INTEGER_RE.match(s_val):
+                    clean_row[k] = int(s_val)
+                else:
+                    fv = _to_float(s_val)
+                    clean_row[k] = round(fv, 4) if (fv is not None and re.fullmatch(r"[+-]?\d+(?:\.\d+)?", s_val.replace(",", ""))) else s_val
+
+        if map_level == "municipio":
+            raw_mc = (
+                clean_row.get("codigo_ine")
+                or (clean_row.get(muni_code_col) if muni_code_col else None)
+                or clean_row.get("cod_ine")
+            )
+            if raw_mc is not None:
+                s_mc = str(raw_mc).strip()
+                if s_mc.isdigit():
+                    pad_mc = s_mc.zfill(6)
+                    if not muni_codes or pad_mc in muni_codes or len(pad_mc) == 6:
+                        clean_row["codigo_ine"] = pad_mc
+        elif map_level == "departamento":
+            resolved_dc: str | None = None
+            for cand_col in (
+                "codigo_ine",
+                "codigo_ine_departamento",
+                "codigo_ine_dep",
+                "ine_dpa_codigo",
+                "department_code",
+                "ambito_iso",
+                "departamento",
+            ):
+                actual_col = cols_lower.get(cand_col)
+                if not actual_col:
+                    continue
+                val = clean_row.get(actual_col)
+                if val is None:
+                    continue
+                s_v = str(val).strip()
+                if not s_v:
+                    continue
+                if s_v.isdigit() and 1 <= int(s_v) <= 9:
+                    resolved_dc = f"{int(s_v):02d}"
+                    break
+                low = s_v.lower()
+                if low in dept_lookup:
+                    resolved_dc = dept_lookup[low]
+                    break
+                folded = _fold_spanish(s_v)
+                if folded in dept_lookup:
+                    resolved_dc = dept_lookup[folded]
+                    break
+            if resolved_dc:
+                clean_row["codigo_ine"] = resolved_dc
+
+        enriched.append(clean_row)
+
+    if map_level == "departamento":
+        has_valid_code = any(
+            isinstance(r.get("codigo_ine"), str)
+            and len(r["codigo_ine"]) == 2
+            and r["codigo_ine"].isdigit()
+            and 1 <= int(r["codigo_ine"]) <= 9
+            for r in enriched
+        )
+    elif map_level == "municipio":
+        has_valid_code = any(
+            isinstance(r.get("codigo_ine"), str)
+            and len(r["codigo_ine"]) == 6
+            and r["codigo_ine"].isdigit()
+            and (not muni_codes or r["codigo_ine"] in muni_codes)
+            for r in enriched
+        )
+    else:
+        has_valid_code = False
+
+    has_lat_lon = (
+        chart_kind == "map"
+        and any(k in cols_lower for k in ("lat", "latitude"))
+        and any(k in cols_lower for k in ("lon", "lng", "longitude"))
+    )
+    if map_level is not None and not has_valid_code and not has_lat_lon:
+        map_level = None
+
+    return map_level, enriched
+
+
+def _humanize_column_label(col_name: str, explicit_titles: dict[str, str]) -> str:
+    if col_name in explicit_titles and explicit_titles[col_name].strip():
+        return explicit_titles[col_name].strip()
+    known = {
+        "codigo_ine": "Código INE",
+        "codigo_provincia": "Código provincial INE",
+        "codigo_departamento": "Código departamental INE",
+        "departamento": "Departamento",
+        "municipio": "Municipio",
+        "municipio_etiqueta": "Municipio",
+        "provincia": "Provincia",
+        "provincia_etiqueta": "Provincia",
+        "ciudad": "Ciudad",
+        "sigla": "Sigla",
+        "capital": "Capital",
+        "poblacion_2024": "Población Censo 2024",
+        "superficie_km2": "Superficie (km²)",
+        "fecha": "Fecha",
+        "timestamp": "Fecha",
+        "anio": "Año",
+        "mes": "Mes",
+    }
+    if col_name.lower() in known:
+        return known[col_name.lower()]
+    cleaned = col_name.replace("_", " ").strip()
+    return cleaned[:1].upper() + cleaned[1:] if cleaned else col_name
+
+
+def _scrub_layer1_jargon_es(text: str) -> str:
+    out = re.sub(r"\bCrosswalks?\b", "pasarela de armonización", text, flags=re.IGNORECASE)
+    out = re.sub(r"\bskos:exactMatch\b", "correspondencia exacta", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bskos:closeMatch\b", "correspondencia aproximada", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bDuckDB(?:-WASM)?\b", "motor analítico tabular", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bdistribuci[oó]n\s+L[0-3]\b", "distribución pública abierta", out, flags=re.IGNORECASE)
+    return scrub_layer1_text_es(out)
+
+
 def precompute_view_previews(
     export_dir: Path,
     bundle_dirs: list[Path],
@@ -1148,15 +1509,11 @@ def precompute_view_previews(
     clock: str,
     loader: _TabularSourceLoader | None = None,
 ) -> dict[str, Any]:
-    """Pre-process real chart data for published `type: View` cards on Inicio (0 KB WASM).
-
-    Executes single-table AND multi-table cross-dataset CTE Views with DuckDB when available,
-    admitting local CSV/Parquet assets and public L0 HTTPS distributions (when not --local-only),
-    and emits compact SVG-ready payloads for line, area, map, scatter, donut, bar, and hbar charts.
-    """
+    """Pre-process real chart data for published `type: View` cards on Inicio & /graficas (0 KB WASM)."""
     nodes = _read_ndjson(export_dir / "tables" / "catalog_nodes.ndjson")
     nodes_by_key = {str(n["node_key"]): n for n in nodes}
     data_loader = loader or _TabularSourceLoader(export_dir, bundle_dirs, local_only=local_only)
+    dept_lookup, muni_codes = _build_dpa_territorial_resolvers()
     client: DatosBoCatalogClient | None = None
 
     def _get_client() -> DatosBoCatalogClient:
@@ -1181,6 +1538,14 @@ def precompute_view_previews(
     items: dict[str, Any] = {}
     for view_node in [n for n in nodes if n.get("okf_type") == "View"]:
         vkey = str(view_node["node_key"])
+        vslug = str(view_node.get("bundle_slug") or "")
+        raw_rel = str(view_node.get("rel_path") or "").strip()
+        view_rel_no_ext = re.sub(r"\.md$", "", raw_rel, flags=re.IGNORECASE).lstrip("/") or str(
+            view_node.get("concept_id") or ""
+        ).lstrip("/")
+        if view_rel_no_ext and not view_rel_no_ext.startswith("views/"):
+            view_rel_no_ext = f"views/{view_rel_no_ext}"
+
         vdoc = data_loader.get_doc(view_node)
         blocks = vdoc.get("code_blocks") or []
         sql_code = next((str(b.get("code") or "") for b in blocks if b.get("lang") == "sql"), "")
@@ -1201,11 +1566,15 @@ def precompute_view_previews(
 
         spec = _resolve_vega_preview_spec(vega, geojson_code)
         chart_kind = spec["chart_kind"]
+        source_bundle_slugs = sorted({k.split(":", 1)[0] for k in meta["source_node_keys"] if ":" in k})
 
         base_entry: dict[str, Any] = {
             "view_key": vkey,
+            "bundle_slug": vslug,
+            "view_path": view_rel_no_ext,
             "source_node_key": src_key,
             "source_node_keys": meta["source_node_keys"],
+            "source_bundle_slugs": source_bundle_slugs,
             "chart_kind": chart_kind,
             "x_title": spec["x_title"],
             "y_title": spec["y_title"],
@@ -1214,7 +1583,21 @@ def precompute_view_previews(
             base_entry["classification"] = cls_key
 
         if not src_node or (right_key and not right_node):
+            map_level, _ = _detect_map_level_and_enrich_rows(
+                [], chart_kind=chart_kind, cls_key=cls_key, dept_lookup=dept_lookup, muni_codes=muni_codes
+            )
+            base_entry["map_level"] = map_level
             items[vkey] = {**base_entry, "status": "no_source", "series": [], "bars": []}
+            data_loader._view_exec_cache[vkey] = {
+                "rows": [],
+                "status": "no_source",
+                "origin": "no_source",
+                "map_level": map_level,
+                "spec": spec,
+                "meta": meta,
+                "vega": vega,
+                "sql_code": sql_code,
+            }
             continue
 
         ref_tables = meta["referenced_tables"]
@@ -1224,10 +1607,29 @@ def precompute_view_previews(
         if right_node is None:
             # Single-table view
             preferred_table = non_cw_tables[0] if non_cw_tables else None
-            src_rows, origin = data_loader.load_rows(src_node, preferred_table=preferred_table)
-            if not src_rows:
-                items[vkey] = {**base_entry, "status": origin, "series": [], "bars": []}
-                continue
+            src_parquets = data_loader.resolve_local_parquets(src_node, preferred_table=preferred_table)
+            if src_parquets:
+                src_rows: list[dict[str, str]] = []
+                origin = "local_parquet"
+            else:
+                src_rows, origin = data_loader.load_rows(src_node, preferred_table=preferred_table)
+                if not src_rows:
+                    map_level, _ = _detect_map_level_and_enrich_rows(
+                        [], chart_kind=chart_kind, cls_key=cls_key, dept_lookup=dept_lookup, muni_codes=muni_codes
+                    )
+                    base_entry["map_level"] = map_level
+                    items[vkey] = {**base_entry, "status": origin, "series": [], "bars": []}
+                    data_loader._view_exec_cache[vkey] = {
+                        "rows": [],
+                        "status": origin,
+                        "origin": origin,
+                        "map_level": map_level,
+                        "spec": spec,
+                        "meta": meta,
+                        "vega": vega,
+                        "sql_code": sql_code,
+                    }
+                    continue
 
             src_doc = data_loader.get_doc(src_node)
             left_aliases: list[str] = []
@@ -1235,8 +1637,8 @@ def precompute_view_previews(
                 if a and a not in left_aliases:
                     left_aliases.append(a)
 
-            single_specs: list[tuple[list[str], list[dict[str, str]], dict[str, Any], bool]] = [
-                (left_aliases, src_rows, src_doc, False)
+            single_specs: list[tuple[Any, ...]] = [
+                (left_aliases, src_rows, src_doc, False, src_parquets)
             ]
             if cw_tables:
                 cw_key = meta["cw_generic_key"] or meta["cw_left_key"] or meta["cw_right_key"]
@@ -1249,7 +1651,15 @@ def precompute_view_previews(
                     single_specs.append((cw_tables, cw_rows, cw_doc, True))
 
             exec_rows = _execute_view_sql_duckdb(sql_code, single_specs)
-            chart_rows: list[dict[str, Any]] = exec_rows if exec_rows is not None else src_rows
+            chart_rows: list[dict[str, Any]] = exec_rows if exec_rows is not None else list(src_rows)
+            map_level, enriched_rows = _detect_map_level_and_enrich_rows(
+                chart_rows,
+                chart_kind=chart_kind,
+                cls_key=cls_key,
+                dept_lookup=dept_lookup,
+                muni_codes=muni_codes,
+            )
+            base_entry["map_level"] = map_level
             extracted = _extract_chart_preview_from_rows(
                 chart_rows,
                 chart_kind=chart_kind,
@@ -1264,12 +1674,23 @@ def precompute_view_previews(
                 theta_title=spec["theta_title"],
                 geojson_code=geojson_code,
             )
-            items[vkey] = _finalize_preview_entry(
+            final_entry = _finalize_preview_entry(
                 base_entry,
                 extracted,
                 origin=origin,
                 size_title=spec["size_title"],
             )
+            items[vkey] = final_entry
+            data_loader._view_exec_cache[vkey] = {
+                "rows": enriched_rows,
+                "status": final_entry["status"],
+                "origin": origin,
+                "map_level": map_level,
+                "spec": spec,
+                "meta": meta,
+                "vega": vega,
+                "sql_code": sql_code,
+            }
             continue
 
         # Multi-table cross-dataset view (left + right + optional crosswalks)
@@ -1310,22 +1731,48 @@ def precompute_view_previews(
                 if right_res:
                     right_pref = right_res
 
-        left_rows, left_origin = data_loader.load_rows(src_node, preferred_table=left_pref)
-        right_rows, right_origin = data_loader.load_rows(right_node, preferred_table=right_pref)
-        if not left_rows or not right_rows:
+        left_parquets = data_loader.resolve_local_parquets(src_node, preferred_table=left_pref)
+        if left_parquets:
+            left_rows: list[dict[str, str]] = []
+            left_origin = "local_parquet"
+        else:
+            left_rows, left_origin = data_loader.load_rows(src_node, preferred_table=left_pref)
+
+        right_parquets = data_loader.resolve_local_parquets(right_node, preferred_table=right_pref)
+        if right_parquets:
+            right_rows: list[dict[str, str]] = []
+            right_origin = "local_parquet"
+        else:
+            right_rows, right_origin = data_loader.load_rows(right_node, preferred_table=right_pref)
+
+        if (not left_parquets and not left_rows) or (not right_parquets and not right_rows):
             missing_status = (
                 "restricted"
                 if "restricted" in (left_origin, right_origin)
                 else "remote_deferred"
             )
+            map_level, _ = _detect_map_level_and_enrich_rows(
+                [], chart_kind=chart_kind, cls_key=cls_key, dept_lookup=dept_lookup, muni_codes=muni_codes
+            )
+            base_entry["map_level"] = map_level
             items[vkey] = {**base_entry, "status": missing_status, "series": [], "bars": []}
+            data_loader._view_exec_cache[vkey] = {
+                "rows": [],
+                "status": missing_status,
+                "origin": missing_status,
+                "map_level": map_level,
+                "spec": spec,
+                "meta": meta,
+                "vega": vega,
+                "sql_code": sql_code,
+            }
             continue
 
         left_aliases = list(dict.fromkeys([*left_tbl_names, l_slug_alias]))
         right_aliases = list(dict.fromkeys([*right_tbl_names, r_slug_alias]))
-        table_specs: list[tuple[list[str], list[dict[str, str]], dict[str, Any], bool]] = [
-            (left_aliases, left_rows, data_loader.get_doc(src_node), False),
-            (right_aliases, right_rows, data_loader.get_doc(right_node), False),
+        table_specs: list[tuple[Any, ...]] = [
+            (left_aliases, left_rows, data_loader.get_doc(src_node), False, left_parquets),
+            (right_aliases, right_rows, data_loader.get_doc(right_node), False, right_parquets),
         ]
 
         if cw_tables:
@@ -1338,7 +1785,6 @@ def precompute_view_previews(
                         cw_left_key = str(plan_for_view["left_crosswalk"]["crosswalk_node_key"])
                     if not cw_right_key and plan_for_view.get("right_crosswalk"):
                         cw_right_key = str(plan_for_view["right_crosswalk"]["crosswalk_node_key"])
-                # Fallback: pick any verified string crosswalk linked to cls_key if still unresolved
                 if not (cw_left_key or cw_right_key or cw_generic_key):
                     fb_cw = _get_client()._find_eligible_crosswalk(cls_key, "string")
                     if fb_cw:
@@ -1354,16 +1800,42 @@ def precompute_view_previews(
                 table_specs.append((aliases_r, cw_rows, cw_doc, True))
             if cw_generic_key:
                 cw_rows, cw_doc = _load_crosswalk_table(cw_generic_key)
-                gen_aliases = [t for t in cw_tables if t not in ("cw_left" if cw_left_key else "", "cw_right" if cw_right_key else "")]
+                gen_aliases = [
+                    t
+                    for t in cw_tables
+                    if t not in ("cw_left" if cw_left_key else "", "cw_right" if cw_right_key else "")
+                ]
                 if not gen_aliases:
                     gen_aliases = ["cw", "crosswalk"]
                 table_specs.append((gen_aliases, cw_rows, cw_doc, True))
 
         exec_rows = _execute_view_sql_duckdb(sql_code, table_specs)
         if exec_rows is None:
+            map_level, _ = _detect_map_level_and_enrich_rows(
+                [], chart_kind=chart_kind, cls_key=cls_key, dept_lookup=dept_lookup, muni_codes=muni_codes
+            )
+            base_entry["map_level"] = map_level
             items[vkey] = {**base_entry, "status": "sql_error", "series": [], "bars": []}
+            data_loader._view_exec_cache[vkey] = {
+                "rows": [],
+                "status": "sql_error",
+                "origin": "sql_error",
+                "map_level": map_level,
+                "spec": spec,
+                "meta": meta,
+                "vega": vega,
+                "sql_code": sql_code,
+            }
             continue
 
+        map_level, enriched_rows = _detect_map_level_and_enrich_rows(
+            exec_rows,
+            chart_kind=chart_kind,
+            cls_key=cls_key,
+            dept_lookup=dept_lookup,
+            muni_codes=muni_codes,
+        )
+        base_entry["map_level"] = map_level
         extracted = _extract_chart_preview_from_rows(
             exec_rows,
             chart_kind=chart_kind,
@@ -1383,14 +1855,362 @@ def precompute_view_previews(
             if any(o.startswith("remote_") for o in (left_origin, right_origin))
             else "local_csv"
         )
-        items[vkey] = _finalize_preview_entry(
+        final_entry = _finalize_preview_entry(
             base_entry,
             extracted,
             origin=combined_origin,
             size_title=spec["size_title"],
         )
+        items[vkey] = final_entry
+        data_loader._view_exec_cache[vkey] = {
+            "rows": enriched_rows,
+            "status": final_entry["status"],
+            "origin": combined_origin,
+            "map_level": map_level,
+            "spec": spec,
+            "meta": meta,
+            "vega": vega,
+            "sql_code": sql_code,
+        }
 
     return {"schema_version": SCHEMA_VERSION, "generated_at": clock, "items": items}
+
+
+def precompute_owid_view_packs(
+    export_dir: Path,
+    bundle_dirs: list[Path],
+    *,
+    local_only: bool,
+    clock: str,
+    loader: _TabularSourceLoader | None = None,
+    attributions_index: dict[str, Any] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Emit full-resolution precalculated OWID view packs `packs/views-<bundle>.json` (Feature F4)."""
+    nodes = _read_ndjson(export_dir / "tables" / "catalog_nodes.ndjson")
+    nodes_by_key = {str(n["node_key"]): n for n in nodes}
+    data_loader = loader or _TabularSourceLoader(export_dir, bundle_dirs, local_only=local_only)
+
+    view_nodes = [n for n in nodes if n.get("okf_type") == "View"]
+    if view_nodes and not data_loader._view_exec_cache:
+        precompute_view_previews(
+            export_dir,
+            bundle_dirs,
+            local_only=local_only,
+            clock=clock,
+            loader=data_loader,
+        )
+
+    attrs_by_node = (
+        attributions_index.get("by_node")
+        if isinstance(attributions_index, dict) and isinstance(attributions_index.get("by_node"), dict)
+        else {}
+    )
+    packs_by_bundle: dict[str, dict[str, Any]] = {}
+
+    for view_node in sorted(view_nodes, key=lambda x: str(x.get("node_key") or "")):
+        vkey = str(view_node["node_key"])
+        vslug = str(view_node.get("bundle_slug") or "")
+        raw_rel = str(view_node.get("rel_path") or "").strip()
+        view_path = re.sub(r"\.md$", "", raw_rel, flags=re.IGNORECASE).lstrip("/") or str(
+            view_node.get("concept_id") or ""
+        ).lstrip("/")
+        if view_path and not view_path.startswith("views/"):
+            view_path = f"views/{view_path}"
+
+        vdoc = data_loader.get_doc(view_node)
+        bdir = data_loader.bundle_dirs_by_slug.get(vslug)
+        fm: dict[str, Any] = {}
+        if bdir is not None and raw_rel:
+            src_md = (bdir / raw_rel.lstrip("/")).resolve()
+            if bdir.resolve() in (src_md, *src_md.parents) and src_md.is_file():
+                fm = _parse_markdown_frontmatter(src_md)
+
+        cached = data_loader._view_exec_cache.get(vkey) or {}
+        rows: list[dict[str, Any]] = list(cached.get("rows") or [])
+        status_str = str(cached.get("status") or "no_source")
+        map_level: str | None = cached.get("map_level")
+        spec: dict[str, str] = dict(cached.get("spec") or {})
+        meta: dict[str, Any] = dict(cached.get("meta") or {"source_node_keys": [], "classification": None})
+        vega: dict[str, Any] = dict(cached.get("vega") or {})
+        sql_code = str(cached.get("sql_code") or "").strip()
+
+        chart_kind = spec.get("chart_kind") or "bar"
+        x_field = spec.get("x_field") or ""
+        y_field = spec.get("y_field") or ""
+        c_field = spec.get("c_field") or ""
+        size_field = spec.get("size_field") or ""
+        theta_field = spec.get("theta_field") or ""
+        label_field = spec.get("label_field") or ""
+        x_title = spec.get("x_title") or x_field
+        y_title = spec.get("y_title") or y_field
+        size_title = spec.get("size_title") or size_field
+        theta_title = spec.get("theta_title") or theta_field
+
+        enc = vega.get("encoding") if isinstance(vega.get("encoding"), dict) else {}
+        x_enc = enc.get("x") if isinstance(enc.get("x"), dict) else {}
+        c_enc = enc.get("color") if isinstance(enc.get("color"), dict) else {}
+
+        explicit_col_titles: dict[str, str] = {}
+        for fld, ttl in (
+            (x_field, x_title),
+            (y_field, y_title),
+            (c_field, str(c_enc.get("title") or "")),
+            (size_field, size_title),
+            (theta_field, theta_title),
+        ):
+            if fld and ttl:
+                explicit_col_titles[fld] = ttl
+        if isinstance(enc.get("tooltip"), list):
+            for t_it in enc["tooltip"]:
+                if isinstance(t_it, dict) and t_it.get("field") and t_it.get("title"):
+                    explicit_col_titles[str(t_it["field"])] = str(t_it["title"])
+
+        row_cols = list(dict.fromkeys(k for r in rows for k in r)) if rows else []
+
+        # Determine time_field, entity_field, unit, and primary value_field
+        time_field: str | None = None
+        if rows:
+            if x_field and x_field in row_cols and (chart_kind in ("line", "area") or x_enc.get("type") == "temporal"):
+                time_field = x_field
+            else:
+                for col in row_cols:
+                    if col.lower() in _TEMPORAL_COL_NAMES:
+                        time_field = col
+                        break
+
+        entity_field: str | None = None
+        if rows:
+            if chart_kind in ("line", "area"):
+                if c_field and c_field in row_cols:
+                    entity_field = c_field
+            elif chart_kind == "hbar":
+                cand_ef = y_field or c_field or None
+                entity_field = cand_ef if (cand_ef and cand_ef in row_cols) else None
+            elif chart_kind == "bar":
+                cand_ef = (x_field if x_field != time_field else c_field) or None
+                entity_field = cand_ef if (cand_ef and cand_ef in row_cols) else None
+            elif chart_kind == "donut":
+                cand_ef = c_field or label_field or (y_field if theta_field != y_field else x_field) or None
+                entity_field = cand_ef if (cand_ef and cand_ef in row_cols) else None
+            elif chart_kind == "scatter":
+                cand_ef = label_field or c_field or None
+                entity_field = cand_ef if (cand_ef and cand_ef in row_cols) else None
+                if not entity_field:
+                    for col in row_cols:
+                        if col not in (x_field, y_field, size_field, "codigo_ine"):
+                            v0 = rows[0].get(col)
+                            if isinstance(v0, str) and v0.strip():
+                                entity_field = col
+                                break
+            elif chart_kind == "map":
+                cand_ef = label_field or y_field or x_field or None
+                entity_field = cand_ef if (cand_ef and cand_ef in row_cols) else None
+
+            if not entity_field and map_level in ("departamento", "municipio"):
+                for cand_e in ("municipio_etiqueta", "municipio", "departamento", "ciudad"):
+                    if cand_e in row_cols:
+                        entity_field = cand_e
+                        break
+
+        if chart_kind == "donut":
+            primary_val = theta_field or x_field or y_field
+            unit_label = theta_title or x_title or y_title
+        elif chart_kind in ("hbar", "map"):
+            primary_val = x_field if (y_field and y_field == (entity_field or y_field)) else (y_field or x_field)
+            unit_label = x_title if primary_val == x_field else y_title
+        elif chart_kind == "scatter":
+            primary_val = y_field or x_field
+            unit_label = y_title or x_title
+        else:
+            primary_val = y_field or x_field
+            unit_label = y_title or x_title
+
+        columns_meta: list[dict[str, str]] = []
+        numeric_cols: list[str] = []
+        coord_skip = {"lat", "lon", "lng", "latitude", "longitude"}
+        for col in row_cols:
+            cl = col.lower()
+            if col == time_field or cl in _TEMPORAL_COL_NAMES:
+                ctype = "temporal"
+            elif cl in _CODE_STRING_COLS:
+                ctype = "string"
+            else:
+                non_null = [r.get(col) for r in rows[:100] if r.get(col) is not None]
+                if non_null and all(isinstance(v, int | float) and not isinstance(v, bool) for v in non_null):
+                    ctype = "number"
+                    if cl not in coord_skip:
+                        numeric_cols.append(col)
+                else:
+                    ctype = "string"
+            columns_meta.append(
+                {
+                    "name": col,
+                    "label": _humanize_column_label(col, explicit_col_titles),
+                    "type": ctype,
+                }
+            )
+
+        value_fields: list[str] = []
+        if primary_val and primary_val in numeric_cols:
+            value_fields.append(primary_val)
+        if chart_kind == "scatter" and x_field and x_field in numeric_cols and x_field not in value_fields:
+            value_fields.append(x_field)
+        for nc in numeric_cols:
+            if nc not in value_fields:
+                value_fields.append(nc)
+
+        if not rows:
+            map_level = None
+            time_field = None
+            entity_field = None
+            entity_code_field = None
+        else:
+            entity_code_field = (
+                "codigo_ine"
+                if (
+                    map_level in ("departamento", "municipio")
+                    and "codigo_ine" in row_cols
+                    and any(r.get("codigo_ine") for r in rows)
+                )
+                else None
+            )
+            if entity_code_field is None:
+                map_level = None
+
+        # Editorial key_insights ("Lo que debes saber sobre estos datos") & methodology_notes
+        xdb = fm.get("x-datos-bo") if isinstance(fm.get("x-datos-bo"), dict) else {}
+        raw_insights = xdb.get("key_insights")
+        key_insights: list[str] = []
+        if isinstance(raw_insights, list):
+            key_insights = [_scrub_layer1_jargon_es(str(it).strip()) for it in raw_insights if str(it).strip()]
+
+        clean_subtitle = _scrub_layer1_jargon_es(
+            str(view_node.get("summary") or fm.get("description") or vega.get("description") or "")
+        )
+
+        if not key_insights:
+            if clean_subtitle:
+                key_insights.append(clean_subtitle)
+            if rows and time_field:
+                t_vals = sorted(
+                    {str(r.get(time_field)).strip() for r in rows if r.get(time_field) is not None and str(r.get(time_field)).strip()}
+                )
+                if len(t_vals) >= 2:
+                    key_insights.append(
+                        f"Cobertura temporal precalculada: {t_vals[0]} a {t_vals[-1]} ({len(rows)} registros verificados)."
+                    )
+            elif rows and entity_field:
+                e_count = len({str(r.get(entity_field)) for r in rows if r.get(entity_field) is not None})
+                key_insights.append(
+                    f"Cobertura desagregada sobre {e_count} entidades registradas ({len(rows)} filas totales sin recortes de miniatura)."
+                )
+            if rows and value_fields:
+                vf0 = value_fields[0]
+                vf_lbl = _humanize_column_label(vf0, explicit_col_titles)
+                ranked_rows = [
+                    r for r in rows if isinstance(r.get(vf0), int | float) and not isinstance(r.get(vf0), bool)
+                ]
+                if ranked_rows:
+                    top_r = max(ranked_rows, key=lambda r: float(r[vf0]))
+                    top_val = top_r[vf0]
+                    top_ctx = (
+                        str(top_r.get(entity_field) or top_r.get(time_field) or "").strip()
+                        if (entity_field or time_field)
+                        else ""
+                    )
+                    ctx_suffix = f" ({top_ctx})" if top_ctx else ""
+                    key_insights.append(f"Valor máximo observado en {vf_lbl}: {top_val}{ctx_suffix}.")
+
+        raw_meth = str(xdb.get("methodology_notes") or "").strip()
+        if not raw_meth:
+            body_lines: list[str] = []
+            in_fence = False
+            for ln in str(vdoc.get("markdown_body") or "").splitlines():
+                st = ln.strip()
+                if st.startswith(("```", "~~~")):
+                    in_fence = not in_fence
+                    continue
+                if in_fence or not st or st.startswith("#"):
+                    continue
+                body_lines.append(re.sub(r"`([^`]+)`", r"\1", st))
+            raw_meth = " ".join(body_lines).strip()
+        methodology_notes = _scrub_layer1_jargon_es(raw_meth or clean_subtitle)
+
+        # Sources summary
+        sources_summary: list[dict[str, str]] = []
+        seen_producers: set[str] = set()
+        src_nodes = [nodes_by_key[sk] for sk in (meta.get("source_node_keys") or []) if sk in nodes_by_key]
+        primary_src = src_nodes[0] if src_nodes else view_node
+        raw_per = str(primary_src.get("periodicity") or "").strip()
+        per_human = PERIODICITY_ES.get(raw_per.upper(), raw_per) if raw_per else ""
+        upd_at = str(primary_src.get("temporal_end") or primary_src.get("last_drift_run_at") or "").strip()
+
+        node_attrs = (attrs_by_node.get(vkey) or {}).get("attributions") or []
+        for attr in node_attrs:
+            if not isinstance(attr, dict) or not attr.get("name"):
+                continue
+            pname = str(attr["name"]).strip()
+            if not pname or pname in seen_producers:
+                continue
+            seen_producers.add(pname)
+            s_entry: dict[str, str] = {"producer": pname}
+            if primary_src.get("title"):
+                s_entry["title"] = str(primary_src["title"])
+            if attr.get("uri") and _is_safe_http_uri(str(attr["uri"])):
+                s_entry["url"] = str(attr["uri"])
+            if per_human:
+                s_entry["periodicity"] = per_human
+            if upd_at:
+                s_entry["updated_at"] = upd_at
+            sources_summary.append(s_entry)
+
+        if not sources_summary:
+            fb_entry: dict[str, str] = {
+                "producer": str(primary_src.get("bundle_slug") or vslug),
+                "title": str(primary_src.get("title") or view_node.get("title") or vkey),
+            }
+            if per_human:
+                fb_entry["periodicity"] = per_human
+            if upd_at:
+                fb_entry["updated_at"] = upd_at
+            sources_summary.append(fb_entry)
+
+        source_bundle_slugs = sorted({k.split(":", 1)[0] for k in (meta.get("source_node_keys") or []) if ":" in k})
+        payload: dict[str, Any] = {
+            "node_key": vkey,
+            "bundle_slug": vslug,
+            "view_path": view_path,
+            "title": str(view_node.get("title") or vkey),
+            "subtitle": clean_subtitle,
+            "chart_kind": chart_kind,
+            "map_level": map_level,
+            "unit": unit_label,
+            "time_field": time_field,
+            "entity_field": entity_field,
+            "entity_code_field": entity_code_field,
+            "value_fields": value_fields,
+            "columns": columns_meta,
+            "rows": rows,
+            "key_insights": key_insights,
+            "methodology_notes": methodology_notes,
+            "sources_summary": sources_summary,
+            "sql_query": sql_code,
+            "source_node_keys": list(meta.get("source_node_keys") or []),
+            "source_bundle_slugs": source_bundle_slugs,
+            "classification": meta.get("classification"),
+            "status": status_str,
+        }
+        packs_by_bundle.setdefault(vslug, {})[vkey] = payload
+
+    packs_dir = export_dir / "packs"
+    packs_dir.mkdir(parents=True, exist_ok=True)
+    for bslug, bviews in packs_by_bundle.items():
+        out_file = packs_dir / f"views-{bslug}.json"
+        out_file.write_text(
+            json.dumps(bviews, ensure_ascii=False, separators=(",", ":"), allow_nan=False, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    return packs_by_bundle
 
 
 def precompute_attributions_and_quality_index(
@@ -1586,6 +2406,7 @@ def _count_concept_occurrences(
         raw_str = str(raw_val).strip()
         if not raw_str:
             continue
+        weight = int(row.get("__weight") or 1)
 
         matched_codes: list[str] = []
         folded = _fold_spanish(raw_str)
@@ -1604,7 +2425,7 @@ def _count_concept_occurrences(
                 matched_codes = [aliased]
 
         for code in matched_codes:
-            counts[code] = counts.get(code, 0) + 1
+            counts[code] = counts.get(code, 0) + weight
     return counts
 
 
@@ -1689,6 +2510,7 @@ def precompute_join_graph(
     )
 
     classifications: dict[str, Any] = {}
+    jg_duck_con: Any = None
     for ck in cls_keys:
         c_node = nodes_by_key.get(ck)
         width = _classification_code_width(ck)
@@ -1754,11 +2576,31 @@ def precompute_join_graph(
 
             coverage_mode = "declared"
             if raw_concepts and field_name:
-                ds_rows, _ds_origin = data_loader.load_rows_for_field(
-                    owner_node,
-                    field_name,
-                    preferred_table=resource_name,
-                )
+                ds_rows: list[dict[str, Any]] = []
+                local_pqs = data_loader.resolve_local_parquets(owner_node, preferred_table=resource_name)
+                if local_pqs:
+                    try:
+                        import duckdb
+
+                        if jg_duck_con is None:
+                            jg_duck_con = duckdb.connect(":memory:")
+                        pq_sql = ", ".join("'" + str(p).replace("'", "''") + "'" for p in local_pqs)
+                        q_fld = '"' + field_name.replace('"', '""') + '"'
+                        grouped_rel = jg_duck_con.sql(
+                            f"SELECT CAST({q_fld} AS VARCHAR) AS v, COUNT(*) AS c "
+                            f"FROM read_parquet([{pq_sql}], union_by_name=true) "
+                            f"WHERE {q_fld} IS NOT NULL GROUP BY 1"
+                        )
+                        ds_rows = [{field_name: str(v), "__weight": str(c)} for v, c in grouped_rel.fetchall()]
+                    except Exception:  # noqa: BLE001
+                        ds_rows = []
+                if not ds_rows:
+                    loaded_rows, _ds_origin = data_loader.load_rows_for_field(
+                        owner_node,
+                        field_name,
+                        preferred_table=resource_name,
+                    )
+                    ds_rows = list(loaded_rows)
                 if ds_rows and field_name in ds_rows[0]:
                     counts = _count_concept_occurrences(
                         ds_rows,
@@ -1884,16 +2726,42 @@ def precompute_join_graph(
             "concepts": enriched_concepts,
         }
 
-    owner_keys = sorted({str(v["owner_node_key"]) for v in all_vars if v.get("owner_node_key")})
+    if jg_duck_con is not None:
+        jg_duck_con.close()
+
+    raw_owner_keys = sorted({str(v["owner_node_key"]) for v in all_vars if v.get("owner_node_key")})
+    owners_per_bundle: dict[str, int] = {}
+    for ok in raw_owner_keys:
+        bs = ok.split(":", 1)[0] if ":" in ok else ok
+        owners_per_bundle[bs] = owners_per_bundle.get(bs, 0) + 1
+    mega_bundles = {bs for bs, cnt in owners_per_bundle.items() if cnt > 30}
+
+    # Process standard/core bundles before mega-bundles (>30 datasets like snis) and cap mega-bundle fanout
+    owner_keys: list[str] = []
+    mega_src_seen: dict[str, int] = {}
+    for ok in sorted(raw_owner_keys, key=lambda k: (1 if k.split(":", 1)[0] in mega_bundles else 0, k)):
+        bs = ok.split(":", 1)[0] if ":" in ok else ok
+        if bs in mega_bundles:
+            if mega_src_seen.get(bs, 0) >= 8:
+                continue
+            mega_src_seen[bs] = mega_src_seen.get(bs, 0) + 1
+        owner_keys.append(ok)
+
     pairs: list[dict[str, Any]] = []
     for src_key in owner_keys:
         src_node = nodes_by_key.get(src_key)
         if not src_node or src_node.get("okf_type") == "Crosswalk":
             continue
+        mega_tgt_seen: dict[str, int] = {}
         for peer in client.joinable(src_key):
             if len(pairs) >= max_pairs:
                 break
             tgt_key = str(peer["target_node_key"])
+            tgt_bs = tgt_key.split(":", 1)[0] if ":" in tgt_key else tgt_key
+            if tgt_bs in mega_bundles:
+                if mega_tgt_seen.get(tgt_bs, 0) >= 4:
+                    continue
+                mega_tgt_seen[tgt_bs] = mega_tgt_seen.get(tgt_bs, 0) + 1
             cls_key = str(peer["classification"])
             plan = client._plan_join(src_key, tgt_key, on=cls_key, allow_close_match=True)
             left_metric = client.pick_primary_metric_field(
@@ -1966,7 +2834,7 @@ def rewrite_llms_txt(
     portal_config: dict[str, Any],
 ) -> None:
     """Regenerate llms.txt and llms-full.txt with absolute URLs, governance filtering, and SHA-256 parity."""
-    base_url = str(portal_config.get("catalog_url") or DEFAULT_CATALOG_URL).strip().rstrip("/")
+    base_url = normalize_catalog_url(str(portal_config.get("catalog_url") or DEFAULT_CATALOG_URL))
     site_title = str(portal_config.get("site_title") or "Datos Bolivia — Catálogo ODKN").strip()
     mcp_url_raw = str(portal_config.get("mcp_url") or "").strip()
     mcp_url = mcp_url_raw if _is_safe_https_url(mcp_url_raw) else ""
@@ -2027,16 +2895,16 @@ def rewrite_llms_txt(
         slug = str(b["bundle_slug"])
         b_title = str(b.get("title") or slug)
         b_desc = str(b.get("description") or "").strip()
-        bundle_url = f"{base_url}/#/buscador?bundle={urllib.parse.quote(slug, safe='')}"
+        bundle_url = f"{base_url}/paquetes/{urllib.parse.quote(slug, safe='')}"
         short_lines.append(f"## {b_title} (`{slug}`)")
         if b_desc:
             short_lines.append(f"> {b_desc}")
-        short_lines.append(f"- [Explorar bundle en el catálogo]({bundle_url})")
+        short_lines.append(f"- [Explorar paquete en el portal]({bundle_url})")
 
         full_lines.append(f"## {b_title} (`{slug}`)")
         if b_desc:
             full_lines.append(f"> {b_desc}")
-        full_lines.append(f"- [Explorar bundle en el catálogo]({bundle_url})")
+        full_lines.append(f"- [Explorar paquete en el portal]({bundle_url})")
         full_lines.append("")
 
         b_nodes = [
@@ -2049,7 +2917,7 @@ def rewrite_llms_txt(
             title = str(n.get("title") or nk)
             okf_type = str(n.get("okf_type") or "Concept")
             summary = str(n.get("summary") or "").strip()
-            concept_url = f"{base_url}/#/concepto/{urllib.parse.quote(nk, safe='')}"
+            concept_url = f"{base_url}{canonical_node_route_path(n)}"
             suffix = f": {summary}" if summary else ""
             short_lines.append(f"- [{title}]({concept_url}) (`{okf_type}`, `{nk}`){suffix}")
 
@@ -2112,6 +2980,8 @@ def publish_to_public(
         "attributions_index.json",
         "join_graph.json",
         "logos",
+        "dashboards",
+        "geo",
         "portal.config.json",
         "theme.css",
         "tables",
@@ -2138,13 +3008,29 @@ def publish_to_public(
         if src_f.is_file():
             shutil.copy2(src_f, public_dir / fname)
 
-    # Copy fork-owned config, theme & logos + federation status + precomputed indices + .nojekyll
+    # Copy fork-owned config, theme, logos, dashboard thumbnails & Bolivia cartography
     cfg_path = REPO_ROOT / "config" / "portal.config.json"
     shutil.copy2(cfg_path, public_dir / "portal.config.json")
     shutil.copy2(REPO_ROOT / "config" / "theme.css", public_dir / "theme.css")
     logos_dir = REPO_ROOT / "config" / "logos"
     if logos_dir.is_dir():
         shutil.copytree(logos_dir, public_dir / "logos")
+    dashboards_dir = REPO_ROOT / "config" / "dashboards"
+    if dashboards_dir.is_dir():
+        shutil.copytree(dashboards_dir, public_dir / "dashboards")
+    geo_src_dir = REPO_ROOT / "scripts" / "data"
+    if geo_src_dir.is_dir():
+        geo_files = [
+            geo_src_dir / fname
+            for fname in ("bolivia_departamentos.json", "bolivia_municipios.json")
+            if (geo_src_dir / fname).is_file()
+        ]
+        if geo_files:
+            geo_dst = public_dir / "geo"
+            geo_dst.mkdir(parents=True, exist_ok=True)
+            for gf in geo_files:
+                shutil.copy2(gf, geo_dst / gf.name)
+
     (public_dir / "federation_status.json").write_text(
         json.dumps(federation_status, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
         encoding="utf-8",
@@ -2247,27 +3133,37 @@ def main() -> int:
                         parsed_ext_attrs.append(item)
                     if parsed_ext_attrs:
                         external_fallback_attrs[ext_id] = parsed_ext_attrs
-            active_external.append(
-                {
-                    "id": ext_id,
-                    "title": ext.get("title") or ext_id,
-                    "repo": ext["repo"],
-                    "sha": ext.get("sha", ""),
-                    "subpath": ext.get("subpath", ""),
-                    "status": "active",
-                }
-            )
+            act_entry: dict[str, Any] = {
+                "id": ext_id,
+                "title": ext.get("title") or ext_id,
+                "repo": ext["repo"],
+                "sha": ext.get("sha", ""),
+                "subpath": ext.get("subpath", ""),
+                "status": "active",
+            }
+            norm_du = normalize_dashboard_url_https(str(ext.get("dashboard_url") or ""))
+            if norm_du:
+                act_entry["dashboard_url"] = norm_du
+            for opt_k in ("dashboard_title", "dashboard_preview", "expanded_bundle_slug", "related_bundle_slug"):
+                if ext.get(opt_k):
+                    act_entry[opt_k] = ext[opt_k]
+            active_external.append(act_entry)
         else:
-            pending_external.append(
-                {
-                    "id": ext["id"],
-                    "title": ext.get("title") or ext["id"],
-                    "repo": ext["repo"],
-                    "subpath": ext.get("subpath", ""),
-                    "status": "pending",
-                    "notes": ext.get("notes", ""),
-                }
-            )
+            pend_entry: dict[str, Any] = {
+                "id": ext["id"],
+                "title": ext.get("title") or ext["id"],
+                "repo": ext["repo"],
+                "subpath": ext.get("subpath", ""),
+                "status": "pending",
+                "notes": ext.get("notes", ""),
+            }
+            norm_pdu = normalize_dashboard_url_https(str(ext.get("dashboard_url") or ""))
+            if norm_pdu:
+                pend_entry["dashboard_url"] = norm_pdu
+            for opt_k in ("dashboard_title", "dashboard_preview"):
+                if ext.get(opt_k):
+                    pend_entry[opt_k] = ext[opt_k]
+            pending_external.append(pend_entry)
 
     odkn_cmd = resolve_odkn_cmd(args.python_bin)
     env = dict(os.environ)
@@ -2333,6 +3229,14 @@ def main() -> int:
         bundle_dirs_by_slug=bundle_dirs_by_slug,
         fallback_attrs_by_bundle=external_fallback_attrs,
     )
+    precompute_owid_view_packs(
+        export_dir,
+        bundle_dirs,
+        local_only=bool(args.local_only),
+        clock=clock,
+        loader=shared_loader,
+        attributions_index=attributions_index,
+    )
     join_graph = precompute_join_graph(
         export_dir,
         clock=clock,
@@ -2345,6 +3249,17 @@ def main() -> int:
         json.loads(portal_cfg_path.read_text(encoding="utf-8"))
         if portal_cfg_path.is_file()
         else {}
+    )
+    enrich_bundles_and_docs(
+        export_dir,
+        bundle_dirs_by_slug=bundle_dirs_by_slug,
+        bundles_cfg=cfg,
+        portal_config=portal_config,
+        attributions_index=attributions_index,
+        join_graph=join_graph,
+        view_previews=view_previews,
+        loader=shared_loader,
+        repo_root=REPO_ROOT,
     )
     publish_to_public(
         export_dir,

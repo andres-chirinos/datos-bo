@@ -107,9 +107,13 @@ def test_rewrite_llms_txt_absolute_encoded_urls_and_sha256_parity(tmp_path: Path
     assert "https://datos-bolivia.github.io/catalogo-datamesh/catalog_manifest.json" in llms_text
     assert "https://datos-bolivia.github.io/catalogo-datamesh/join_graph.json" in llms_text
     assert "https://mcp-datos-bo.andreschirinos.com/mcp" in llms_text
-    # Slash-containing node_keys MUST be percent-encoded (%2F) for React Router concepto/:nodeKey
-    assert "%2F" in llms_text
-    assert "/#/concepto/ine-dpa%3Acrosswalks%2Fnombres_a_ine" in llms_text
+    # Canonical /paquetes/<bundle>/<ruta> URLs (zero legacy #/concepto/ or #/buscador links)
+    assert "#/concepto/" not in llms_text
+    assert "/#/buscador" not in llms_text
+    assert "#/concepto/" not in llms_full_text
+    assert "/paquetes/ine-dpa" in llms_text
+    assert "/paquetes/ine-dpa/crosswalks/nombres_a_ine" in llms_text
+    assert "/paquetes/ine-dpa/crosswalks/nombres_a_ine" in llms_full_text
 
     # llms-full.txt preserves Tier-2 documentation content (much larger than short llms.txt)
     assert len(llms_full_text) > len(llms_text) * 2
@@ -516,3 +520,366 @@ def test_fetch_external_bundle_uses_sparse_checkout_for_subpath(
             },
             tmp_path,
         )
+
+
+def test_portal_config_canonical_url_environment_dashboards_and_webp_previews() -> None:
+    cfg = json.loads((REPO_ROOT / "config" / "portal.config.json").read_text(encoding="utf-8"))
+    assert cfg["catalog_url"] == "https://www.andreschirinos.com/datos-bo"
+
+    dashboards = cfg.get("environment_dashboards")
+    assert isinstance(dashboards, list) and len(dashboards) >= 15
+    kinds = {d["kind"] for d in dashboards}
+    assert kinds == {"federated_odkn", "ecosystem"}
+    ids = {d["id"] for d in dashboards}
+    assert "datos-bo-stats" not in ids
+    for req_id in ("obscd", "ine-data", "bcb-data", "seprec-data", "obs-organo-judicial", "portales-mp"):
+        assert req_id in ids
+
+    forbidden_jargon = re.compile(
+        r"\b(?:ODKN|DSSE|ODRL|TLP:CLEAR|TLP:GREEN|L[0-3]|bbox|drift_status)\b",
+        re.IGNORECASE,
+    )
+    for d in dashboards:
+        assert str(d["dashboard_url"]).startswith("https://")
+        assert "datos-bo-stats" not in str(d["dashboard_url"])
+        for fld in ("title", "description", "institution", "coverage"):
+            if d.get(fld):
+                assert not forbidden_jargon.search(str(d[fld])), f"Jargon leak in {d['id']}.{fld}: {d[fld]}"
+        prev = str(d.get("preview_image") or "")
+        assert prev.startswith("dashboards/") and prev.endswith(".webp")
+        webp_file = REPO_ROOT / "config" / prev
+        assert webp_file.is_file(), f"Missing preview file {webp_file}"
+        raw = webp_file.read_bytes()
+        assert raw[:4] == b"RIFF" and raw[8:12] == b"WEBP" and len(raw) > 2000
+
+
+def test_owid_view_packs_full_resolution_and_bolivia_cartography() -> None:
+    import csv
+
+    if not (COMPILED_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    bc = _load_build_catalog()
+    nodes = bc._read_ndjson(COMPILED_DIR / "tables" / "catalog_nodes.ndjson")
+    view_nodes = [n for n in nodes if n.get("okf_type") == "View"]
+    assert len(view_nodes) >= 35  # 25 local + >= 12 curated federated views
+
+    fed_status = json.loads((COMPILED_DIR / "federation_status.json").read_text(encoding="utf-8"))
+    is_federated = not bool(fed_status.get("local_only"))
+
+    required_keys = {
+        "node_key",
+        "bundle_slug",
+        "view_path",
+        "title",
+        "subtitle",
+        "chart_kind",
+        "map_level",
+        "unit",
+        "time_field",
+        "entity_field",
+        "value_fields",
+        "columns",
+        "rows",
+        "key_insights",
+        "methodology_notes",
+        "sources_summary",
+        "sql_query",
+    }
+
+    loaded_packs: dict[str, dict] = {}
+    for vn in view_nodes:
+        bslug = vn["bundle_slug"]
+        if bslug not in loaded_packs:
+            pack_path = COMPILED_DIR / "packs" / f"views-{bslug}.json"
+            assert pack_path.is_file(), f"Missing OWID view pack {pack_path}"
+            loaded_packs[bslug] = json.loads(pack_path.read_text(encoding="utf-8"))
+        payload = loaded_packs[bslug].get(vn["node_key"])
+        assert payload is not None, f"Missing {vn['node_key']} in views-{bslug}.json"
+        assert required_keys.issubset(payload.keys())
+        assert payload["view_path"].startswith("views/") and not payload["view_path"].endswith(".md")
+        col_names = {c["name"] for c in payload["columns"]}
+        if not payload["rows"]:
+            assert payload["map_level"] is None
+            assert payload["time_field"] is None
+            assert payload["entity_field"] is None
+            assert payload.get("entity_code_field") is None
+        else:
+            if payload["entity_field"] is not None:
+                assert payload["entity_field"] in col_names
+            if payload["time_field"] is not None:
+                assert payload["time_field"] in col_names
+            assert (payload["map_level"] is not None) == (payload.get("entity_code_field") == "codigo_ine"), (
+                f"map_level / entity_code_field mismatch on {vn['node_key']}: "
+                f"map_level={payload['map_level']!r}, entity_code_field={payload.get('entity_code_field')!r}"
+            )
+
+    # Verify manifest["packs"] schema invariance (no extra "views" key in catalog_manifest.json)
+    manifest = json.loads((COMPILED_DIR / "catalog_manifest.json").read_text(encoding="utf-8"))
+    assert set(manifest["packs"].keys()).issubset({"docs", "previews"})
+
+    view_previews = json.loads((COMPILED_DIR / "view_previews.json").read_text(encoding="utf-8"))["items"]
+    assert view_previews["bo-mortalidad:views/evolucion_decesos_mensual"]["map_level"] is None
+    assert view_previews["elecciones-bolivia:views/resultados_nacionales_2020"]["map_level"] is None
+    assert loaded_packs["bo-mortalidad"]["bo-mortalidad:views/evolucion_decesos_mensual"]["map_level"] is None
+    assert loaded_packs["elecciones-bolivia"]["elecciones-bolivia:views/resultados_nacionales_2020"]["map_level"] is None
+
+    if is_federated:
+        # Every single View across all packs MUST be ready with >= 2 columns and >= 1 row (38/38 ready!)
+        for vn in view_nodes:
+            v_payload = loaded_packs[vn["bundle_slug"]][vn["node_key"]]
+            assert v_payload["status"] == "ready", f"Non-ready view {vn['node_key']}: {v_payload['status']}"
+            assert len(v_payload["columns"]) >= 2, f"Expected >= 2 columns on {vn['node_key']}"
+            assert len(v_payload["rows"]) >= 1, f"Expected >= 1 row on {vn['node_key']}"
+            assert (v_payload["map_level"] is not None) == (v_payload.get("entity_code_field") == "codigo_ine")
+
+        anh_view = loaded_packs["anh-dispatch-reports"]["anh-dispatch-reports:views/despacho_combustibles_departamento"]
+        assert anh_view["status"] == "ready"
+        assert anh_view["map_level"] == "departamento"
+        assert anh_view["entity_code_field"] == "codigo_ine"
+        assert {r["codigo_ine"] for r in anh_view["rows"]} == {f"{i:02d}" for i in range(1, 10)}
+
+        # Full-resolution untruncated series & municipal counts
+        rin = loaded_packs["bcb-semanal"]["bcb-semanal:views/evolucion_rin"]
+        assert len(rin["rows"]) > 200
+        ipc = loaded_packs["indicadores-inflacion"]["indicadores-inflacion:views/inflacion_mensual"]
+        assert len(ipc["rows"]) > 48
+        fx = loaded_packs["dolares"]["dolares:views/tipo_cambio"]
+        assert len(fx["rows"]) > 100
+        muni_mort = loaded_packs["ine-dpa"]["ine-dpa:views/cruce_mortalidad_municipios"]
+        assert muni_mort["map_level"] == "municipio"
+        assert len(muni_mort["rows"]) >= 300
+        assert all(len(str(r["codigo_ine"])) == 6 for r in muni_mort["rows"][:20])
+
+        for fed_view_bundle, fed_view_key in (
+            ("ine-dpa", "ine-dpa:views/seguridad_ciudadana_departamentos_obscd"),
+            ("ine-dpa", "ine-dpa:views/nacidos_vivos_municipios_snis"),
+            ("catalogo-ine", "catalogo-ine:views/balanza_comercial_historica_bocomex"),
+            ("catalogo-ine", "catalogo-ine:views/estudios_microdatos_anda_ine"),
+            ("ine-dpa", "ine-dpa:views/mercado_inmobiliario_departamentos"),
+            ("oil-stations", "oil-stations:views/despacho_mayorista_combustibles_ypfb"),
+            ("universities-institutes", "universities-institutes:views/produccion_cientifica_anual_ciencia"),
+            ("bcb-semanal", "bcb-semanal:views/bolivianizacion_sistema_financiero_bcb"),
+            ("ine-dpa", "ine-dpa:views/empresas_registradas_departamentos_seprec"),
+            ("ine-dpa", "ine-dpa:views/feminicidios_departamentos_organo_judicial"),
+        ):
+            fp = loaded_packs[fed_view_bundle][fed_view_key]
+            assert fp["status"] == "ready", f"Expected ready status for {fed_view_key}, got {fp['status']}"
+            assert len(fp["rows"]) >= 4
+
+    # Verify authentic 9-department and 343-municipality Bolivia cartography
+    dept_geo = json.loads((COMPILED_DIR / "geo" / "bolivia_departamentos.json").read_text(encoding="utf-8"))
+    assert dept_geo["feature_count"] == 9
+    assert {f["codigo"] for f in dept_geo["features"]} == {f"{i:02d}" for i in range(1, 10)}
+    for f in dept_geo["features"]:
+        assert f["vertex_count"] >= 10
+        assert f["svg_path"].startswith("M ") and f["svg_path"].endswith("Z")
+        assert f["svg_path"].count("L ") > 50
+
+    muni_geo = json.loads((COMPILED_DIR / "geo" / "bolivia_municipios.json").read_text(encoding="utf-8"))
+    assert muni_geo["feature_count"] == 343
+    with (REPO_ROOT / "knowledge" / "bundles" / "ine-dpa" / "municipios.csv").open(encoding="utf-8") as fh:
+        dpa_muni_codes = {row["codigo_ine"].strip() for row in csv.DictReader(fh)}
+    assert {f["codigo"] for f in muni_geo["features"]} == dpa_muni_codes
+    assert muni_geo["total_vertices"] > 10000
+    assert min(f["vertex_count"] for f in muni_geo["features"]) >= 10
+
+
+def test_enrich_bundles_overview_markdown_concept_groups_and_manifest_sha256() -> None:
+    if not (COMPILED_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    bc = _load_build_catalog()
+    bundles_bytes = (COMPILED_DIR / "tables" / "bundle_summaries.ndjson").read_bytes()
+    nodes_bytes = (COMPILED_DIR / "tables" / "catalog_nodes.ndjson").read_bytes()
+    manifest = json.loads((COMPILED_DIR / "catalog_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["tables"]["bundle_summaries"]["sha256"] == hashlib.sha256(bundles_bytes).hexdigest()
+    assert manifest["tables"]["catalog_nodes"]["sha256"] == hashlib.sha256(nodes_bytes).hexdigest()
+
+    bundle_rows = bc._read_ndjson(COMPILED_DIR / "tables" / "bundle_summaries.ndjson")
+    node_rows = bc._read_ndjson(COMPILED_DIR / "tables" / "catalog_nodes.ndjson")
+    assert manifest["tables"]["bundle_summaries"]["rows"] == len(bundle_rows)
+    assert manifest["tables"]["catalog_nodes"]["rows"] == len(node_rows)
+    by_slug = {r["bundle_slug"]: r for r in bundle_rows}
+    compiled_slugs = set(by_slug.keys())
+
+    for slug, row in by_slug.items():
+        assert isinstance(row.get("node_count"), int) and row["node_count"] == row["concept_count"] > 0
+        assert isinstance(row.get("overview_markdown"), str) and len(row["overview_markdown"].strip()) > 0
+        assert not row["overview_markdown"].lstrip().startswith("---"), f"Frontmatter leak in {slug}"
+        assert row.get("repo_url") and str(row["repo_url"]).startswith("https://")
+        assert not str(row["repo_url"]).endswith(".git")
+        assert row.get("commit_sha") and re.fullmatch(r"[0-9a-f]{40}", str(row["commit_sha"]))
+
+        groups = row.get("concept_groups")
+        assert isinstance(groups, dict)
+        total_grouped = sum(len(items) for items in groups.values())
+        assert total_grouped == row["concept_count"], f"Count mismatch on {slug}: {total_grouped} != {row['concept_count']}"
+        for items in groups.values():
+            for it in items:
+                assert not it["relative_path"].endswith(".md")
+
+        if row.get("expanded_bundle_slug"):
+            assert row["expanded_bundle_slug"] in compiled_slugs
+        if row.get("related_bundle_slug"):
+            assert row["related_bundle_slug"] in compiled_slugs
+
+    assert by_slug["datos-bo-stats"].get("dashboard_url") is None
+
+    fed_status = json.loads((COMPILED_DIR / "federation_status.json").read_text(encoding="utf-8"))
+    if not fed_status.get("local_only"):
+        assert by_slug["bcb-semanal"]["expanded_bundle_slug"] == "bcb-data"
+        assert by_slug["bcb-data"]["related_bundle_slug"] == "bcb-semanal"
+        assert by_slug["catalogo-ine"]["expanded_bundle_slug"] == "ine-data"
+        assert by_slug["ine-data"]["related_bundle_slug"] == "catalogo-ine"
+        assert by_slug["obscd"]["dashboard_url"] == "https://www.andreschirinos.com/obscd/"
+
+
+def test_enrich_docs_wiki_meta_labels_qid_sources_territorial_and_4_statement_boxes() -> None:
+    if not (COMPILED_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    manifest = json.loads((COMPILED_DIR / "catalog_manifest.json").read_text(encoding="utf-8"))
+    doc_entries = manifest["packs"]["docs"]
+    assert len(doc_entries) >= 27
+
+    all_docs: dict[str, dict] = {}
+    for entry in doc_entries:
+        pack_file = COMPILED_DIR / entry["path"]
+        raw_bytes = pack_file.read_bytes()
+        assert entry["sha256"] == hashlib.sha256(raw_bytes).hexdigest(), f"SHA mismatch on {entry['path']}"
+        assert entry["bytes"] == len(raw_bytes), f"Byte count mismatch on {entry['path']}"
+        pack_json = json.loads(raw_bytes.decode("utf-8"))
+        for nk, doc_item in pack_json.get("items", {}).items():
+            wm = doc_item.get("wiki_meta")
+            assert isinstance(wm, dict), f"Missing wiki_meta on {nk}"
+            assert not re.search(
+                r"-\d+\.\d+|\bbbox\b",
+                str(wm.get("territorial_label") or ""),
+                re.IGNORECASE,
+            )
+            stmts = wm.get("statements")
+            assert isinstance(stmts, dict)
+            assert set(stmts.keys()) == {"semantic", "distributions", "schema_contracts", "provenance_governance"}
+            for box_items in stmts.values():
+                for st in box_items:
+                    assert not re.search(r"(?:^|[\s\[,])-\d{1,2}\.\d{2,}", str(st.get("value_label") or ""))
+            all_docs[nk] = doc_item
+
+    # Identity Wikidata Q-IDs extracted accurately
+    eq_wm = all_docs["sismos:concepts/earthquake"]["wiki_meta"]
+    assert eq_wm["wikidata_qid"] == "Q7944"
+    assert eq_wm["labels"].get("pref_label")
+
+    ag_wm = all_docs["agetic-data:concepts/digital_citizenship"]["wiki_meta"]
+    assert ag_wm["wikidata_qid"] == "Q131303207"
+    assert ag_wm["labels"]["alt_label"] == ["Ciudadano Digital", "E-citizenship"]
+
+    # Anti-Q750 false-identity trap: dct:spatial -> Q750 MUST NOT pollute wikidata_qid
+    dgb_wm = all_docs["datos-gob-bo:dataset"]["wiki_meta"]
+    assert dgb_wm["wikidata_qid"] is None
+    assert any(
+        s.get("property_id") == "dct:spatial" and s.get("qid") == "Q750"
+        for s in dgb_wm["statements"]["provenance_governance"]
+    )
+
+    # Footnote sources[] extraction
+    anh_var_wm = all_docs["anh-dispatch-reports:variables/departamento"]["wiki_meta"]
+    src_ids = {s["id"] for s in anh_var_wm["sources"]}
+    assert {"contrato-local", "clasificador-ine"}.issubset(src_ids)
+
+    # Territorial labels & Crosswalk cardinality/validity statement
+    assert all_docs["ine-dpa:departamentos"]["wiki_meta"]["territorial_label"] == "Nacional · 9 departamentos"
+    assert all_docs["ine-dpa:municipios"]["wiki_meta"]["territorial_label"] == "Municipal · 339 municipios"
+
+    cw_sem = all_docs["ine-dpa:crosswalks/nombres_a_ine"]["wiki_meta"]["statements"]["semantic"]
+    assert any(s.get("property_id") == "xkos:correspondence" and "1:1" in s.get("value_label", "") for s in cw_sem)
+
+
+def test_zero_layer1_technical_jargon_across_bundles_nodes_and_wikidata_labels() -> None:
+    if not (COMPILED_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    # Also verify Makefile wires `build: catalog` (never clobbering web/public with `build: catalog-local`)
+    makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert re.search(r"^build:\s+catalog\s*$", makefile_text, re.MULTILINE)
+    assert not re.search(r"^build:\s+catalog-local\b", makefile_text, re.MULTILINE)
+
+    bc = _load_build_catalog()
+    layer1_jargon_re = re.compile(
+        r"\bCKAN-ODKN\b"
+        r"|\b(?:ODKN|DSSE|ODRL)\b"
+        r"|\bx-odkn\b"
+        r"|\bOKF\s*v0\.\d+\b"
+        r"|\bTLP\s*[:_-]\s*(?:CLEAR|GREEN|AMBER|RED)(?:\+STRICT)?\b"
+        r"|\bL0\s*[–/-]\s*L3\b"
+        r"|\bL[0-3]\b"
+        r"|\b(?:drift_status|schema_drift|trust_tier|okf_type|bundle_slug|node_key|overview_markdown)\b"
+        r"|\bbbox\b"
+        r"|-\d{2}\.\d{2,}\s*,\s*-\d{1,2}\.\d{2,}",
+        re.IGNORECASE,
+    )
+
+    def _visible_markdown_without_fences_or_link_targets(md: str) -> str:
+        lines_out: list[str] = []
+        in_fence = False
+        for ln in md.splitlines():
+            if ln.strip().startswith(("```", "~~~")):
+                in_fence = not in_fence
+                continue
+            if not in_fence:
+                # Keep visible link labels `[label](url)` -> `label`, stripping raw URL target `(url)`
+                visible = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r"\1", ln)
+                lines_out.append(visible)
+        return "\n".join(lines_out)
+
+    # 1. All bundle_summaries.ndjson rows
+    bundle_rows = bc._read_ndjson(COMPILED_DIR / "tables" / "bundle_summaries.ndjson")
+    assert len(bundle_rows) >= 27
+    for b in bundle_rows:
+        slug = b["bundle_slug"]
+        for fld in ("title", "description", "dashboard_title"):
+            val = str(b.get(fld) or "")
+            m = layer1_jargon_re.search(val)
+            assert m is None, f"Layer-1 jargon {m.group(0)!r} in bundle_summaries[{slug}].{fld}: {val}"
+        vis_ov = _visible_markdown_without_fences_or_link_targets(str(b.get("overview_markdown") or ""))
+        m_ov = layer1_jargon_re.search(vis_ov)
+        assert m_ov is None, f"Layer-1 jargon {m_ov.group(0)!r} in bundle_summaries[{slug}].overview_markdown"
+        for grp_name, grp_items in (b.get("concept_groups") or {}).items():
+            for it in grp_items:
+                for sub_fld in ("title", "summary"):
+                    s_val = str(it.get(sub_fld) or "")
+                    m_cg = layer1_jargon_re.search(s_val)
+                    assert m_cg is None, (
+                        f"Layer-1 jargon {m_cg.group(0)!r} in concept_groups[{slug}][{grp_name}].{sub_fld}: {s_val}"
+                    )
+
+    # 2. All catalog_nodes.ndjson rows
+    node_rows = bc._read_ndjson(COMPILED_DIR / "tables" / "catalog_nodes.ndjson")
+    assert len(node_rows) >= 130
+    for n in node_rows:
+        nk = n["node_key"]
+        for fld in ("title", "summary"):
+            val = str(n.get(fld) or "")
+            m = layer1_jargon_re.search(val)
+            assert m is None, f"Layer-1 jargon {m.group(0)!r} in catalog_nodes[{nk}].{fld}: {val}"
+
+    # 3. All DocItem.title & WikidataStatement.{property_label, value_label} across all doc pack shards
+    manifest = json.loads((COMPILED_DIR / "catalog_manifest.json").read_text(encoding="utf-8"))
+    for entry in manifest["packs"]["docs"]:
+        pack = json.loads((COMPILED_DIR / entry["path"]).read_text(encoding="utf-8"))
+        for nk, doc_item in (pack.get("items") or {}).items():
+            if doc_item.get("title"):
+                m_dt = layer1_jargon_re.search(str(doc_item["title"]))
+                assert m_dt is None, f"Layer-1 jargon {m_dt.group(0)!r} in DocItem[{nk}].title: {doc_item['title']}"
+            wm = doc_item.get("wiki_meta") or {}
+            for box_name, stmts in (wm.get("statements") or {}).items():
+                for st in stmts:
+                    for fld in ("property_label", "value_label"):
+                        val = str(st.get(fld) or "")
+                        m_st = layer1_jargon_re.search(val)
+                        assert m_st is None, (
+                            f"Layer-1 jargon {m_st.group(0)!r} in {nk} [{box_name}].{fld}: {val}"
+                        )
+
+
