@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
@@ -69,8 +69,12 @@ import type {
   JoinGraph,
   PreviewItem,
 } from "../types/catalog";
-import { VegaChart } from "../components/VegaChart";
-import { LeafletMap } from "../components/LeafletMap";
+const VegaChart = lazy(() =>
+  import("../components/VegaChart").then((m) => ({ default: m.VegaChart }))
+);
+const LeafletMap = lazy(() =>
+  import("../components/LeafletMap").then((m) => ({ default: m.LeafletMap }))
+);
 
 interface Props {
   catalog: CoreCatalogData;
@@ -126,11 +130,12 @@ function buildDatasetOption(
 export default function VistasPage({ catalog }: Props) {
   const [params, setParams] = useSearchParams();
   const initialViewKey = params.get("view") || "";
-  const initialDatasetKey = params.get("dataset") || "";
+  const initialDatasetKey = params.get("dataset") || params.get("node") || "";
   const initialJoinKey = params.get("join") || "";
   const initialJoinOn = params.get("on") || "";
   const initialClassification = params.get("classification") || initialJoinOn || "";
   const initialConceptCode = params.get("concept") || "";
+  const initialSqlParam = params.get("sql") || "";
   const sharedParam = params.get("share") || "";
 
   const [authorFilter, setAuthorFilter] = useState("");
@@ -259,12 +264,8 @@ export default function VistasPage({ catalog }: Props) {
     [catalog.nodes, catalog.attributionsIndex, authorFilter, roleFilter, selectedDatasetKey]
   );
 
-  const [mode, setMode] = useState<"gallery" | "builder">(
-    initialDatasetKey || initialJoinKey || sharedParam ? "builder" : "gallery"
-  );
-  const [activeViewKey, setActiveViewKey] = useState(
-    initialViewKey || viewNodes[0]?.node_key || ""
-  );
+  const [mode, setMode] = useState<"gallery" | "builder">("builder");
+  const [activeViewKey, setActiveViewKey] = useState(initialViewKey || "");
   const [loadedViewKey, setLoadedViewKey] = useState("");
   const [datasetInfo, setDatasetInfo] = useState<DatasetOption | null>(null);
 
@@ -281,13 +282,13 @@ export default function VistasPage({ catalog }: Props) {
   const [rightDatasetInfo, setRightDatasetInfo] = useState<DatasetOption | null>(null);
   const [initializedUrlJoin, setInitializedUrlJoin] = useState(false);
   const lastHydratedShareRef = useRef<string>("");
-  const suppressNextAutoJoinSqlRef = useRef<boolean>(false);
+  const suppressNextAutoJoinSqlRef = useRef<boolean>(Boolean(initialSqlParam));
 
   const [spec, setSpec] = useState<ParsedViewSpec>({
-    title: "Nueva vista analítica",
+    title: "Consulta analítica interactiva",
     description: "",
     sourceNodeKey: selectedDatasetKey,
-    sql: "SELECT * FROM dataset LIMIT 200;",
+    sql: initialSqlParam || "SELECT * FROM dataset LIMIT 200;",
     vegaLite: "",
     geojson: "",
     sourceUrl: "",
@@ -300,7 +301,9 @@ export default function VistasPage({ catalog }: Props) {
   const [colorField, setColorField] = useState("");
 
   // Execution state
-  const [pendingShareConfirm, setPendingShareConfirm] = useState(Boolean(sharedParam));
+  const [pendingShareConfirm, setPendingShareConfirm] = useState(
+    Boolean(sharedParam || initialSqlParam)
+  );
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [execError, setExecError] = useState<VistaQueryError | null>(null);
@@ -308,34 +311,58 @@ export default function VistasPage({ catalog }: Props) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [copiedMd, setCopiedMd] = useState(false);
 
-  // Load semantic graph tables + Crosswalk previews + join_graph.json once
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // Load semantic graph tables + Crosswalk previews + join_graph.json once (deferred 220ms on bare /laboratorio mount so rapid teardown never triggers 12.66 MB parse)
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      loadCatalogVariables(catalog.manifest),
-      loadCatalogEdges(catalog.manifest),
-      loadCrosswalkPreviews(catalog.manifest, catalog.nodes),
-      loadClassificationPreviews(catalog.manifest, catalog.nodes),
-      loadJoinGraph(catalog.manifest),
-    ])
-      .then(([vars, edges, previews, classificationPreviews, loadedJoinGraph]) => {
+    const needsImmediateGraph = Boolean(
+      initialJoinKey || initialClassification || initialConceptCode
+    );
+    const timerId = window.setTimeout(
+      () => {
         if (cancelled) return;
-        setAllVariables(vars);
-        setAllEdges(edges);
-        setCwPreviews(previews);
-        setClsPreviews(classificationPreviews);
-        setJoinGraph(loadedJoinGraph);
-      })
-      .catch(() => {
-        // Non-fatal: join suggestions simply stay empty if graph tables fail
-      })
-      .finally(() => {
-        if (!cancelled) setGraphLoaded(true);
-      });
+        Promise.all([
+          loadCatalogVariables(catalog.manifest),
+          loadCatalogEdges(catalog.manifest),
+          loadCrosswalkPreviews(catalog.manifest, catalog.nodes),
+          loadClassificationPreviews(catalog.manifest, catalog.nodes),
+          loadJoinGraph(catalog.manifest),
+        ])
+          .then(([vars, edges, previews, classificationPreviews, loadedJoinGraph]) => {
+            if (cancelled) return;
+            setAllVariables(vars);
+            setAllEdges(edges);
+            setCwPreviews(previews);
+            setClsPreviews(classificationPreviews);
+            setJoinGraph(loadedJoinGraph);
+          })
+          .catch(() => {
+            // Non-fatal: join suggestions simply stay empty if graph tables fail
+          })
+          .finally(() => {
+            if (!cancelled) setGraphLoaded(true);
+          });
+      },
+      needsImmediateGraph ? 0 : 220
+    );
     return () => {
       cancelled = true;
+      window.clearTimeout(timerId);
     };
-  }, [catalog.manifest, catalog.nodes]);
+  }, [
+    catalog.manifest,
+    catalog.nodes,
+    initialClassification,
+    initialConceptCode,
+    initialJoinKey,
+  ]);
 
   const joinSuggestions = useMemo(
     () =>
@@ -418,15 +445,15 @@ export default function VistasPage({ catalog }: Props) {
     if (initialJoinKey) {
       setInitializedUrlJoin(false);
       setMode("builder");
-    } else if (initialDatasetKey) {
-      setSelectedJoinPair("");
-      setMode("builder");
     } else if (initialViewKey) {
       if (initialViewKey !== activeViewKey) {
         setActiveViewKey(initialViewKey);
         setSelectedJoinPair("");
       }
-      setMode("gallery");
+      setMode("builder");
+    } else if (initialDatasetKey) {
+      setSelectedJoinPair("");
+      setMode("builder");
     } else if (initialClassification || initialConceptCode) {
       setMode("gallery");
     }
@@ -470,9 +497,11 @@ export default function VistasPage({ catalog }: Props) {
   // Decode shared URL safely WITHOUT auto-executing (one-shot per distinct ?share= value)
   useEffect(() => {
     if (!sharedParam || lastHydratedShareRef.current === sharedParam) return;
+    let cancelled = false;
     lastHydratedShareRef.current = sharedParam;
     decodeShareState(sharedParam)
       .then((decoded) => {
+        if (cancelled) return;
         const hasJoin = Boolean(decoded.joinNodeKey && decoded.joinOn);
         suppressNextAutoJoinSqlRef.current = hasJoin;
         setSpec(decoded);
@@ -487,6 +516,7 @@ export default function VistasPage({ catalog }: Props) {
         setPendingShareConfirm(true);
       })
       .catch((err) => {
+        if (cancelled) return;
         setExecError(
           new VistaQueryError(
             "DUCKDB_SQL_ERROR",
@@ -494,44 +524,50 @@ export default function VistasPage({ catalog }: Props) {
           )
         );
       });
+    return () => {
+      cancelled = true;
+    };
   }, [sharedParam]);
 
-  // Load selected published View in gallery mode (supports multi-table published views)
+  // Load selected published View in gallery mode OR when ?view=... opens directly in SQL builder mode
   useEffect(() => {
-    if (sharedParam || !activeViewKey || mode !== "gallery") return;
+    if (sharedParam || !activeViewKey) return;
+    if (mode !== "gallery" && activeViewKey !== initialViewKey) return;
     const vNode = viewNodes.find((n) => n.node_key === activeViewKey);
     if (!vNode) return;
     let cancelled = false;
     setLoadedViewKey("");
-    loadDocItem(catalog.manifest, vNode).then((doc) => {
-      if (cancelled || !doc) return;
-      const extracted = extractViewSpecFromDoc(doc, vNode.title);
-      const hasJoin = Boolean(extracted.joinNodeKey && extracted.joinOn);
-      suppressNextAutoJoinSqlRef.current = hasJoin;
-      setSpec(extracted);
-      // Preserve active entity filter when loading a view on the matching classification
-      if (entityConceptFilter && (!extracted.joinOn || extracted.joinOn === classificationFilter)) {
-        setSelectedConceptCode(entityConceptFilter);
-      } else {
-        setSelectedConceptCode("");
-      }
-      if (extracted.sourceNodeKey) {
-        setSelectedDatasetKey(extracted.sourceNodeKey);
-      }
-      if (hasJoin) {
-        setSelectedJoinPair(`${extracted.joinNodeKey}::${extracted.joinOn}`);
-      } else {
-        setSelectedJoinPair("");
-      }
-      if (extracted.geojson.trim()) setActiveOutputTab("map");
-      else if (extracted.vegaLite.trim()) setActiveOutputTab("chart");
-      else setActiveOutputTab("table");
-      setLoadedViewKey(activeViewKey);
-    });
+    loadDocItem(catalog.manifest, vNode)
+      .then((doc) => {
+        if (cancelled || !doc) return;
+        const extracted = extractViewSpecFromDoc(doc, vNode.title);
+        const hasJoin = Boolean(extracted.joinNodeKey && extracted.joinOn);
+        suppressNextAutoJoinSqlRef.current = hasJoin;
+        setSpec(extracted);
+        // Preserve active entity filter when loading a view on the matching classification
+        if (entityConceptFilter && (!extracted.joinOn || extracted.joinOn === classificationFilter)) {
+          setSelectedConceptCode(entityConceptFilter);
+        } else {
+          setSelectedConceptCode("");
+        }
+        if (extracted.sourceNodeKey) {
+          setSelectedDatasetKey(extracted.sourceNodeKey);
+        }
+        if (hasJoin) {
+          setSelectedJoinPair(`${extracted.joinNodeKey}::${extracted.joinOn}`);
+        } else {
+          setSelectedJoinPair("");
+        }
+        if (extracted.geojson.trim()) setActiveOutputTab("map");
+        else if (extracted.vegaLite.trim()) setActiveOutputTab("chart");
+        else setActiveOutputTab("table");
+        setLoadedViewKey(activeViewKey);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [activeViewKey, catalog.manifest, mode, viewNodes, sharedParam]);
+  }, [activeViewKey, catalog.manifest, classificationFilter, entityConceptFilter, initialViewKey, mode, sharedParam, viewNodes]);
 
   // Load primary dataset metadata, distributions, and preview (honoring activeJoinSuggestion.sourceResourceName)
   useEffect(() => {
@@ -554,12 +590,14 @@ export default function VistasPage({ catalog }: Props) {
     Promise.all([
       loadDocItem(catalog.manifest, dNode),
       loadPreviewItem(catalog.manifest, dNode),
-    ]).then(([doc, preview]) => {
-      if (cancelled) return;
-      setDatasetInfo(
-        buildDatasetOption(dNode, doc, preview, activeJoinSuggestion?.sourceResourceName || null)
-      );
-    });
+    ])
+      .then(([doc, preview]) => {
+        if (cancelled) return;
+        setDatasetInfo(
+          buildDatasetOption(dNode, doc, preview, activeJoinSuggestion?.sourceResourceName || null)
+        );
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -579,12 +617,14 @@ export default function VistasPage({ catalog }: Props) {
     Promise.all([
       loadDocItem(catalog.manifest, rNode),
       loadPreviewItem(catalog.manifest, rNode),
-    ]).then(([doc, preview]) => {
-      if (cancelled) return;
-      setRightDatasetInfo(
-        buildDatasetOption(rNode, doc, preview, activeJoinSuggestion.targetResourceName || null)
-      );
-    });
+    ])
+      .then(([doc, preview]) => {
+        if (cancelled) return;
+        setRightDatasetInfo(
+          buildDatasetOption(rNode, doc, preview, activeJoinSuggestion.targetResourceName || null)
+        );
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -770,6 +810,7 @@ export default function VistasPage({ catalog }: Props) {
           timeoutMs: catalog.config.vistas.query_timeout_ms,
           maxRows: catalog.config.vistas.max_rows,
         });
+        if (!isMountedRef.current) return;
         setResult(res);
         syncChartFields(res.columns);
       } else {
@@ -783,14 +824,16 @@ export default function VistasPage({ catalog }: Props) {
           timeoutMs: catalog.config.vistas.query_timeout_ms,
           maxRows: catalog.config.vistas.max_rows,
         });
+        if (!isMountedRef.current) return;
         setResult(res);
         syncChartFields(res.columns);
       }
     } catch (err) {
+      if (!isMountedRef.current) return;
       if (err instanceof VistaQueryError) setExecError(err);
       else setExecError(new VistaQueryError("DUCKDB_SQL_ERROR", (err as Error).message));
     } finally {
-      setRunning(false);
+      if (isMountedRef.current) setRunning(false);
     }
   };
 
@@ -871,11 +914,14 @@ export default function VistasPage({ catalog }: Props) {
   const handleCopyMarkdown = async () => {
     const md = serializeViewToOdknMarkdown(exportSpecSnapshot(), catalog.config.site_title);
     await navigator.clipboard.writeText(md);
+    if (!isMountedRef.current) return;
     setCopiedMd(true);
     setStatusMessage(
       `Markdown ODKN copiado. Guárdalo en knowledge/bundles/${datasetInfo?.node.bundle_slug || "<bundle>"}/views/mi_vista.md`
     );
-    setTimeout(() => setCopiedMd(false), 2000);
+    setTimeout(() => {
+      if (isMountedRef.current) setCopiedMd(false);
+    }, 2000);
   };
 
   const handleDownloadMarkdown = () => {
@@ -915,16 +961,18 @@ export default function VistasPage({ catalog }: Props) {
         exportSpecSnapshot(),
         catalog.config.vistas.max_share_url_bytes
       );
+      if (!isMountedRef.current) return;
       lastHydratedShareRef.current = encoded;
       const next = new URLSearchParams();
       next.set("share", encoded);
       setParams(next, { replace: true });
       await navigator.clipboard.writeText(window.location.href);
+      if (!isMountedRef.current) return;
       setStatusMessage(
         "Enlace compartido copiado al portapapeles (requerirá confirmación al abrirse externamente)."
       );
     } catch (err) {
-      setStatusMessage((err as Error).message);
+      if (isMountedRef.current) setStatusMessage((err as Error).message);
     }
   };
 
@@ -996,19 +1044,19 @@ export default function VistasPage({ catalog }: Props) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-3 border-b border-[var(--dm-border)]">
-        <div>
-          <div className="owid-kicker">Constructor visual, SQL y cruces semánticos</div>
+    <div className="space-y-6 min-w-0 max-w-full overflow-x-hidden">
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-3 border-b border-[var(--dm-border)] min-w-0">
+        <div className="min-w-0">
+          <div className="owid-kicker">Motor analítico opcional bajo demanda en navegador</div>
           <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--dm-primary)] mt-0.5">
-            Explorador
+            Laboratorio SQL
           </h1>
           <p className="text-sm text-[var(--dm-text-muted)] mt-1">
-            Gráficas editoriales, mapas y cruces multi-dataset sobre DuckDB-WASM y Vega-Lite (ejecución local en navegador).
+            Ejecuta consultas SQL, cruces multi-conjunto y visualizaciones personalizadas sobre muestras locales y distribuciones públicas abiertas.
           </p>
         </div>
 
-        <div className="inline-flex rounded-[3px] border border-[var(--dm-border)] bg-white p-0.5 text-xs font-bold">
+        <div className="inline-flex flex-wrap max-w-full rounded-[3px] border border-[var(--dm-border)] bg-white p-0.5 text-xs font-bold">
           <button
             type="button"
             onClick={() => {
@@ -1048,10 +1096,10 @@ export default function VistasPage({ catalog }: Props) {
       </div>
 
       {/* Unified Discovery & Entity Filter Bar */}
-      <div className="owid-paper-sheet px-4 py-3 space-y-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <div className="owid-paper-sheet px-3.5 sm:px-4 py-3 space-y-2.5 text-xs min-w-0 max-w-full overflow-x-hidden">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           {mode === "gallery" && (
-            <div className="inline-flex rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] p-0.5 font-bold">
+            <div className="inline-flex flex-wrap max-w-full rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] p-0.5 font-bold">
               {(
                 [
                   ["all", "Todas"],
@@ -1095,7 +1143,7 @@ export default function VistasPage({ catalog }: Props) {
                   setParams(next, { replace: true });
                 }}
                 aria-label="Filtrar vistas por clasificación"
-                className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
+                className="w-full sm:w-auto sm:max-w-[260px] max-w-full min-w-0 truncate px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
               >
                 <option value="">Todas las clasificaciones</option>
                 {entityClassifications.map((cls) => (
@@ -1116,7 +1164,7 @@ export default function VistasPage({ catalog }: Props) {
                       joinGraph?.classifications?.[classificationFilter]?.title
                     ).toLowerCase()}...`}
                     aria-label="Buscar entidad específica en Explorador"
-                    className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] focus:bg-white text-xs w-44 focus:outline-none focus:border-[var(--dm-interactive)]"
+                    className="w-full sm:w-44 max-w-full min-w-0 px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] focus:bg-white text-xs focus:outline-none focus:border-[var(--dm-interactive)]"
                   />
                   <select
                     value={entityConceptFilter}
@@ -1131,7 +1179,7 @@ export default function VistasPage({ catalog }: Props) {
                       setParams(next, { replace: true });
                     }}
                     aria-label="Seleccionar entidad específica"
-                    className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs max-w-[220px]"
+                    className="w-full sm:w-auto sm:max-w-[220px] max-w-full min-w-0 truncate px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
                   >
                     <option value="">
                       Todos ({joinGraph?.classifications?.[classificationFilter]?.concepts.length ?? 0})
@@ -1153,7 +1201,7 @@ export default function VistasPage({ catalog }: Props) {
                 value={authorFilter}
                 onChange={(e) => setAuthorFilter(e.target.value)}
                 aria-label="Filtrar por autor o institución"
-                className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
+                className="w-full sm:w-auto sm:max-w-[260px] max-w-full min-w-0 truncate px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
               >
                 <option value="">Todas las instituciones</option>
                 {availableAuthors.map((a) => (
@@ -1166,7 +1214,7 @@ export default function VistasPage({ catalog }: Props) {
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
                 aria-label="Filtrar por rol"
-                className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
+                className="w-full sm:w-auto sm:max-w-[200px] max-w-full min-w-0 truncate px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white text-xs"
               >
                 <option value="">Todos los roles</option>
                 <option value="publisher">Publicador</option>
@@ -1205,8 +1253,8 @@ export default function VistasPage({ catalog }: Props) {
 
         {/* Active Entity Context Banner in Explorador */}
         {galleryConceptSituation && (
-          <div className="pt-2.5 border-t border-[var(--dm-border-subtle)] flex flex-wrap items-center justify-between gap-2 bg-[var(--dm-surface-low)] -mx-4 -mb-3 px-4 py-2.5">
-            <div className="space-y-0.5">
+          <div className="pt-2.5 border-t border-[var(--dm-border-subtle)] flex flex-wrap items-center justify-between gap-2 bg-[var(--dm-surface-low)] -mx-4 -mb-3 px-4 py-2.5 min-w-0">
+            <div className="space-y-0.5 min-w-0">
               <div className="font-bold text-[var(--dm-primary)]">
                 Situación activa: {galleryConceptSituation.concept.label}{" "}
                 <span className="font-mono font-normal text-[var(--dm-text-subtle)]">
@@ -1232,13 +1280,13 @@ export default function VistasPage({ catalog }: Props) {
                 </button>
               )}
               <Link
-                to={`/buscador?classification=${encodeURIComponent(
+                to={`/catalogo?tab=cruces&classification=${encodeURIComponent(
                   galleryConceptSituation.classificationKey
                 )}&concept=${encodeURIComponent(galleryConceptSituation.concept.code)}`}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-[var(--dm-primary)] font-bold"
               >
                 <Filter className="w-3 h-3" />
-                Ver en Buscador
+                Ver en Catálogo
               </Link>
             </div>
           </div>
@@ -1246,19 +1294,19 @@ export default function VistasPage({ catalog }: Props) {
       </div>
 
       {pendingShareConfirm && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2 text-xs text-amber-900">
+        <div className="rounded-[3px] border border-[#e8cfa5] bg-[var(--dm-warn-soft)] p-4 space-y-2 text-xs text-[var(--dm-warn)]">
           <div className="font-semibold flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
-            Vista importada desde enlace compartido — confirmación requerida
+            Consulta importada desde enlace compartido — confirmación requerida
           </div>
           <p>
-            Por seguridad, el portal no ejecuta automáticamente consultas SQL ni gráficas provenientes de enlaces externos. Revisa el código debajo y pulsa <strong>Ejecutar</strong> si confías en su origen.
+            Por seguridad, el portal no ejecuta automáticamente consultas SQL ni gráficas provenientes de enlaces externos. Revisa el código debajo y pulsa <strong>Confirmar y ejecutar</strong> si confías en su origen.
           </p>
           <button
             type="button"
             onClick={() => void executeView()}
             disabled={running || joinPendingGraph || joinBlockedByStrictMode}
-            className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 disabled:opacity-50 text-white font-medium inline-flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-[3px] bg-[var(--dm-warn)] hover:opacity-95 disabled:opacity-50 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5" />
             {joinPendingGraph ? "Cargando cruce..." : "Confirmar y ejecutar"}
@@ -1282,7 +1330,7 @@ export default function VistasPage({ catalog }: Props) {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 min-w-0">
             {viewNodes.map((vn) => {
               const active = activeViewKey === vn.node_key;
               const viewBadges = getClassificationBadgesForView(joinGraph, vn.node_key);
@@ -1301,7 +1349,7 @@ export default function VistasPage({ catalog }: Props) {
                     if (entityConceptFilter) next.set("concept", entityConceptFilter);
                     setParams(next, { replace: true });
                   }}
-                  className={`text-left owid-paper-sheet p-4 transition-all cursor-pointer ${
+                  className={`text-left owid-paper-sheet p-4 transition-all cursor-pointer min-w-0 max-w-full ${
                     active
                       ? "border-[var(--dm-primary)] border-t-2 border-t-[var(--dm-accent)] bg-white"
                       : "bg-[#fcfbf8] hover:bg-white hover:border-[var(--dm-primary)]"
@@ -1341,20 +1389,20 @@ export default function VistasPage({ catalog }: Props) {
       )}
 
       {mode === "builder" && (
-        <section className="owid-paper-sheet p-5 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-slate-700">Título de la vista</span>
+        <section className="owid-paper-sheet p-4 sm:p-5 space-y-4 min-w-0 max-w-full overflow-x-hidden">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
+            <label className="block space-y-1 text-xs min-w-0">
+              <span className="font-semibold text-[var(--dm-primary)]">Título de la consulta</span>
               <input
                 type="text"
                 value={spec.title}
                 onChange={(e) => setSpec((p) => ({ ...p, title: e.target.value }))}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                className="w-full max-w-full min-w-0 px-3 py-2 rounded-[3px] border border-[var(--dm-border)] bg-white text-sm"
               />
             </label>
 
-            <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-slate-700">Dataset fuente (L0 / muestra local)</span>
+            <label className="block space-y-1 text-xs min-w-0">
+              <span className="font-semibold text-[var(--dm-primary)]">Conjunto de datos fuente</span>
               <select
                 value={selectedDatasetKey}
                 onChange={(e) => {
@@ -1373,7 +1421,7 @@ export default function VistasPage({ catalog }: Props) {
                     sql: `-- source: ${key}\nSELECT * FROM dataset LIMIT 200;`,
                   }));
                 }}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full max-w-full min-w-0 truncate px-3 py-2 rounded-[3px] border border-[var(--dm-border)] text-sm bg-white"
               >
                 {datasetNodes.map((dn) => (
                   <option key={dn.node_key} value={dn.node_key}>
@@ -1384,15 +1432,189 @@ export default function VistasPage({ catalog }: Props) {
             </label>
           </div>
 
+          {/* Primary SQL & Vega-Lite editors + Ejecutar controls placed ABOVE async joinSuggestions so mobile 390x844 never shifts mid-click */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 min-w-0">
+            <label className="block space-y-1 text-xs min-w-0">
+              <span className="font-semibold text-[var(--dm-primary)] flex items-center gap-1.5">
+                <Code2 className="w-3.5 h-3.5" /> Consulta SQL
+              </span>
+              <textarea
+                rows={7}
+                value={spec.sql}
+                onChange={(e) => setSpec((p) => ({ ...p, sql: e.target.value }))}
+                aria-label="Consulta SQL"
+                className="w-full max-w-full min-w-0 p-3 rounded-[3px] border border-[#002147] font-mono text-xs bg-[#142030] text-[#f2f0e9]"
+              />
+            </label>
+
+            <label className="block space-y-1 text-xs min-w-0">
+              <span className="font-semibold text-[var(--dm-primary)] flex items-center gap-1.5">
+                <BarChart3 className="w-3.5 h-3.5" /> Especificación gráfica Vega-Lite (JSON)
+              </span>
+              <textarea
+                rows={7}
+                value={spec.vegaLite}
+                onChange={(e) => setSpec((p) => ({ ...p, vegaLite: e.target.value }))}
+                placeholder='{"mark": "bar", "encoding": {"x": {"field": "col1", "type": "nominal"}, "y": {"field": "col2", "type": "quantitative"}}}'
+                className="w-full max-w-full min-w-0 p-3 rounded-[3px] border border-[#002147] font-mono text-xs bg-[#142030] text-[#f2f0e9]"
+              />
+            </label>
+          </div>
+
+          {result && result.columns.length > 0 && (
+            <div className="rounded-[3px] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] p-3 flex flex-wrap items-end gap-3 text-xs min-w-0">
+              <label className="space-y-1 min-w-0 max-w-full">
+                <span className="block text-[var(--dm-text-muted)] font-medium">Tipo de gráfica</span>
+                <select
+                  value={chartType}
+                  onChange={(e) => setChartType(e.target.value as typeof chartType)}
+                  className="w-full sm:w-auto sm:max-w-[220px] max-w-full min-w-0 truncate px-2.5 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-white"
+                >
+                  <option value="bar">Barras</option>
+                  <option value="line">Líneas</option>
+                  <option value="point">Dispersión</option>
+                  <option value="area">Área</option>
+                </select>
+              </label>
+              <label className="space-y-1 min-w-0 max-w-full">
+                <span className="block text-[var(--dm-text-muted)] font-medium">Eje X</span>
+                <select
+                  value={xField}
+                  onChange={(e) => setXField(e.target.value)}
+                  className="w-full sm:w-auto sm:max-w-[220px] max-w-full min-w-0 truncate px-2.5 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-white"
+                >
+                  {result.columns.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 min-w-0 max-w-full">
+                <span className="block text-[var(--dm-text-muted)] font-medium">Eje Y</span>
+                <select
+                  value={yField}
+                  onChange={(e) => setYField(e.target.value)}
+                  className="w-full sm:w-auto sm:max-w-[220px] max-w-full min-w-0 truncate px-2.5 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-white"
+                >
+                  {result.columns.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 min-w-0 max-w-full">
+                <span className="block text-[var(--dm-text-muted)] font-medium">Color (opcional)</span>
+                <select
+                  value={colorField}
+                  onChange={(e) => setColorField(e.target.value)}
+                  className="w-full sm:w-auto sm:max-w-[220px] max-w-full min-w-0 truncate px-2.5 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-white"
+                >
+                  <option value="">Ninguno</option>
+                  {result.columns.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={applyVisualChart}
+                className="px-3 py-1.5 rounded-[3px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-white font-bold cursor-pointer"
+              >
+                Aplicar gráfica
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--dm-border-subtle)]">
+            <button
+              type="button"
+              onClick={() => void executeView()}
+              disabled={running || joinBlockedByStrictMode}
+              className="px-4 py-2 rounded-[3px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5" />
+              {running ? "Ejecutando consulta..." : "Ejecutar consulta"}
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => void handleCopyMarkdown()}
+                className="px-3 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-[var(--dm-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {copiedMd ? (
+                  <Check className="w-3.5 h-3.5 text-[var(--dm-success)]" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                Copiar ficha .md
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadMarkdown}
+                className="px-3 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-[var(--dm-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Descargar .md
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareUrl()}
+                className="px-3 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-[var(--dm-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                Compartir enlace
+              </button>
+            </div>
+          </div>
+
+          {statusMessage && (
+            <div className="text-xs text-[var(--dm-primary)] bg-[var(--dm-accent-soft)] border border-[var(--dm-border)] rounded-[3px] px-3 py-2 break-words min-w-0">
+              {statusMessage}
+            </div>
+          )}
+
+          {datasetInfo && !datasetInfo.corsOk && (
+            <div className="rounded-[3px] border border-[#e8cfa5] bg-[var(--dm-warn-soft)] p-3 text-xs text-[var(--dm-warn)]">
+              <strong>Aviso de origen ({datasetInfo.node.bundle_slug}):</strong>{" "}
+              {datasetInfo.corsNote || "Esta distribución remota puede requerir descarga desde terminal."}
+            </div>
+          )}
+
+          {rightDatasetInfo && !rightDatasetInfo.corsOk && (
+            <div className="rounded-[3px] border border-[#e8cfa5] bg-[var(--dm-warn-soft)] p-3 text-xs text-[var(--dm-warn)]">
+              <strong>Aviso de origen ({rightDatasetInfo.node.bundle_slug}):</strong>{" "}
+              {rightDatasetInfo.corsNote || "Esta distribución remota puede requerir descarga desde terminal."}
+            </div>
+          )}
+
+          {nonBijectiveWarnings.length > 0 && (
+            <div className="rounded-[3px] border border-[#e8cfa5] bg-[var(--dm-warn-soft)] p-3 space-y-1 text-xs text-[var(--dm-warn)]">
+              <div className="font-semibold flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4" />
+                Advertencia de cardinalidad no biyectiva
+              </div>
+              <ul className="list-disc pl-5 space-y-0.5">
+                {nonBijectiveWarnings.map((w, idx) => (
+                  <li key={idx}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {joinSuggestions.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-[var(--dm-surface-low)] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                  <GitMerge className="w-3.5 h-3.5 text-[var(--dm-accent)]" />
-                  Cruzar con otro dataset ({joinSuggestions.length} sugeridos)
+            <div className="rounded-[3px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] p-3.5 sm:p-4 space-y-3 min-w-0 max-w-full overflow-x-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                <label className="text-xs font-semibold text-[var(--dm-primary)] flex items-center gap-1.5 min-w-0">
+                  <GitMerge className="w-3.5 h-3.5 text-[var(--dm-accent)] shrink-0" />
+                  Cruzar con otro conjunto ({joinSuggestions.length} sugeridos)
                 </label>
                 {activeJoinSuggestion && (
-                  <span className="text-[11px] font-mono text-slate-600">
+                  <span className="text-[11px] font-mono text-[var(--dm-text-muted)] break-all min-w-0">
                     {activeJoinSuggestion.sourceField} ↔ {activeJoinSuggestion.targetField} ·{" "}
                     {activeJoinSuggestion.classification}
                   </span>
@@ -1417,16 +1639,16 @@ export default function VistasPage({ catalog }: Props) {
                     }));
                   }
                 }}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                className="w-full max-w-full min-w-0 truncate px-3 py-2 rounded-[3px] border border-[var(--dm-border)] text-sm bg-white"
               >
-                <option value="">Sin cruce (dataset único)</option>
+                <option value="">Sin cruce (conjunto único)</option>
                 {joinSuggestions.map((s) => {
                   const tag =
                     s.mode === "exact"
-                      ? "Exacto"
+                      ? "Código oficial exacto"
                       : s.mode === "crosswalk"
-                        ? "Vía Crosswalk"
-                        : "Aproximado · closeMatch";
+                        ? "Armonizado por pasarela"
+                        : "Correspondencia aproximada";
                   return (
                     <option
                       key={`${s.targetNodeKey}::${s.classification}`}
@@ -1439,37 +1661,36 @@ export default function VistasPage({ catalog }: Props) {
               </select>
 
               {activeJoinSuggestion && !activeJoinSuggestion.strictAllowed && (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2 text-xs text-amber-900">
+                <div className="rounded-[3px] border border-[#e8cfa5] bg-[var(--dm-warn-soft)] p-3 space-y-2 text-xs text-[var(--dm-warn)]">
                   <div className="font-semibold flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
-                    Cruce aproximado sin Crosswalk compatible ({activeJoinSuggestion.sourcePredicate} /{" "}
-                    {activeJoinSuggestion.targetPredicate})
+                    Cruce aproximado sin pasarela verificada
                   </div>
                   <p>
-                    Las claves comparadas no cuentan con correspondencia exacta ni un Crosswalk verificado del mismo tipo de dato. Activa la casilla si deseas ejecutarlo manualmente bajo tu criterio.
+                    Las claves comparadas no cuentan con equivalencia exacta ni pasarela verificada del mismo tipo de dato. Activa la casilla si deseas ejecutarlo manualmente bajo tu criterio.
                   </p>
                   <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
                     <input
                       type="checkbox"
                       checked={allowCloseMatch}
                       onChange={(e) => setAllowCloseMatch(e.target.checked)}
-                      className="rounded border-amber-400"
+                      className="rounded-[2px]"
                     />
-                    Permitir cruce aproximado (skos:closeMatch)
+                    Permitir cruce por correspondencia aproximada
                   </label>
                 </div>
               )}
 
               {activeJoinSuggestion && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--dm-border)] bg-white px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[var(--dm-border)] bg-white px-3 py-2 text-xs">
                   <div>
                     <span className="font-bold text-[var(--dm-primary)]">
                       Estrategia de cruce:
                     </span>{" "}
                     <span className="text-[var(--dm-text-muted)]">
                       {joinStrategy === "aggregated"
-                        ? "Pre-agrega cada fuente en subqueries (CTEs) por concepto para comparar 1:1 sin duplicar filas."
-                        : "Une registros fila a fila (puede multiplicar filas si hay múltiples eventos por concepto)."}
+                        ? "Pre-agrega cada fuente por concepto para comparar 1:1 sin duplicar filas."
+                        : "Une registros fila a fila."}
                     </span>
                   </div>
                   <div className="inline-flex rounded-[3px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] p-0.5 text-[11px] font-bold shrink-0">
@@ -1485,7 +1706,7 @@ export default function VistasPage({ catalog }: Props) {
                           : "text-[var(--dm-primary)] hover:bg-white"
                       }`}
                     >
-                      Subqueries por contexto
+                      Agrupado por entidad
                     </button>
                     <button
                       type="button"
@@ -1506,21 +1727,20 @@ export default function VistasPage({ catalog }: Props) {
               )}
 
               {activeJoinSuggestion && activeJoinSuggestion.mode === "crosswalk" && (
-                <div className="text-xs text-[var(--dm-primary)] bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
-                  Cruce verificado de 2 saltos mediante Crosswalk{" "}
-                  <strong>{activeJoinSuggestion.crosswalkTitle}</strong> (
-                  <code>{activeJoinSuggestion.crosswalkNodeKey}</code>).
+                <div className="text-xs text-[var(--dm-primary)] bg-[var(--dm-interactive-soft)] border border-[#bfd1f7] rounded-[3px] px-3 py-2">
+                  Cruce verificado de 2 pasos mediante pasarela de armonización{" "}
+                  <strong>{activeJoinSuggestion.crosswalkTitle}</strong>.
                 </div>
               )}
 
               {activeJoinSuggestion && sharedConceptOptions.length > 0 && (
-                <div className="rounded-lg border border-[var(--dm-border)] bg-white p-3 space-y-2">
+                <div className="rounded-[3px] border border-[var(--dm-border)] bg-white p-3 space-y-2 min-w-0 max-w-full">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="text-xs font-bold text-[var(--dm-primary)]">
-                      Concepto compartido (sin memorizar códigos)
+                      Entidad compartida (sin memorizar códigos)
                     </label>
                     <span className="text-[11px] text-[var(--dm-text-muted)]">
-                      Filtra ambos datasets por concepto canónico vía crosswalk
+                      Filtra ambos conjuntos por código canónico
                     </span>
                   </div>
                   {sharedConceptOptions.length > 20 && (
@@ -1530,7 +1750,7 @@ export default function VistasPage({ catalog }: Props) {
                       onChange={(e) => setBuilderConceptSearch(e.target.value)}
                       placeholder="Buscar municipio, departamento o código..."
                       aria-label="Buscar concepto compartido en constructor"
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-[var(--dm-surface-low)] focus:bg-white text-xs"
+                      className="w-full max-w-full min-w-0 px-3 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] focus:bg-white text-xs"
                     />
                   )}
                   <select
@@ -1540,10 +1760,10 @@ export default function VistasPage({ catalog }: Props) {
                       setSelectedConceptCode(e.target.value);
                     }}
                     aria-label="Filtrar cruce por concepto compartido"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    className="w-full max-w-full min-w-0 truncate px-3 py-2 rounded-[3px] border border-[var(--dm-border)] text-sm bg-white"
                   >
                     <option value="">
-                      Todos los conceptos compartidos ({sharedConceptOptions.length})
+                      Todas las entidades compartidas ({sharedConceptOptions.length})
                     </option>
                     {filteredBuilderConceptOptions.map((c) => (
                       <option key={c.code} value={c.code}>
@@ -1572,186 +1792,14 @@ export default function VistasPage({ catalog }: Props) {
               )}
             </div>
           )}
-
-          {nonBijectiveWarnings.length > 0 && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-1 text-xs text-amber-900">
-              <div className="font-semibold flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4" />
-                Advertencia de cardinalidad no biyectiva
-              </div>
-              <ul className="list-disc pl-5 space-y-0.5">
-                {nonBijectiveWarnings.map((w, idx) => (
-                  <li key={idx}>{w}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {datasetInfo && !datasetInfo.corsOk && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <strong>Aviso de origen ({datasetInfo.node.bundle_slug}):</strong>{" "}
-              {datasetInfo.corsNote || "Esta distribución remota puede bloquear CORS en el navegador."}
-            </div>
-          )}
-
-          {rightDatasetInfo && !rightDatasetInfo.corsOk && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <strong>Aviso de origen ({rightDatasetInfo.node.bundle_slug}):</strong>{" "}
-              {rightDatasetInfo.corsNote || "Esta distribución remota puede bloquear CORS en el navegador."}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-                <Code2 className="w-3.5 h-3.5" /> Consulta SQL (DuckDB-WASM)
-              </span>
-              <textarea
-                rows={7}
-                value={spec.sql}
-                onChange={(e) => setSpec((p) => ({ ...p, sql: e.target.value }))}
-                className="w-full p-3 rounded-lg border border-slate-300 font-mono text-xs bg-slate-950 text-slate-100"
-              />
-            </label>
-
-            <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-                <BarChart3 className="w-3.5 h-3.5" /> Especificación Vega-Lite (JSON)
-              </span>
-              <textarea
-                rows={7}
-                value={spec.vegaLite}
-                onChange={(e) => setSpec((p) => ({ ...p, vegaLite: e.target.value }))}
-                placeholder='{"mark": "bar", "encoding": {"x": {"field": "col1", "type": "nominal"}, "y": {"field": "col2", "type": "quantitative"}}}'
-                className="w-full p-3 rounded-lg border border-slate-300 font-mono text-xs bg-slate-950 text-slate-100"
-              />
-            </label>
-          </div>
-
-          {result && result.columns.length > 0 && (
-            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 flex flex-wrap items-end gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="block text-slate-600 font-medium">Tipo de gráfica</span>
-                <select
-                  value={chartType}
-                  onChange={(e) => setChartType(e.target.value as typeof chartType)}
-                  className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
-                >
-                  <option value="bar">Barras</option>
-                  <option value="line">Líneas</option>
-                  <option value="point">Dispersión</option>
-                  <option value="area">Área</option>
-                </select>
-              </label>
-              <label className="space-y-1">
-                <span className="block text-slate-600 font-medium">Eje X</span>
-                <select
-                  value={xField}
-                  onChange={(e) => setXField(e.target.value)}
-                  className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
-                >
-                  {result.columns.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1">
-                <span className="block text-slate-600 font-medium">Eje Y</span>
-                <select
-                  value={yField}
-                  onChange={(e) => setYField(e.target.value)}
-                  className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
-                >
-                  {result.columns.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1">
-                <span className="block text-slate-600 font-medium">Color (opcional)</span>
-                <select
-                  value={colorField}
-                  onChange={(e) => setColorField(e.target.value)}
-                  className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
-                >
-                  <option value="">Ninguno</option>
-                  {result.columns.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                onClick={applyVisualChart}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-medium"
-              >
-                Aplicar gráfica
-              </button>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => void executeView()}
-              disabled={running || joinBlockedByStrictMode}
-              className="px-4 py-2 rounded-lg bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5"
-            >
-              <Play className="w-3.5 h-3.5" />
-              {running ? "Ejecutando DuckDB-WASM..." : "Ejecutar consulta"}
-            </button>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => void handleCopyMarkdown()}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-300 text-slate-700 inline-flex items-center gap-1.5"
-              >
-                {copiedMd ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                Copiar Markdown ODKN
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadMarkdown}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-300 text-slate-700 inline-flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Descargar .md
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleShareUrl()}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-300 text-slate-700 inline-flex items-center gap-1.5"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                Compartir enlace
-              </button>
-            </div>
-          </div>
-
-          {statusMessage && (
-            <div className="text-xs text-[var(--dm-primary)] bg-[var(--dm-accent-soft)] border border-blue-200 rounded-lg px-3 py-2">
-              {statusMessage}
-            </div>
-          )}
         </section>
       )}
 
-      {/* OWID Grapher style publication paper frame */}
+      {/* Publication paper frame */}
       {!(mode === "gallery" && viewNodes.length === 0) && (
-      <section className="owid-grapher-frame overflow-hidden">
+      <section className="owid-grapher-frame overflow-hidden min-w-0 max-w-full">
         {/* Paper Header */}
-        <div className="px-5 sm:px-7 pt-6 pb-4 border-b border-[var(--dm-border-subtle)] flex items-start justify-between gap-4">
+        <div className="px-4 sm:px-7 pt-6 pb-4 border-b border-[var(--dm-border-subtle)] flex items-start justify-between gap-4 min-w-0">
           <div className="space-y-1 min-w-0">
             <h2 className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] leading-tight">
               {spec.title}
@@ -1759,7 +1807,7 @@ export default function VistasPage({ catalog }: Props) {
             <p className="text-xs sm:text-sm text-[var(--dm-text-muted)]">
               {datasetInfo ? datasetInfo.node.title : selectedDatasetKey}
               {rightDatasetInfo ? ` × ${rightDatasetInfo.node.title}` : ""}
-              {activeJoinSuggestion ? ` · Clasificación: ${activeJoinSuggestion.classification}` : ""}
+              {activeJoinSuggestion ? ` · Clasificador: ${activeJoinSuggestion.classification}` : ""}
             </p>
           </div>
           <div className="hidden sm:block text-right shrink-0">
@@ -1767,13 +1815,13 @@ export default function VistasPage({ catalog }: Props) {
               {catalog.config.site_title}
             </div>
             <div className="text-[10px] uppercase tracking-widest text-[var(--dm-text-subtle)]">
-              Catálogo ODKN
+              Laboratorio SQL
             </div>
           </div>
         </div>
 
         {/* Paper Canvas Body */}
-        <div className="px-5 sm:px-7 py-5 bg-white">
+        <div className="px-4 sm:px-7 py-5 bg-white min-w-0">
           {running && (
             <div className="py-12 text-center text-sm text-[var(--dm-text-muted)]">
               Inicializando motor DuckDB-WASM (single-thread) y ejecutando consulta...
@@ -1781,7 +1829,7 @@ export default function VistasPage({ catalog }: Props) {
           )}
 
           {execError && (
-            <div className="rounded-[3px] border border-[#e6bfb2] bg-[var(--dm-danger-soft)] p-4 space-y-2 text-xs text-[var(--dm-danger)]">
+            <div className="rounded-[3px] border border-[#e6bfb2] bg-[var(--dm-danger-soft)] p-4 space-y-2 text-xs text-[var(--dm-danger)] min-w-0 max-w-full break-words">
               <div className="font-bold">
                 Error [{execError.kind}]: {execError.message}
               </div>
@@ -1799,15 +1847,31 @@ export default function VistasPage({ catalog }: Props) {
           {!running && !execError && (
             <>
               {activeOutputTab === "chart" && spec.vegaLite.trim() && result && (
-                <VegaChart specText={spec.vegaLite} rows={result.rows} />
+                <Suspense
+                  fallback={
+                    <div className="p-6 text-center text-xs text-[var(--dm-text-muted)]">
+                      Inicializando motor gráfico Vega-Lite...
+                    </div>
+                  }
+                >
+                  <VegaChart specText={spec.vegaLite} rows={result.rows} />
+                </Suspense>
               )}
 
               {activeOutputTab === "map" && hasGeoOutput && (
-                <LeafletMap
-                  mapConfig={catalog.config.map}
-                  geojsonText={spec.geojson}
-                  rows={result?.rows || []}
-                />
+                <Suspense
+                  fallback={
+                    <div className="p-6 text-center text-xs text-[var(--dm-text-muted)]">
+                      Inicializando motor cartográfico Leaflet...
+                    </div>
+                  }
+                >
+                  <LeafletMap
+                    mapConfig={catalog.config.map}
+                    geojsonText={spec.geojson}
+                    rows={result?.rows || []}
+                  />
+                </Suspense>
               )}
 
               {activeOutputTab === "table" && result && (
@@ -1847,8 +1911,8 @@ export default function VistasPage({ catalog }: Props) {
         </div>
 
         {/* Provenance & Citation Footnote (OWID style) */}
-        <div className="px-5 sm:px-7 py-2.5 bg-white border-t border-[var(--dm-border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--dm-text-muted)]">
-          <div>
+        <div className="px-4 sm:px-7 py-2.5 bg-white border-t border-[var(--dm-border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--dm-text-muted)] min-w-0">
+          <div className="min-w-0 break-words">
             <strong>Fuente:</strong>{" "}
             <span className="font-mono">{datasetInfo?.node.node_key || selectedDatasetKey}</span>
             {rightDatasetInfo && (
@@ -1857,7 +1921,7 @@ export default function VistasPage({ catalog }: Props) {
               </>
             )}
             {" · "}
-            {catalog.config.site_title} (ODKN)
+            {catalog.config.site_title}
           </div>
           {result && (
             <div className="tabular-nums flex items-center gap-2">
@@ -1873,7 +1937,7 @@ export default function VistasPage({ catalog }: Props) {
           )}
         </div>
 
-        {/* Authentic OWID Grapher Bottom Tab & Export Chrome */}
+        {/* Bottom Tab & Export Chrome */}
         <div className="bg-[var(--dm-surface-low)] border-t border-[var(--dm-border)] px-3 sm:px-5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-stretch text-xs">
             {spec.vegaLite.trim() && (
@@ -1915,7 +1979,7 @@ export default function VistasPage({ catalog }: Props) {
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 py-1.5 text-[11px] font-medium">
+          <div className="flex flex-wrap items-center gap-1.5 py-1.5 text-[11px] font-medium">
             {result && result.rows.length > 0 && (
               <button
                 type="button"
@@ -1930,7 +1994,7 @@ export default function VistasPage({ catalog }: Props) {
               onClick={handleDownloadMarkdown}
               className="px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-primary)] text-[var(--dm-primary)] inline-flex items-center gap-1"
             >
-              <Download className="w-3 h-3" /> ODKN .md
+              <Download className="w-3 h-3" /> Ficha .md
             </button>
             <button
               type="button"

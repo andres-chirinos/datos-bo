@@ -1,33 +1,558 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from "react";
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
+import { Search } from "lucide-react";
 import { loadCoreCatalog, type CoreCatalogData } from "./lib/catalogClient";
+import { scrubLayer1TextEs } from "./lib/humanLabels";
+import {
+  isSafeSameOriginAppPath,
+  resolveActiveBasename,
+  resolveBundleSubroute,
+  resolveLegacyHashToAppTarget,
+  resolveLegacyRouteTarget,
+  stripActiveBasePath,
+} from "./lib/routing";
 import { CatalogSearchEngine } from "./lib/searchEngine";
-import { Layout } from "./components/Layout";
+import type { CatalogNodeRow } from "./types/catalog";
+import { Layout, PRIMARY_NAV_ITEMS } from "./components/Layout";
 import { HomePage } from "./pages/HomePage";
-import { ExplorePage } from "./pages/ExplorePage";
-import { ConceptDetailPage } from "./pages/ConceptDetailPage";
-import { VariablesPage } from "./pages/VariablesPage";
-import { NodesPage } from "./pages/NodesPage";
-import { DocumentacionPage } from "./pages/DocumentacionPage";
+import { TablerosPage } from "./pages/TablerosPage";
+import { CatalogoPage } from "./pages/CatalogoPage";
 import { AcercaPage } from "./pages/AcercaPage";
+import { DocumentacionPage } from "./pages/DocumentacionPage";
+import * as GraficasPageMod from "./pages/GraficasPage";
+import * as OwidViewDetailPageMod from "./pages/OwidViewDetailPage";
+import * as BundleDetailPageMod from "./pages/BundleDetailPage";
+import * as ConceptDetailPageMod from "./pages/ConceptDetailPage";
+import * as SharedEntityDetailPageMod from "./pages/SharedEntityDetailPage";
 
-// Strictly lazy-loaded so DuckDB-WASM, Vega-Lite, and Leaflet never ship on Inicio/Buscador/Concepto
-const VistasPage = lazy(() => import("./pages/VistasPage"));
-
-function RedirectPreserveQuery({ to }: { to: string }) {
-  const location = useLocation();
-  return <Navigate to={`${to}${location.search}`} replace />;
+// Wave-3 M3 & M4 lightweight 0 KB WASM editorial pages (widened so default-only OR named-only Wave-3 drop-ins pass `tsc --noEmit`)
+function resolveWave3Page<P>(
+  mod: Record<string, unknown>,
+  namedExport: string
+): ComponentType<P> {
+  const candidate = mod.default ?? mod[namedExport];
+  if (!candidate) {
+    throw new Error(`Wave-3 page module missing export: ${namedExport}`);
+  }
+  return candidate as ComponentType<P>;
 }
 
-export function App() {
-  const [catalog, setCatalog] = useState<CoreCatalogData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+const GraficasPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
+  GraficasPageMod as unknown as Record<string, unknown>,
+  "GraficasPage"
+);
+const OwidViewDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
+  OwidViewDetailPageMod as unknown as Record<string, unknown>,
+  "OwidViewDetailPage"
+);
+const BundleDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
+  BundleDetailPageMod as unknown as Record<string, unknown>,
+  "BundleDetailPage"
+);
+const ConceptDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
+  ConceptDetailPageMod as unknown as Record<string, unknown>,
+  "ConceptDetailPage"
+);
+const SharedEntityDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
+  SharedEntityDetailPageMod as unknown as Record<string, unknown>,
+  "SharedEntityDetailPage"
+);
+
+// Opt-in analytical workbench — sole consumer of DuckDB-WASM, Vega-Lite, and Leaflet
+const VistasPage = lazy(() => import("./pages/VistasPage"));
+
+function PageLoadingFallback({ label = "Cargando sección..." }: { label?: string }) {
+  return (
+    <div className="owid-paper-sheet p-8 text-center text-sm text-[var(--dm-text-muted)]">
+      {label}
+    </div>
+  );
+}
+
+/**
+ * In-router bridge catching same-document hash navigations (e.g. navigating from
+ * `/datos-bo/` to `/datos-bo/#/buscador?q=inflacion`) and replacing history in-place.
+ */
+function LegacyHashBridge({
+  nodesByKey,
+}: {
+  nodesByKey: ReadonlyMap<string, CatalogNodeRow>;
+}) {
+  const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
+    const syncCurrentHash = () => {
+      const rawHash = window.location.hash;
+      if (!rawHash || (!rawHash.startsWith("#/") && rawHash !== "#")) return;
+      const origin =
+        window.location?.origin && window.location.origin !== "null"
+          ? window.location.origin
+          : "https://www.andreschirinos.com";
+      const target = resolveLegacyHashToAppTarget(
+        rawHash,
+        window.location.search,
+        nodesByKey
+      );
+      if (target && isSafeSameOriginAppPath(target, origin)) {
+        navigate(target, { replace: true });
+      }
+    };
+
+    syncCurrentHash();
+    window.addEventListener("hashchange", syncCurrentHash);
+    return () => window.removeEventListener("hashchange", syncCurrentHash);
+  }, [location.hash, location.pathname, location.search, navigate, nodesByKey]);
+
+  return null;
+}
+
+function LegacyRouteRedirect({
+  nodesByKey,
+}: {
+  nodesByKey: ReadonlyMap<string, CatalogNodeRow>;
+}) {
+  const location = useLocation();
+  const candidate = resolveLegacyRouteTarget(
+    location.pathname,
+    location.search,
+    "",
+    nodesByKey
+  );
+  const target =
+    candidate && isSafeSameOriginAppPath(candidate) ? candidate : "/catalogo";
+  return <Navigate to={target} replace />;
+}
+
+function PaqueteSubrouteDispatcher({ catalog }: { catalog: CoreCatalogData }) {
+  const params = useParams();
+  const location = useLocation();
+
+  const bundlesBySlug = useMemo(
+    () => new Map(catalog.bundles.map((b) => [b.bundle_slug, b])),
+    [catalog.bundles]
+  );
+  const nodesByKey = useMemo(
+    () => new Map(catalog.nodes.map((n) => [n.node_key, n])),
+    [catalog.nodes]
+  );
+
+  const rawAppPath = stripActiveBasePath(
+    location.pathname,
+    resolveActiveBasename(location.pathname)
+  );
+
+  const resolved = resolveBundleSubroute({
+    bundleSlug: params.bundleSlug || "",
+    splat: params["*"] || "",
+    rawAppPathname: rawAppPath,
+    bundlesBySlug,
+    nodesByKey,
+  });
+
+  if (resolved.kind === "bundle") {
+    return <BundleDetailPage catalog={catalog} />;
+  }
+  if (resolved.kind === "view") {
+    return <OwidViewDetailPage catalog={catalog} />;
+  }
+  if (resolved.kind === "shared_entity") {
+    return <SharedEntityDetailPage catalog={catalog} />;
+  }
+  return <ConceptDetailPage catalog={catalog} />;
+}
+
+function InstitutionalNotFoundPage() {
+  return (
+    <div className="owid-paper-sheet p-6 sm:p-10 space-y-4">
+      <div className="owid-kicker">Error 404 · Ruta no disponible</div>
+      <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)]">
+        Página no encontrada
+      </h1>
+      <p className="text-sm text-[var(--dm-text-muted)] max-w-2xl leading-relaxed">
+        La dirección solicitada no existe o fue trasladada a una ruta jerárquica dentro
+        de su paquete de datos correspondiente.
+      </p>
+      <div className="flex flex-wrap items-center gap-3 pt-1">
+        <Link
+          to="/"
+          className="px-4 py-2 rounded-[3px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-white text-xs font-bold transition-colors"
+        >
+          Ir al Inicio →
+        </Link>
+        <Link
+          to="/catalogo"
+          className="px-4 py-2 rounded-[3px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-xs font-bold text-[var(--dm-primary)] transition-colors"
+        >
+          Buscar en Catálogo →
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+export function AppRoutes({
+  catalog,
+  searchEngine,
+}: {
+  catalog: CoreCatalogData;
+  searchEngine: CatalogSearchEngine;
+}) {
+  const nodesByKey = useMemo(
+    () => new Map(catalog.nodes.map((n) => [n.node_key, n])),
+    [catalog.nodes]
+  );
+
+  return (
+    <>
+      <LegacyHashBridge nodesByKey={nodesByKey} />
+      <Routes>
+        <Route element={<Layout catalog={catalog} searchEngine={searchEngine} />}>
+          <Route
+            index
+            element={<HomePage catalog={catalog} searchEngine={searchEngine} />}
+          />
+          <Route path="graficas" element={<GraficasPage catalog={catalog} />} />
+          <Route path="tableros" element={<TablerosPage catalog={catalog} />} />
+          <Route
+            path="catalogo"
+            element={<CatalogoPage catalog={catalog} searchEngine={searchEngine} />}
+          />
+          <Route path="acerca" element={<AcercaPage catalog={catalog} />} />
+          <Route
+            path="documentacion"
+            element={<DocumentacionPage catalog={catalog} />}
+          />
+          <Route
+            path="laboratorio"
+            element={
+              <Suspense
+                fallback={
+                  <PageLoadingFallback label="Inicializando Laboratorio SQL bajo demanda..." />
+                }
+              >
+                <VistasPage catalog={catalog} />
+              </Suspense>
+            }
+          />
+
+          {/* Canonical Hierarchical Bundle, OWID View, Shared Entity & Wikipedia/Wikidata Concept Routes */}
+          <Route
+            path="paquetes/:bundleSlug"
+            element={<BundleDetailPage catalog={catalog} />}
+          />
+          <Route
+            path="paquetes/:bundleSlug/views/*"
+            element={<OwidViewDetailPage catalog={catalog} />}
+          />
+          <Route
+            path="paquetes/:bundleSlug/*"
+            element={<PaqueteSubrouteDispatcher catalog={catalog} />}
+          />
+
+          {/* Legacy flat-route redirects (replace: true so Back button never gets trapped) */}
+          <Route path="paquetes" element={<Navigate to="/catalogo?tab=paquetes" replace />} />
+          <Route path="buscador" element={<LegacyRouteRedirect nodesByKey={nodesByKey} />} />
+          <Route path="explorar" element={<LegacyRouteRedirect nodesByKey={nodesByKey} />} />
+          <Route path="fuentes" element={<LegacyRouteRedirect nodesByKey={nodesByKey} />} />
+          <Route path="nodos" element={<LegacyRouteRedirect nodesByKey={nodesByKey} />} />
+          <Route path="variables" element={<LegacyRouteRedirect nodesByKey={nodesByKey} />} />
+          <Route path="explorador" element={<LegacyRouteRedirect nodesByKey={nodesByKey} />} />
+          <Route path="vistas" element={<LegacyRouteRedirect nodesByKey={nodesByKey} />} />
+          <Route path="concepto" element={<LegacyRouteRedirect nodesByKey={nodesByKey} />} />
+          <Route path="concepto/*" element={<LegacyRouteRedirect nodesByKey={nodesByKey} />} />
+
+          {/* Institutional Spanish 404 Catch-All */}
+          <Route path="*" element={<InstitutionalNotFoundPage />} />
+        </Route>
+      </Routes>
+    </>
+  );
+}
+
+function humanizeBootSegmentEs(raw: string): string {
+  const decoded = raw
+    .replace(/\.md$/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!decoded) return "Recurso público";
+  const scrubbed = scrubLayer1TextEs(decoded).trim() || "Recurso público";
+  return scrubbed.charAt(0).toUpperCase() + scrubbed.slice(1);
+}
+
+function deriveBootShellRouteInfo(pathname: string): {
+  appPath: string;
+  heading: string;
+  kicker: string;
+} {
+  const appPath = stripActiveBasePath(pathname, resolveActiveBasename(pathname));
+  const clean = appPath.replace(/\/+$/, "") || "/";
+  if (clean === "/") {
+    return {
+      appPath: "/",
+      heading: "Datos Bolivia",
+      kicker: "Portal federado de estadísticas e investigación pública",
+    };
+  }
+  if (clean === "/graficas") {
+    return {
+      appPath: clean,
+      heading: "Gráficas",
+      kicker: "Series históricas y cartografía precalculadas",
+    };
+  }
+  if (clean === "/tableros") {
+    return {
+      appPath: clean,
+      heading: "Tableros del entorno",
+      kicker: "Directorio de observatorios públicos con dirección visible",
+    };
+  }
+  if (clean === "/catalogo") {
+    return {
+      appPath: clean,
+      heading: "Catálogo",
+      kicker: "Buscador facetado de conceptos, paquetes, variables y cruces",
+    };
+  }
+  if (clean === "/acerca") {
+    return {
+      appPath: clean,
+      heading: "Acerca",
+      kicker: "Misión institucional, instituciones fuente y respaldo académico",
+    };
+  }
+  if (clean === "/documentacion") {
+    return {
+      appPath: clean,
+      heading: "Documentación",
+      kicker: "Guía de uso en Python, línea de comandos y conectores",
+    };
+  }
+  if (clean === "/laboratorio") {
+    return {
+      appPath: clean,
+      heading: "Laboratorio SQL",
+      kicker: "Entorno analítico bajo demanda para cruces reproducibles",
+    };
+  }
+  const segs = clean.split("/").filter(Boolean);
+  const lastSeg = segs[segs.length - 1] || "Datos Bolivia";
+  return {
+    appPath: clean,
+    heading: humanizeBootSegmentEs(lastSeg),
+    kicker: "Paquete institucional de datos públicos abiertos de Bolivia",
+  };
+}
+
+export function InstitutionalBootShell() {
+  const location = useLocation();
+  const { appPath, heading, kicker } = deriveBootShellRouteInfo(location.pathname);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[var(--dm-bg)] text-[var(--dm-text)]">
+      <header className="sticky top-0 z-40 bg-[var(--dm-primary)] text-white border-b-2 border-[var(--dm-accent)]">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2 md:py-0 md:h-16 flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-4">
+          <Link
+            to="/"
+            className="order-1 flex items-baseline gap-2 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-[2px]"
+          >
+            <span className="font-editorial text-lg sm:text-[1.35rem] font-bold tracking-tight text-white">
+              Datos Bolivia
+            </span>
+          </Link>
+
+          <nav
+            aria-label="Secciones principales"
+            className="order-3 md:order-2 w-full md:w-auto border-t border-white/15 md:border-t-0 pt-1.5 md:pt-0 flex items-center justify-between sm:justify-start gap-2 sm:gap-5"
+          >
+            {PRIMARY_NAV_ITEMS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  `py-1 text-[13px] sm:text-sm transition-colors whitespace-nowrap border-b-2 ${
+                    isActive
+                      ? "text-white font-bold border-[#e57c58]"
+                      : "text-[#d5dfec] border-transparent hover:text-white hover:border-white/40"
+                  }`
+                }
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+
+          <button
+            type="button"
+            aria-label="Abrir búsqueda rápida (⌘K)"
+            className="order-2 md:order-3 inline-flex items-center gap-2 bg-white/10 border border-white/25 px-2.5 sm:px-3 py-1.5 rounded-[3px] text-xs text-[#e3eaf3] shrink-0"
+          >
+            <Search className="w-3.5 h-3.5 text-[#c9d6e8]" aria-hidden="true" />
+            <span className="hidden lg:inline">Buscar paquetes, gráficas o municipios...</span>
+            <span className="lg:hidden">Buscar</span>
+            <kbd className="px-1.5 py-0.5 rounded-[2px] bg-white/15 text-[10px] font-mono text-white">
+              ⌘K
+            </kbd>
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-7 sm:py-8 min-w-0">
+        {appPath === "/" ? (
+          <div className="space-y-8">
+            <section aria-label="Presentación institucional">
+              <article className="owid-paper-sheet p-5 sm:p-8 space-y-3">
+                <div className="owid-kicker">{kicker}</div>
+                <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[var(--dm-primary)]">
+                  {heading}
+                </h1>
+                <p className="text-sm sm:text-base text-[var(--dm-text-muted)] max-w-3xl leading-relaxed">
+                  Datos públicos abiertos con fuente oficial verificada con firma digital y
+                  cobertura nacional de Bolivia en sus 9 departamentos y municipios, organizados
+                  en paquetes de instituciones públicas con actualización periódica y consulta
+                  abierta.
+                </p>
+              </article>
+            </section>
+
+            <section aria-label="Gráficas destacadas">
+              <article className="owid-paper-sheet p-5 space-y-2">
+                <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
+                  Gráficas destacadas
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--dm-text-muted)]">
+                  Series históricas y mapas departamentales y municipales precalculados de
+                  consulta inmediata.
+                </p>
+                <Link
+                  to="/graficas"
+                  className="inline-block text-xs font-bold text-[var(--dm-interactive)] hover:underline"
+                >
+                  Explorar gráficas precalculadas →
+                </Link>
+              </article>
+            </section>
+
+            <section aria-label="Tableros del entorno">
+              <article className="owid-paper-sheet p-5 space-y-2">
+                <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
+                  Tableros del entorno
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--dm-text-muted)]">
+                  Observatorios públicos y portales institucionales de Bolivia con dirección
+                  pública visible.
+                </p>
+                <Link
+                  to="/tableros"
+                  className="inline-block text-xs font-bold text-[var(--dm-interactive)] hover:underline"
+                >
+                  Ver tableros del entorno →
+                </Link>
+              </article>
+            </section>
+
+            <section aria-label="Paquetes y conceptos destacados">
+              <article className="owid-paper-sheet p-5 space-y-2">
+                <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
+                  Paquetes y conceptos destacados
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--dm-text-muted)]">
+                  Artículos documentales, clasificadores territoriales y conjuntos de datos
+                  verificados por paquete.
+                </p>
+                <Link
+                  to="/catalogo"
+                  className="inline-block text-xs font-bold text-[var(--dm-interactive)] hover:underline"
+                >
+                  Explorar catálogo completo →
+                </Link>
+              </article>
+            </section>
+          </div>
+        ) : (
+          <section aria-label={heading}>
+            <article className="owid-paper-sheet p-5 sm:p-8 space-y-3">
+              <div className="owid-kicker">{kicker}</div>
+              <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)]">
+                {heading}
+              </h1>
+              <p className="text-sm text-[var(--dm-text-muted)] max-w-3xl leading-relaxed">
+                Datos públicos abiertos con fuente oficial verificada con firma digital y
+                cobertura nacional de Bolivia en sus 9 departamentos y municipios, organizados
+                en paquetes de instituciones públicas con actualización periódica.
+              </p>
+            </article>
+          </section>
+        )}
+      </main>
+
+      <footer className="border-t border-[var(--dm-border)] bg-[var(--dm-neutral)] text-xs text-[var(--dm-text-muted)]">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-3">
+          <span className="font-editorial text-sm font-semibold text-[var(--dm-primary)]">
+            Datos Bolivia · Portal público de datos abiertos verificados
+          </span>
+          <div className="flex flex-wrap items-center gap-4 font-semibold">
+            <Link to="/catalogo" className="text-[var(--dm-interactive)] hover:underline">
+              Catálogo
+            </Link>
+            <Link to="/graficas" className="text-[var(--dm-interactive)] hover:underline">
+              Gráficas precalculadas
+            </Link>
+            <Link to="/tableros" className="text-[var(--dm-interactive)] hover:underline">
+              Tableros del entorno
+            </Link>
+            <Link to="/laboratorio" className="text-[var(--dm-interactive)] hover:underline">
+              Laboratorio SQL
+            </Link>
+            <Link to="/documentacion" className="text-[var(--dm-interactive)] hover:underline">
+              Documentación y Python
+            </Link>
+            <Link to="/acerca" className="text-[var(--dm-interactive)] hover:underline">
+              Acerca
+            </Link>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export interface AppProps {
+  initialCatalog?: CoreCatalogData | null;
+  initialError?: string | null;
+}
+
+export function App({ initialCatalog = null, initialError = null }: AppProps = {}) {
+  const [catalog, setCatalog] = useState<CoreCatalogData | null>(initialCatalog);
+  const [error, setError] = useState<string | null>(initialError);
+
+  useEffect(() => {
+    if (initialCatalog || initialError) return;
+    let cancelled = false;
     loadCoreCatalog()
-      .then(setCatalog)
-      .catch((err) => setError((err as Error).message));
-  }, []);
+      .then((loaded) => {
+        if (!cancelled) setCatalog(loaded);
+      })
+      .catch((err) => {
+        if (!cancelled) setError((err as Error).message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialCatalog, initialError]);
 
   const searchEngine = useMemo(
     () =>
@@ -44,61 +569,31 @@ export function App() {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="max-w-lg rounded-2xl border border-red-200 bg-white p-6 space-y-2 shadow-sm">
-          <h1 className="text-lg font-bold text-red-800">No se pudo cargar el catálogo</h1>
-          <p className="text-sm text-slate-600">{error}</p>
-          <p className="text-xs text-slate-500">
-            Ejecuta <code>python3 scripts/build_catalog.py --local-only</code> para compilar{" "}
-            <code>catalog_manifest.json</code> y los packs en <code>web/public/</code>.
+      <div className="min-h-screen flex items-center justify-center p-6 bg-[var(--dm-bg)]">
+        <div className="max-w-lg owid-paper-sheet p-6 space-y-2 border-[var(--dm-danger)]">
+          <h1 className="font-editorial text-xl font-semibold text-[var(--dm-danger)]">
+            No se pudo cargar el portal de datos
+          </h1>
+          <p className="text-sm text-[var(--dm-text-muted)]">{error}</p>
+          <p className="text-xs text-[var(--dm-text-subtle)]">
+            Verifica que los archivos compilados estén disponibles en el directorio
+            estático del portal.
           </p>
         </div>
       </div>
     );
   }
 
-  if (!catalog || !searchEngine) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
-        Cargando catálogo federado ODKN...
-      </div>
-    );
-  }
+  const activeBasename = resolveActiveBasename();
 
   return (
-    <HashRouter>
-      <Routes>
-        <Route element={<Layout catalog={catalog} />}>
-          <Route index element={<HomePage catalog={catalog} searchEngine={searchEngine} />} />
-          <Route
-            path="buscador"
-            element={<ExplorePage catalog={catalog} searchEngine={searchEngine} />}
-          />
-          <Route path="explorar" element={<RedirectPreserveQuery to="/buscador" />} />
-          <Route
-            path="explorador"
-            element={
-              <Suspense
-                fallback={
-                  <div className="py-12 text-center text-sm text-slate-500">
-                    Cargando Explorador interactivo (DuckDB-WASM + Vega-Lite + Leaflet)...
-                  </div>
-                }
-              >
-                <VistasPage catalog={catalog} />
-              </Suspense>
-            }
-          />
-          <Route path="vistas" element={<RedirectPreserveQuery to="/explorador" />} />
-          <Route path="documentacion" element={<DocumentacionPage catalog={catalog} />} />
-          <Route path="acerca" element={<AcercaPage catalog={catalog} />} />
-          <Route path="concepto/:nodeKey" element={<ConceptDetailPage catalog={catalog} />} />
-          <Route path="variables" element={<VariablesPage catalog={catalog} />} />
-          <Route path="fuentes" element={<NodesPage catalog={catalog} />} />
-          <Route path="nodos" element={<NodesPage catalog={catalog} />} />
-        </Route>
-      </Routes>
-    </HashRouter>
+    <BrowserRouter basename={activeBasename} useTransitions={false}>
+      {!catalog || !searchEngine ? (
+        <InstitutionalBootShell />
+      ) : (
+        <AppRoutes catalog={catalog} searchEngine={searchEngine} />
+      )}
+    </BrowserRouter>
   );
 }
 

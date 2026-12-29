@@ -1,10 +1,26 @@
 import { StrictMode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { loadCoreCatalog, loadCoreCatalogSync } from "./lib/catalogClient";
+import { applyBootUrlNormalization } from "./lib/routing";
 import App from "./App";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-);
+// Synchronously normalize 404.html SPA sessionStorage redirects and legacy #/... or flat routes BEFORE mounting React
+applyBootUrlNormalization();
+
+// Zero top-level `await`: resolve static bootstrap synchronously in browser so DOMContentLoaded never sees an empty #root
+const initialCatalog = loadCoreCatalogSync();
+if (initialCatalog === null) {
+  void loadCoreCatalog().catch(() => undefined);
+}
+
+const rootEl = document.getElementById("root")!;
+const root = createRoot(rootEl);
+flushSync(() => {
+  root.render(
+    <StrictMode>
+      <App initialCatalog={initialCatalog} />
+    </StrictMode>
+  );
+});
