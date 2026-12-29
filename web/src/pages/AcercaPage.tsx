@@ -4,6 +4,7 @@ import { scrubLayer1TextEs } from "../lib/humanLabels";
 import { isSafeHttpUrl } from "../lib/urlSafety";
 import { AiQuickConnectBar } from "../components/AiQuickConnectBar";
 import { CitationDrawer } from "../components/CitationDrawer";
+import { EcosystemUsageStrip } from "../components/EcosystemUsageStrip";
 
 interface AcercaPageProps {
   catalog: CoreCatalogData;
@@ -95,6 +96,9 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
           ))}
         </div>
       </header>
+
+      {/* Usage & Adoption Metrics (datos-bo-stats) */}
+      <EcosystemUsageStrip usage={catalog.usageMetrics} showChart />
 
       {/* 4 Institutional Pillars */}
       <section className="space-y-4">

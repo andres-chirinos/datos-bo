@@ -235,9 +235,9 @@ export async function scanVisibleLayer1Jargon(
       const bg = cs.backgroundColor;
       const border = cs.borderBottomColor;
       if (
-        bg === 'rgb(250, 250, 248)' ||
-        bg.startsWith('rgba(250, 250, 248,') ||
-        border === 'rgb(228, 226, 220)'
+        bg === 'rgb(255, 255, 255)' ||
+        bg.startsWith('rgba(255, 255, 255,') ||
+        border === 'rgb(226, 230, 234)'
       ) {
         hasInstitutionalHeader = true;
         break;
@@ -261,7 +261,7 @@ export async function assertZeroLayer1Jargon(
   const result = await scanVisibleLayer1Jargon(page, options);
   expect(
     result.hasInstitutionalHeader,
-    `[${contextLabel}] Expected rendered minimalist institutional portal header (#FAFAF8 / #E4E2DC)`
+    `[${contextLabel}] Expected rendered clean white institutional portal header (#FFFFFF / #E2E6EA)`
   ).toBe(true);
   expect(
     result.h1Text.length,

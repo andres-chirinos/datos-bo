@@ -1024,7 +1024,7 @@ describe("F10 — Strict 5-Entry Institutional Navbar, Inicio 4 Blocks & Relocat
     expect(sections[0].querySelector('a[href*="/graficas"]')).toBeNull();
     expect(sections[0].querySelector('a[href*="/views/"]')).toBeNull();
     expect(sections[0].querySelector('a[href*="/tableros"]')).toBeNull();
-    expect(sections[0].querySelectorAll("dl dt").length).toBe(4);
+    expect(sections[0].querySelectorAll("dl dt").length).toBeGreaterThanOrEqual(5);
     expect(sections[0].textContent).toContain("DataUMSA");
     expect(sections[0].textContent).toContain("Paquetes");
     expect(sections[0].textContent).toContain("Gráficas");
@@ -1708,7 +1708,7 @@ describe("F13 — Omnibox ⌘K (<dialog closedby='any'>), Shared Entities & FORC
     const appContainer = mountElement(<App />);
     const bootHeader = appContainer.querySelector("header");
     expect(bootHeader).not.toBeNull();
-    expect(bootHeader?.className).toContain("bg-[#fafaf8]/95");
+    expect(bootHeader?.className).toContain("bg-white/95");
     expect(bootHeader?.className).toContain("border-b");
     expect(bootHeader?.className).toContain("border-[var(--dm-border)]");
 

@@ -1,43 +1,43 @@
-/* Datos Bolivia — Minimalist Institutional Editorial Design System Tokens (WCAG AA Verified) */
+/* Datos Bolivia — Open Civic & Scientific Portal Design Tokens (WCAG AA Verified) */
 :root {
-  /* Institutional ink & primary navigation accent (Deep Slate-Navy) */
-  --dm-primary: #1d4e6e;
-  --dm-primary-hover: #153b54;
+  /* Primary institutional blue & navigation ink */
+  --dm-primary: #1a568e;
+  --dm-primary-hover: #13406b;
   --dm-on-primary: #ffffff;
 
   /* Interactive links & highlights */
-  --dm-interactive: #1d4e6e;
-  --dm-interactive-hover: #153b54;
-  --dm-interactive-soft: #ebf2f6;
-  --dm-secondary: #4a6b82;
+  --dm-interactive: #1a568e;
+  --dm-interactive-hover: #13406b;
+  --dm-interactive-soft: #eef4fa;
+  --dm-secondary: #496682;
 
-  /* Editorial accent & alerts (Muted Terracotta) */
+  /* Subtle editorial accent & alerts */
   --dm-accent: #b84a39;
   --dm-accent-hover: #963a2b;
-  --dm-accent-soft: #f9ecea;
+  --dm-accent-soft: #fdf2f0;
 
-  /* Warm editorial paper surfaces & 1px hairlines */
-  --dm-neutral: #f5f4f0;
-  --dm-bg: #fafaf8;
+  /* Clean white canvas & soft ice-gray surfaces */
+  --dm-neutral: #f8f9fa;
+  --dm-bg: #ffffff;
   --dm-surface: #ffffff;
-  --dm-surface-low: #fafaf8;
-  --dm-surface-dim: #f5f4f0;
-  --dm-surface-muted: #eeece6;
-  --dm-border: #e4e2dc;
-  --dm-border-strong: #cbc8bf;
-  --dm-border-subtle: #eeece6;
-  --dm-text: #22252a;
-  --dm-text-muted: #5a626a;
-  --dm-text-subtle: #666e77;
+  --dm-surface-low: #f8f9fa;
+  --dm-surface-dim: #f1f3f5;
+  --dm-surface-muted: #e9ecef;
+  --dm-border: #e2e6ea;
+  --dm-border-strong: #cbd2d9;
+  --dm-border-subtle: #edf0f2;
+  --dm-text: #1f2933;
+  --dm-text-muted: #52606d;
+  --dm-text-subtle: #616e7c;
 
   /* Semantic validation tones (>= 4.5:1 WCAG AA contrast) */
   --dm-success: #1f6b50;
   --dm-warn: #8a5614;
   --dm-warn-soft: #fbf3e2;
   --dm-danger: #b84a39;
-  --dm-danger-soft: #f9ecea;
+  --dm-danger-soft: #fdf2f0;
 
-  --dm-radius: 4px;
+  --dm-radius: 6px;
   --dm-font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
   --dm-font-display: "Playfair Display", Georgia, "Times New Roman", serif;
   --dm-font-sans: "Lato", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

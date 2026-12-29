@@ -798,3 +798,78 @@ export interface JoinGraph {
   classifications: Record<string, JoinGraphClassification>;
   pairs?: JoinGraphPair[];
 }
+
+export interface UsageMetricsDailyPoint {
+  date: string;
+  github_views: number;
+  github_clones: number;
+  pypi_downloads: number;
+}
+
+export interface UsageMetricsSummary {
+  repos_tracked: number;
+  unique_external_actors: number;
+  unique_actors_all: number;
+  stars_sum: number;
+  forks_sum: number;
+  bots_excluded: number;
+  github_views_total: number;
+  github_views_unique: number;
+  github_clones_total: number;
+  github_clones_unique: number;
+  pypi_downloads_total: number;
+  zenodo_downloads_total: number;
+  zenodo_views_total: number;
+}
+
+export interface UsageMetricsData {
+  source_bundle: string;
+  source_repo: string;
+  generated_at: string;
+  snapshot_date: string;
+  summary: UsageMetricsSummary;
+  daily_series: UsageMetricsDailyPoint[];
+}
+
+export interface NodeVolumeQuality {
+  observed_rows: number;
+  declared_rows: number;
+  effective_rows: number;
+  rows_source: "observed" | "declared" | null;
+  byte_size: number;
+  has_observed_profile: boolean;
+  drift_ok: boolean;
+  has_verified_download: boolean;
+  has_schema: boolean;
+  quality_score: number;
+}
+
+export interface BundleVolumeQuality {
+  observed_rows: number;
+  declared_rows: number;
+  effective_rows: number;
+  byte_size: number;
+  nodes_with_profile: number;
+  nodes_drift_ok: number;
+  nodes_with_download: number;
+  nodes_with_schema: number;
+  node_count: number;
+}
+
+export interface VolumeQualityIndex {
+  generated_at: string;
+  totals: {
+    observed_rows: number;
+    declared_rows: number;
+    effective_rows: number;
+    byte_size: number;
+    nodes_with_profile: number;
+    nodes_drift_ok: number;
+    nodes_with_download: number;
+    nodes_with_schema: number;
+    total_nodes: number;
+  };
+  by_bundle: Record<string, BundleVolumeQuality>;
+  by_node: Record<string, NodeVolumeQuality>;
+}
+

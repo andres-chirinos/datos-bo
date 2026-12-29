@@ -18,7 +18,9 @@ import type {
   PreviewItem,
   PreviewPack,
   SharedEntityRecord,
+  UsageMetricsData,
   ViewPreviewBundle,
+  VolumeQualityIndex,
 } from "../types/catalog";
 import {
   buildSharedEntityPath,
@@ -57,6 +59,8 @@ export interface CoreCatalogData {
   federation: FederationStatus | null;
   viewPreviews: ViewPreviewBundle | null;
   attributionsIndex: AttributionsIndex | null;
+  usageMetrics?: UsageMetricsData | null;
+  volumeQuality?: VolumeQualityIndex | null;
 }
 
 const docPackCache = new Map<string, Promise<DocPack>>();
@@ -144,6 +148,14 @@ export function loadCoreCatalogSync(): CoreCatalogData | null {
       assetUrl("attributions_index.json"),
       "attributions_index.json"
     );
+    const usageMetrics = syncFetchOptionalJson<UsageMetricsData>(
+      assetUrl("usage_metrics.json"),
+      "usage_metrics.json"
+    );
+    const volumeQuality = syncFetchOptionalJson<VolumeQualityIndex>(
+      assetUrl("volume_quality_index.json"),
+      "volume_quality_index.json"
+    );
 
     const bundlesRaw = syncFetchText(
       assetUrl(
@@ -168,6 +180,8 @@ export function loadCoreCatalogSync(): CoreCatalogData | null {
       federation,
       viewPreviews,
       attributionsIndex,
+      usageMetrics,
+      volumeQuality,
     };
     coreSyncCache = data;
     coreCache = Promise.resolve(data);
@@ -200,7 +214,15 @@ async function fetchText(url: string, label: string): Promise<string> {
 export function loadCoreCatalog(): Promise<CoreCatalogData> {
   if (coreCache) return coreCache;
   coreCache = (async () => {
-    const [config, manifest, federation, viewPreviews, attributionsIndex] = await Promise.all([
+    const [
+      config,
+      manifest,
+      federation,
+      viewPreviews,
+      attributionsIndex,
+      usageMetrics,
+      volumeQuality,
+    ] = await Promise.all([
       fetchJson<PortalConfig>(assetUrl("portal.config.json"), "portal.config.json"),
       fetchJson<CatalogManifest>(assetUrl("catalog_manifest.json"), "catalog_manifest.json"),
       fetchJson<FederationStatus>(assetUrl("federation_status.json"), "federation_status.json").catch(
@@ -212,6 +234,13 @@ export function loadCoreCatalog(): Promise<CoreCatalogData> {
       fetchJson<AttributionsIndex>(
         assetUrl("attributions_index.json"),
         "attributions_index.json"
+      ).catch(() => null),
+      fetchJson<UsageMetricsData>(assetUrl("usage_metrics.json"), "usage_metrics.json").catch(
+        () => null
+      ),
+      fetchJson<VolumeQualityIndex>(
+        assetUrl("volume_quality_index.json"),
+        "volume_quality_index.json"
       ).catch(() => null),
     ]);
 
@@ -241,6 +270,8 @@ export function loadCoreCatalog(): Promise<CoreCatalogData> {
       federation,
       viewPreviews,
       attributionsIndex,
+      usageMetrics,
+      volumeQuality,
     };
   })().catch((err) => {
     coreCache = null;

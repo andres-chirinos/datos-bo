@@ -5,9 +5,11 @@ BASE_PATH ?= /datos-bo
 
 catalog-local:
 	$(ODKN_PYTHON) scripts/build_catalog.py --local-only --min-trust discovery --max-tlp TLP:GREEN --acknowledge-static-exposure
+	$(ODKN_PYTHON) scripts/build_usage_and_volume_metrics.py --public-dir web/public
 
 catalog:
 	$(ODKN_PYTHON) scripts/build_catalog.py --min-trust discovery --max-tlp TLP:GREEN --acknowledge-static-exposure
+	$(ODKN_PYTHON) scripts/build_usage_and_volume_metrics.py --public-dir web/public
 
 dev: catalog-local
 	npm --prefix web run dev

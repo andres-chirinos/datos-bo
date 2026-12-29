@@ -362,8 +362,8 @@ export function InstitutionalBootShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--dm-bg)] text-[var(--dm-text)]">
-      <header className="sticky top-0 z-40 bg-[#fafaf8]/95 backdrop-blur-sm text-[var(--dm-text)] border-b border-[var(--dm-border)]">
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-2 md:py-0 md:h-[54px] flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-6">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm text-[var(--dm-text)] border-b border-[var(--dm-border)]">
+        <div className="w-full px-4 sm:px-8 lg:px-10 py-2 md:py-0 md:h-[56px] flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-6">
           <Link
             to="/"
             className="order-1 flex items-center gap-2.5 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dm-primary)] rounded-[2px]"

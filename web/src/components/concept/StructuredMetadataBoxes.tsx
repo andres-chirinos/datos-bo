@@ -661,6 +661,14 @@ export function StructuredMetadataBoxes({
     (acc, d) => acc + (d.observed_profile?.row_count ?? 0),
     0
   );
+  const totalDeclaredRows = (doc?.distributions ?? []).reduce((acc, d) => {
+    const raw = (d as unknown as Record<string, unknown>).row_count;
+    return acc + (typeof raw === "number" && Number.isFinite(raw) ? raw : 0);
+  }, 0);
+  const totalDistributionBytes = (doc?.distributions ?? []).reduce(
+    (acc, d) => acc + (typeof d.byte_size === "number" && d.byte_size > 0 ? d.byte_size : 0),
+    0
+  );
 
   return (
     <section
@@ -1316,15 +1324,34 @@ export function StructuredMetadataBoxes({
                               value={`drift_status:${node.drift_status || "ok"}`}
                             />
                           </div>
-                          {doc?.observed_profile && (
-                            <div className="text-[11px] text-[var(--dm-text-muted)]">
-                              Perfil observado:{" "}
-                              {totalObservedRows > 0
-                                ? `${totalObservedRows.toLocaleString("es-BO")} filas verificadas`
-                                : "metadatos comprobados"}
-                              {doc.observed_profile.checked_at
-                                ? ` · corte ${doc.observed_profile.checked_at}`
-                                : ""}
+                          {(doc?.observed_profile || totalDeclaredRows > 0 || totalDistributionBytes > 0) && (
+                            <div className="text-[11px] text-[var(--dm-text-muted)] space-y-0.5">
+                              {doc?.observed_profile && (
+                                <div>
+                                  Perfil observado:{" "}
+                                  {totalObservedRows > 0
+                                    ? `${totalObservedRows.toLocaleString("es-BO")} filas verificadas`
+                                    : "metadatos comprobados"}
+                                  {doc.observed_profile.checked_at
+                                    ? ` · corte ${doc.observed_profile.checked_at}`
+                                    : ""}
+                                </div>
+                              )}
+                              {(totalDeclaredRows > 0 || totalDistributionBytes > 0) && (
+                                <div>
+                                  Volumen declarado:{" "}
+                                  {[
+                                    totalDeclaredRows > 0
+                                      ? `${totalDeclaredRows.toLocaleString("es-BO")} filas`
+                                      : null,
+                                    totalDistributionBytes > 0
+                                      ? formatBytesEs(totalDistributionBytes)
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>

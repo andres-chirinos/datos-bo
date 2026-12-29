@@ -14,6 +14,7 @@ import type { CoreCatalogData } from "../lib/catalogClient";
 import { scrubLayer1TextEs } from "../lib/humanLabels";
 import { buildBundlePath } from "../lib/routing";
 import { foldSpanish } from "../lib/searchEngine";
+import { buildBundleQualityVolumeLineEs } from "../lib/volumeQuality";
 
 interface NodesPageProps {
   catalog: CoreCatalogData;
@@ -223,22 +224,34 @@ export function NodesPage({ catalog, embeddedInCatalogo = false }: NodesPageProp
                   )}
                 </div>
 
-                <div className="pt-2.5 border-t border-[var(--dm-border-subtle)] flex items-center justify-between text-[11px] text-[var(--dm-text-muted)] tabular-nums">
-                  <span>{b.concept_count} conceptos</span>
-                  <span>{b.variable_count} variables</span>
-                  <span>
-                    {stats.viewCount > 0
-                      ? `${stats.viewCount} gráficas`
-                      : stats.harmonyCount > 0
-                        ? `${stats.harmonyCount} pasarelas`
-                        : `${stats.datasetCount} conjuntos`}
-                  </span>
-                  {extInfo && (
-                    <ExternalLink
-                      className="w-3 h-3 text-[var(--dm-interactive)] shrink-0"
-                      aria-hidden="true"
-                    />
-                  )}
+                <div className="pt-2.5 border-t border-[var(--dm-border-subtle)] space-y-1 text-[11px] text-[var(--dm-text-muted)] tabular-nums">
+                  <div className="flex items-center justify-between">
+                    <span>{b.concept_count} conceptos</span>
+                    <span>{b.variable_count} variables</span>
+                    <span>
+                      {stats.viewCount > 0
+                        ? `${stats.viewCount} gráficas`
+                        : stats.harmonyCount > 0
+                          ? `${stats.harmonyCount} pasarelas`
+                          : `${stats.datasetCount} conjuntos`}
+                    </span>
+                    {extInfo && (
+                      <ExternalLink
+                        className="w-3 h-3 text-[var(--dm-interactive)] shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                  {(() => {
+                    const bLine = buildBundleQualityVolumeLineEs(
+                      catalog.volumeQuality?.by_bundle?.[b.bundle_slug]
+                    );
+                    return bLine ? (
+                      <div className="text-[11px] text-[var(--dm-text-subtle)] truncate">
+                        {bLine}
+                      </div>
+                    ) : null;
+                  })()}
                 </div>
               </Link>
             );

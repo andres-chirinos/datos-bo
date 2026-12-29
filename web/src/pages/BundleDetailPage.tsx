@@ -25,6 +25,7 @@ import {
   safeDecodeURIComponent,
 } from "../lib/routing";
 import { foldSpanish } from "../lib/searchEngine";
+import { buildBundleQualityVolumeLineEs } from "../lib/volumeQuality";
 import type { CatalogNodeRow, ViewPreviewItem } from "../types/catalog";
 import { CitationDrawer } from "../components/CitationDrawer";
 import {
@@ -446,6 +447,14 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
               {territorialCoverageEs}
             </strong>
           </span>
+          {(() => {
+            const bLine = buildBundleQualityVolumeLineEs(
+              catalog.volumeQuality?.by_bundle?.[bundle.bundle_slug]
+            );
+            return bLine ? (
+              <span className="text-[var(--dm-text-subtle)]">{bLine}</span>
+            ) : null;
+          })()}
         </div>
 
         <CitationDrawer

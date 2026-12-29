@@ -343,9 +343,9 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--dm-bg)] text-[var(--dm-text)]">
-      {/* Minimalist institutional sticky translucent 54px navbar (portales.mp.gob.bo standard) */}
-      <header className="sticky top-0 z-40 bg-[#fafaf8]/95 backdrop-blur-sm text-[var(--dm-text)] border-b border-[var(--dm-border)]">
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-2 md:py-0 md:h-[54px] flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-6">
+      {/* Clean white sticky translucent 54px institutional navbar */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm text-[var(--dm-text)] border-b border-[var(--dm-border)]">
+        <div className="w-full px-4 sm:px-8 lg:px-10 py-2 md:py-0 md:h-[56px] flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-6">
           {/* Brand link — strictly outside <nav> and free of raw technical acronyms */}
           <Link
             to="/"

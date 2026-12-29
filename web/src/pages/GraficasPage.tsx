@@ -6,6 +6,7 @@ import {
   describePrecomputedChartKindEs,
   ChartGalleryPreview,
 } from "../components/charts/ChartGalleryPreview";
+import { EcosystemUsageStrip } from "../components/EcosystemUsageStrip";
 import {
   loadBoliviaDepartamentosGeo,
   type CoreCatalogData,
@@ -565,6 +566,12 @@ export function GraficasPage({ catalog }: GraficasPageProps) {
             </article>
           ))}
         </section>
+      )}
+
+      {catalog.usageMetrics && (
+        <div className="pt-4">
+          <EcosystemUsageStrip usage={catalog.usageMetrics} showChart />
+        </div>
       )}
     </div>
   );

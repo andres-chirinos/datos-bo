@@ -381,16 +381,16 @@ export async function assertInstitutionalPortalShell(
     for (const el of candidates) {
       const cs = window.getComputedStyle(el);
       if (
-        cs.backgroundColor === 'rgb(250, 250, 248)' ||
-        cs.backgroundColor.startsWith('rgba(250, 250, 248,') ||
-        cs.borderBottomColor === 'rgb(228, 226, 220)'
+        cs.backgroundColor === 'rgb(255, 255, 255)' ||
+        cs.backgroundColor.startsWith('rgba(255, 255, 255,') ||
+        cs.borderBottomColor === 'rgb(226, 230, 234)'
       ) {
         hasInstitutionalPaperBar = true;
       }
       if (
-        cs.color === 'rgb(29, 78, 110)' ||
-        cs.borderBottomColor === 'rgb(29, 78, 110)' ||
-        cs.backgroundColor === 'rgb(29, 78, 110)'
+        cs.color === 'rgb(26, 86, 142)' ||
+        cs.borderBottomColor === 'rgb(26, 86, 142)' ||
+        cs.backgroundColor === 'rgb(26, 86, 142)'
       ) {
         hasSlateNavyBrand = true;
       }
@@ -410,11 +410,11 @@ export async function assertInstitutionalPortalShell(
   expect(styleCheck.isStub, `[${contextLabel}] Stub page must fail`).toBe(false);
   expect(
     styleCheck.hasInstitutionalPaperBar,
-    `[${contextLabel}] Expected minimalist institutional #FAFAF8/#E4E2DC paper header`
+    `[${contextLabel}] Expected clean white institutional #FFFFFF/#E2E6EA header`
   ).toBe(true);
   expect(
     styleCheck.hasSlateNavyBrand,
-    `[${contextLabel}] Expected #1D4E6E (rgb(29, 78, 110)) institutional slate-navy brand/ink`
+    `[${contextLabel}] Expected #1A568E (rgb(26, 86, 142)) editorial blue brand/ink`
   ).toBe(true);
   expect(styleCheck.hasMain, `[${contextLabel}] Expected <main> landmark`).toBe(true);
   expect(styleCheck.mainTextLen, `[${contextLabel}] Expected rendered <main> content`).toBeGreaterThan(30);

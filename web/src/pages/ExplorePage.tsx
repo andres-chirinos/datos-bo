@@ -24,6 +24,7 @@ import {
 } from "../lib/humanLabels";
 import { buildBundlePath } from "../lib/routing";
 import { foldSpanish, type CatalogSearchEngine } from "../lib/searchEngine";
+import { buildNodeQualityVolumeLineEs } from "../lib/volumeQuality";
 import { GovernanceBadges } from "../components/GovernanceBadges";
 import { PreprocessedPaperChart } from "../components/PreprocessedPaperChart";
 
@@ -183,6 +184,14 @@ export function ExplorePage({
   const hasContract = params.get("contract") === "1";
   const directOpen = params.get("direct") === "1";
   const cryptoVerified = params.get("signed") === "1";
+  const onlyProfiled = params.get("profile") === "1";
+  const onlyDriftOk = params.get("nodrift") === "1";
+  const onlyDownloadable = params.get("download") === "1";
+  const onlySchemaDoc = params.get("schema") === "1";
+  const sortBy = (params.get("sort") || "relevancia") as
+    | "relevancia"
+    | "volumen"
+    | "calidad";
 
   const [qInput, setQInput] = useState(q);
   const [aliasTick, setAliasTick] = useState(0);
@@ -312,6 +321,60 @@ export function ExplorePage({
     ]
   );
 
+  const volumeByNode = catalog.volumeQuality?.by_node;
+
+  const { qualityCounts, displayHits } = useMemo(() => {
+    let profiledCount = 0;
+    let driftOkCount = 0;
+    let downloadCount = 0;
+    let schemaCount = 0;
+
+    const getMetrics = (hit: (typeof hits)[number]) => {
+      const key = hit.node?.node_key;
+      const vq = key && volumeByNode && Object.hasOwn(volumeByNode, key) ? volumeByNode[key] : undefined;
+      const hasProfile = vq ? vq.has_observed_profile : false;
+      const driftOk = vq ? vq.drift_ok : hit.drift_bucket === "ok";
+      const hasDownload = vq ? vq.has_verified_download : hit.node?.access_tier_hint === "L0";
+      const hasSchema = vq ? vq.has_schema : false;
+      const rows = vq?.effective_rows ?? 0;
+      const score =
+        vq?.quality_score ??
+        (Number(hasProfile) + Number(driftOk) + Number(hasDownload) + Number(hasSchema));
+      return { vq, hasProfile, driftOk, hasDownload, hasSchema, rows, score };
+    };
+
+    const filtered: Array<{ hit: (typeof hits)[number]; rows: number; score: number }> = [];
+    for (const hit of hits) {
+      const m = getMetrics(hit);
+      if (m.hasProfile) profiledCount += 1;
+      if (m.driftOk) driftOkCount += 1;
+      if (m.hasDownload) downloadCount += 1;
+      if (m.hasSchema) schemaCount += 1;
+
+      if (onlyProfiled && !m.hasProfile) continue;
+      if (onlyDriftOk && !m.driftOk) continue;
+      if (onlyDownloadable && !m.hasDownload) continue;
+      if (onlySchemaDoc && !m.hasSchema) continue;
+      filtered.push({ hit, rows: m.rows, score: m.score });
+    }
+
+    if (sortBy === "volumen") {
+      filtered.sort((a, b) => b.rows - a.rows || b.score - a.score);
+    } else if (sortBy === "calidad") {
+      filtered.sort((a, b) => b.score - a.score || b.rows - a.rows);
+    }
+
+    return {
+      qualityCounts: {
+        profiled: profiledCount,
+        driftOk: driftOkCount,
+        download: downloadCount,
+        schema: schemaCount,
+      },
+      displayHits: filtered.map((x) => x.hit),
+    };
+  }, [hits, onlyDownloadable, onlyDriftOk, onlyProfiled, onlySchemaDoc, sortBy, volumeByNode]);
+
   const filteredBundleFacets = useMemo(() => {
     const needle = foldSpanish(bundleFilterQuery.trim());
     if (!needle) return facets.bundle_slug;
@@ -356,6 +419,10 @@ export function ExplorePage({
       : null,
     yearFrom !== undefined ? { key: "from", label: `Desde ${yearFrom}` } : null,
     yearTo !== undefined ? { key: "to", label: `Hasta ${yearTo}` } : null,
+    onlyProfiled ? { key: "profile", label: "Perfil observado" } : null,
+    onlyDriftOk ? { key: "nodrift", label: "Sin deriva detectada" } : null,
+    onlyDownloadable ? { key: "download", label: "Descarga verificada" } : null,
+    onlySchemaDoc ? { key: "schema", label: "Esquema documentado" } : null,
     hasContract ? { key: "contract", label: "Con diccionario de variables" } : null,
     directOpen ? { key: "direct", label: "Descarga abierta directa" } : null,
     cryptoVerified ? { key: "signed", label: "Verificado con firma digital" } : null,
@@ -423,6 +490,35 @@ export function ExplorePage({
               </button>
             )}
           </div>
+
+          <FacetSection title="Calidad de datos" defaultOpen>
+            <div className="space-y-1">
+              <QualityCheckbox
+                label="Perfil observado"
+                count={qualityCounts.profiled}
+                checked={onlyProfiled}
+                onChange={() => setParam("profile", onlyProfiled ? "" : "1", false)}
+              />
+              <QualityCheckbox
+                label="Sin deriva detectada"
+                count={qualityCounts.driftOk}
+                checked={onlyDriftOk}
+                onChange={() => setParam("nodrift", onlyDriftOk ? "" : "1", false)}
+              />
+              <QualityCheckbox
+                label="Descarga verificada"
+                count={qualityCounts.download}
+                checked={onlyDownloadable}
+                onChange={() => setParam("download", onlyDownloadable ? "" : "1", false)}
+              />
+              <QualityCheckbox
+                label="Esquema documentado"
+                count={qualityCounts.schema}
+                checked={onlySchemaDoc}
+                onChange={() => setParam("schema", onlySchemaDoc ? "" : "1", false)}
+              />
+            </div>
+          </FacetSection>
 
           <FacetSection title="Paquete" defaultOpen>
             <input
@@ -585,14 +681,43 @@ export function ExplorePage({
             <span>
               Mostrando{" "}
               <strong className="text-[var(--dm-primary)]">
-                {Math.min(hits.length, 120)}
+                {Math.min(displayHits.length, 120)}
               </strong>{" "}
-              de <strong className="text-[var(--dm-primary)]">{total}</strong> concepto
-              {total === 1 ? "" : "s"}
+              de{" "}
+              <strong className="text-[var(--dm-primary)]">
+                {displayHits.length}
+              </strong>{" "}
+              concepto{displayHits.length === 1 ? "" : "s"}
+              {displayHits.length !== total && (
+                <span className="text-[var(--dm-text-subtle)]">
+                  {" "}
+                  (de {total} totales)
+                </span>
+              )}
             </span>
+
+            <label className="inline-flex items-center gap-1.5">
+              <span className="text-[var(--dm-text-subtle)]">Ordenar:</span>
+              <select
+                value={sortBy}
+                onChange={(e) =>
+                  setParam(
+                    "sort",
+                    e.target.value === "relevancia" ? "" : e.target.value,
+                    false
+                  )
+                }
+                aria-label="Ordenar resultados del catálogo"
+                className="px-2 py-1 rounded-[3px] border border-[var(--dm-border)] bg-white text-xs text-[var(--dm-text)]"
+              >
+                <option value="relevancia">Relevancia</option>
+                <option value="volumen">Mayor volumen de registros</option>
+                <option value="calidad">Mayor calidad</option>
+              </select>
+            </label>
           </div>
 
-          {hits.length === 0 ? (
+          {displayHits.length === 0 ? (
             <div className="editorial-sheet p-8 text-center space-y-3">
               <p className="text-sm text-[var(--dm-text-muted)]">
                 No se encontraron conceptos con los criterios seleccionados.
@@ -608,7 +733,7 @@ export function ExplorePage({
             </div>
           ) : (
             <div className="space-y-3">
-              {hits.slice(0, 120).map((hit) => {
+              {displayHits.slice(0, 120).map((hit) => {
                 const viewPreview =
                   hit.node && hit.entity_type === "View"
                     ? catalog.viewPreviews?.items?.[hit.node.node_key]
@@ -617,6 +742,10 @@ export function ExplorePage({
                   hit.node &&
                   (hit.entity_type === "Dataset" || hit.entity_type === "View") &&
                   hit.access_rights === "PUBLIC";
+                const nodeVol = hit.node
+                  ? volumeByNode?.[hit.node.node_key]
+                  : undefined;
+                const qualityVolumeLine = buildNodeQualityVolumeLineEs(nodeVol);
 
                 return (
                   <article
@@ -709,6 +838,11 @@ export function ExplorePage({
                           <p className="text-xs text-[var(--dm-text-muted)] leading-relaxed line-clamp-2 mt-1">
                             {scrubLayer1TextEs(hit.summary)}
                           </p>
+                        )}
+                        {qualityVolumeLine && (
+                          <div className="text-[11px] text-[var(--dm-text-subtle)] tabular-nums mt-1.5">
+                            {qualityVolumeLine}
+                          </div>
                         )}
                       </div>
 

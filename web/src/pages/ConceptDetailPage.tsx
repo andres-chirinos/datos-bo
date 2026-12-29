@@ -17,6 +17,7 @@ import {
   resolvePaqueteRoute,
   stripActiveBasePath,
 } from "../lib/routing";
+import { buildNodeQualityVolumeLineEs } from "../lib/volumeQuality";
 import type { DocItem } from "../types/catalog";
 import { CitationDrawer } from "../components/CitationDrawer";
 import {
@@ -340,6 +341,17 @@ export function ConceptDetailPage({
                   {displayAliases.join(" · ")}
                 </div>
               )}
+
+              {(() => {
+                const nLine = buildNodeQualityVolumeLineEs(
+                  catalog.volumeQuality?.by_node?.[matchedNode.node_key]
+                );
+                return nLine ? (
+                  <div className="text-xs text-[var(--dm-text-subtle)] tabular-nums">
+                    {nLine}
+                  </div>
+                ) : null;
+              })()}
             </header>
 
             {/* 4-Block Plain-Language Summary (Koesten et al. 2019) */}

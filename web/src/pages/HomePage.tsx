@@ -1,12 +1,31 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, FolderOpen } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BarChart3,
+  BookOpen,
+  ExternalLink,
+  FolderOpen,
+  Globe,
+  MapPin,
+} from "lucide-react";
 import type { CoreCatalogData } from "../lib/catalogClient";
 import { describeEntityTypeEs, scrubLayer1TextEs } from "../lib/humanLabels";
 import { buildBundlePath, buildCanonicalNodePath } from "../lib/routing";
 import type { CatalogSearchEngine } from "../lib/searchEngine";
-import { DashboardCard, mergeEnvironmentDashboards } from "../components/DashboardCard";
-import { GovernanceBadges } from "../components/GovernanceBadges";
+import {
+  buildBundleQualityVolumeLineEs,
+  buildNodeQualityVolumeLineEs,
+  formatCompactNumberEs,
+  formatDataVolumeEs,
+} from "../lib/volumeQuality";
+import {
+  formatVisibleDashboardUrl,
+  mergeEnvironmentDashboards,
+  normalizeDashboardUrl,
+} from "../components/DashboardCard";
+import { EcosystemUsageStrip } from "../components/EcosystemUsageStrip";
 import { LogoStrip, type LogoStripItem } from "../components/LogoStrip";
 import {
   describeChartKindEs,
@@ -20,6 +39,48 @@ interface Props {
 }
 
 const FLAGSHIP_BUNDLE_SLUGS = ["ine-dpa", "bcb-data", "obscd", "censo-2024"];
+
+const QUICK_QUERY_EXAMPLES = [
+  "Población por departamento",
+  "Inflación mensual",
+  "Municipio de La Paz",
+  "Seguridad ciudadana",
+];
+
+const ENTRY_BLOCKS: Array<{
+  title: string;
+  description: string;
+  to: string;
+  hash?: boolean;
+  icon: typeof BookOpen;
+}> = [
+  {
+    title: "Temas",
+    description: "Catálogo completo por área temática e institución",
+    to: "/catalogo",
+    icon: BookOpen,
+  },
+  {
+    title: "Territorios",
+    description: "9 departamentos y 343 municipios armonizados",
+    to: "/paquetes/ine-dpa",
+    icon: MapPin,
+  },
+  {
+    title: "Gráficas",
+    description: "Series históricas y mapas precalculados",
+    to: "#home-graficas-heading",
+    hash: true,
+    icon: BarChart3,
+  },
+  {
+    title: "Tableros",
+    description: "Observatorios y portales públicos del entorno",
+    to: "#home-tableros-heading",
+    hash: true,
+    icon: ExternalLink,
+  },
+];
 
 export function HomePage({ catalog, searchEngine }: Props) {
   const nodesByKey = useMemo(
@@ -63,7 +124,10 @@ export function HomePage({ catalog, searchEngine }: Props) {
     if (picked.length >= 4) return picked.slice(0, 4);
     for (const b of catalog.bundles) {
       if (picked.length >= 4) break;
-      if (b.bundle_slug !== "datos-bo-stats" && !picked.some((p) => p.bundle_slug === b.bundle_slug)) {
+      if (
+        b.bundle_slug !== "datos-bo-stats" &&
+        !picked.some((p) => p.bundle_slug === b.bundle_slug)
+      ) {
         picked.push(b);
       }
     }
@@ -82,6 +146,10 @@ export function HomePage({ catalog, searchEngine }: Props) {
     () => catalog.nodes.filter((n) => n.okf_type === "View").length,
     [catalog.nodes]
   );
+
+  const volumeTotals = catalog.volumeQuality?.totals;
+  const totalRowsLabel = formatCompactNumberEs(volumeTotals?.effective_rows);
+  const totalBytesLabel = formatDataVolumeEs(volumeTotals?.byte_size);
 
   const supporterItems: LogoStripItem[] = useMemo(
     () =>
@@ -106,30 +174,74 @@ export function HomePage({ catalog, searchEngine }: Props) {
   );
 
   return (
-    <div className="space-y-10">
-      {/* BLOCK 1 — Hero Institucional (full-width, minimalist, strictly free of technical MCP bar) */}
-      <section aria-labelledby="hero-heading" className="space-y-5">
-        <div className="editorial-sheet px-5 sm:px-8 py-7 sm:py-9 space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="space-y-2 min-w-0 flex-1">
-              <div className="editorial-kicker">
-                {scrubLayer1TextEs(catalog.config.site_tagline) ||
-                  "Datos públicos abiertos de Bolivia"}
-              </div>
-              <h1
-                id="hero-heading"
-                className="font-editorial text-3xl sm:text-4xl leading-tight font-semibold tracking-tight text-[var(--dm-primary)]"
-              >
-                {catalog.config.site_title}
-              </h1>
-              <p className="text-sm sm:text-[15px] text-[var(--dm-text-muted)] max-w-3xl leading-relaxed">
-                {scrubLayer1TextEs(catalog.config.site_subtitle)}
-              </p>
+    <div className="space-y-12">
+      {/* BLOCK 1 — Hero Institucional & Búsqueda Abierta (full-width, strictly free of technical MCP bar) */}
+      <section aria-labelledby="hero-heading" className="space-y-6">
+        <div className="editorial-sheet px-5 sm:px-9 py-8 sm:py-10 space-y-6">
+          <div className="max-w-4xl space-y-3">
+            <div className="editorial-kicker">
+              {scrubLayer1TextEs(catalog.config.site_tagline) ||
+                "Datos públicos abiertos de Bolivia"}
             </div>
+            <h1
+              id="hero-heading"
+              className="font-editorial text-3xl sm:text-5xl leading-tight font-semibold tracking-tight text-[var(--dm-primary)]"
+            >
+              {catalog.config.site_title}
+            </h1>
+            <p className="text-sm sm:text-base text-[var(--dm-text-muted)] max-w-3xl leading-relaxed">
+              {scrubLayer1TextEs(catalog.config.site_subtitle)}
+            </p>
+          </div>
 
-            <div className="w-full lg:w-[460px] xl:w-[540px] shrink-0">
-              <TypesenseSearchBox engine={searchEngine} />
+          <div className="max-w-3xl space-y-2.5">
+            <TypesenseSearchBox engine={searchEngine} />
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-[var(--dm-text-muted)]">
+              <span className="font-medium text-[var(--dm-text-subtle)]">Ejemplos:</span>
+              {QUICK_QUERY_EXAMPLES.map((query) => (
+                <Link
+                  key={query}
+                  to={`/catalogo?q=${encodeURIComponent(query)}`}
+                  className="px-2.5 py-1 rounded-[3px] bg-[var(--dm-surface-low)] border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-[var(--dm-primary)] transition-colors"
+                >
+                  {query}
+                </Link>
+              ))}
             </div>
+          </div>
+
+          {/* Direct entry points: Temas, Territorios, Gráficas, Tableros */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+            {ENTRY_BLOCKS.map((entry) => {
+              const Icon = entry.icon;
+              const inner = (
+                <>
+                  <Icon
+                    className="w-4 h-4 text-[var(--dm-primary)] shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[var(--dm-text)] group-hover:text-[var(--dm-primary)] transition-colors">
+                      {entry.title}
+                    </div>
+                    <p className="text-xs text-[var(--dm-text-muted)] leading-snug mt-0.5 m-0">
+                      {entry.description}
+                    </p>
+                  </div>
+                </>
+              );
+              const cls =
+                "group rounded-[4px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] hover:bg-white hover:border-[var(--dm-primary)] px-4 py-3.5 transition-colors flex items-start gap-3";
+              return entry.hash ? (
+                <a key={entry.title} href={entry.to} className={cls}>
+                  {inner}
+                </a>
+              ) : (
+                <Link key={entry.title} to={entry.to} className={cls}>
+                  {inner}
+                </Link>
+              );
+            })}
           </div>
 
           {(supporterItems.length > 0 || institutionItems.length > 0) && (
@@ -154,44 +266,47 @@ export function HomePage({ catalog, searchEngine }: Props) {
           )}
         </div>
 
-        {/* Unified edge-to-edge white KPI strip divided by vertical hairlines */}
+        {/* Unified edge-to-edge white KPI strip including Registros / Volumen */}
         <dl
           aria-label="Resumen editorial del portal"
-          className="editorial-sheet grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--dm-border)]"
+          className="editorial-sheet grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[var(--dm-border)]"
         >
           <div className="px-5 py-4 flex flex-col-reverse">
-            <dt className="text-[11px] uppercase tracking-wider font-semibold text-[var(--dm-text-muted)] mt-1">
-              Paquetes
-            </dt>
-            <dd className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
+            <dt className="text-xs text-[var(--dm-text-muted)] mt-1">Paquetes</dt>
+            <dd className="text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
               {catalog.bundles.length}
             </dd>
           </div>
           <div className="px-5 py-4 flex flex-col-reverse">
-            <dt className="text-[11px] uppercase tracking-wider font-semibold text-[var(--dm-text-muted)] mt-1">
-              Conceptos
-            </dt>
-            <dd className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
-              {catalog.nodes.length}
+            <dt className="text-xs text-[var(--dm-text-muted)] mt-1">Conceptos</dt>
+            <dd className="text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
+              {catalog.nodes.length.toLocaleString("es-BO")}
             </dd>
           </div>
           <div className="px-5 py-4 flex flex-col-reverse">
-            <dt className="text-[11px] uppercase tracking-wider font-semibold text-[var(--dm-text-muted)] mt-1">
-              Variables
-            </dt>
-            <dd className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
-              {catalog.manifest.tables.catalog_variables.rows}
+            <dt className="text-xs text-[var(--dm-text-muted)] mt-1">Variables</dt>
+            <dd className="text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
+              {catalog.manifest.tables.catalog_variables.rows.toLocaleString("es-BO")}
             </dd>
           </div>
           <div className="px-5 py-4 flex flex-col-reverse">
-            <dt className="text-[11px] uppercase tracking-wider font-semibold text-[var(--dm-text-muted)] mt-1">
-              Gráficas
-            </dt>
-            <dd className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
+            <dt className="text-xs text-[var(--dm-text-muted)] mt-1">Gráficas</dt>
+            <dd className="text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
               {totalViews}
             </dd>
           </div>
+          <div className="px-5 py-4 flex flex-col-reverse col-span-2 sm:col-span-1">
+            <dt className="text-xs text-[var(--dm-text-muted)] mt-1">
+              {totalBytesLabel ? `Registros · ${totalBytesLabel}` : "Registros verificados"}
+            </dt>
+            <dd className="text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
+              {totalRowsLabel || "—"}
+            </dd>
+          </div>
         </dl>
+
+        {/* Compact ecosystem usage & adoption metrics (datos-bo-stats) */}
+        <EcosystemUsageStrip usage={catalog.usageMetrics} compact asDiv />
       </section>
 
       {/* BLOCK 2 — Gráficas Precalculadas Destacadas (0 KB WASM) */}
@@ -199,7 +314,7 @@ export function HomePage({ catalog, searchEngine }: Props) {
         <div className="flex flex-wrap items-baseline justify-between gap-4 pb-2 border-b border-[var(--dm-border)]">
           <h2
             id="home-graficas-heading"
-            className="font-editorial text-xl sm:text-2xl font-semibold text-[var(--dm-primary)]"
+            className="text-xl sm:text-2xl font-semibold text-[var(--dm-text)]"
           >
             Gráficas destacadas
           </h2>
@@ -211,7 +326,7 @@ export function HomePage({ catalog, searchEngine }: Props) {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {resolvedViews.map((view) => {
             const precomputed = catalog.viewPreviews?.items?.[view.node_key];
             const parentBundleTitle =
@@ -229,14 +344,12 @@ export function HomePage({ catalog, searchEngine }: Props) {
               >
                 <div className="p-4 pb-2.5 space-y-1">
                   <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--dm-text-muted)]">
-                    <span className="uppercase tracking-wider font-semibold text-[var(--dm-accent)]">
+                    <span className="uppercase tracking-wider font-semibold text-[var(--dm-primary)]">
                       {describeChartKindEs(precomputed?.chart_kind, isCross)}
                     </span>
-                    <span className="truncate max-w-[180px]">
-                      {parentBundleTitle}
-                    </span>
+                    <span className="truncate max-w-[180px]">{parentBundleTitle}</span>
                   </div>
-                  <h3 className="font-editorial text-base sm:text-lg leading-snug font-semibold text-[var(--dm-primary)] group-hover:underline">
+                  <h3 className="text-base leading-snug font-semibold text-[var(--dm-text)] group-hover:text-[var(--dm-primary)] transition-colors">
                     {scrubLayer1TextEs(view.title)}
                   </h3>
                   <p className="text-xs text-[var(--dm-text-muted)] line-clamp-2 leading-relaxed">
@@ -258,12 +371,12 @@ export function HomePage({ catalog, searchEngine }: Props) {
         </div>
       </section>
 
-      {/* BLOCK 3 — Tableros del Entorno con URL Visible (0 iframes, 0 datos-bo-stats) */}
+      {/* BLOCK 3 — Tableros del Entorno: enlaces directos sencillos sin ruido de etiquetas */}
       <section aria-labelledby="home-tableros-heading" className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-4 pb-2 border-b border-[var(--dm-border)]">
           <h2
             id="home-tableros-heading"
-            className="font-editorial text-xl sm:text-2xl font-semibold text-[var(--dm-primary)]"
+            className="text-xl sm:text-2xl font-semibold text-[var(--dm-text)]"
           >
             Tableros del entorno
           </h2>
@@ -275,14 +388,68 @@ export function HomePage({ catalog, searchEngine }: Props) {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {featuredDashboards.map((dash) => (
-            <DashboardCard
-              key={dash.id}
-              item={dash}
-              knownBundleSlugs={knownBundleSlugs}
-            />
-          ))}
+        <div className="editorial-sheet divide-y divide-[var(--dm-border-subtle)]">
+          {featuredDashboards.map((dash) => {
+            const normUrl = normalizeDashboardUrl(dash.dashboard_url) || dash.dashboard_url;
+            const visibleUrl = formatVisibleDashboardUrl(normUrl);
+            const rawSlug = typeof dash.bundle_slug === "string" ? dash.bundle_slug.trim() : "";
+            const validBundleSlug =
+              rawSlug && rawSlug !== "null" && knownBundleSlugs.has(rawSlug) ? rawSlug : null;
+            const isExternalOnly = dash.kind === "ecosystem";
+            return (
+              <div
+                key={dash.id}
+                className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-[var(--dm-surface-low)] transition-colors"
+              >
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                    <h3 className="text-base font-semibold text-[var(--dm-text)] m-0">
+                      {scrubLayer1TextEs(dash.title)}
+                    </h3>
+                    {isExternalOnly && (
+                      <span className="text-[11px] font-medium text-[var(--dm-text-subtle)]">
+                        Solo externo
+                      </span>
+                    )}
+                  </div>
+                  {dash.description && (
+                    <p className="text-xs text-[var(--dm-text-muted)] line-clamp-1 leading-relaxed m-0">
+                      {scrubLayer1TextEs(dash.description)}
+                    </p>
+                  )}
+                  <a
+                    href={normUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--dm-primary)] hover:underline break-all"
+                  >
+                    <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{visibleUrl}</span>
+                  </a>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 shrink-0 text-xs">
+                  {validBundleSlug && (
+                    <Link
+                      to={buildBundlePath(validBundleSlug)}
+                      className="text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] font-medium transition-colors"
+                    >
+                      Paquete de datos →
+                    </Link>
+                  )}
+                  <a
+                    href={normUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-primary)] text-[var(--dm-primary)] font-semibold transition-colors"
+                  >
+                    <span>Abrir tablero</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -291,7 +458,7 @@ export function HomePage({ catalog, searchEngine }: Props) {
         <div className="flex flex-wrap items-baseline justify-between gap-4 pb-2 border-b border-[var(--dm-border)]">
           <h2
             id="home-paquetes-conceptos-heading"
-            className="font-editorial text-xl sm:text-2xl font-semibold text-[var(--dm-primary)]"
+            className="text-xl sm:text-2xl font-semibold text-[var(--dm-text)]"
           >
             Paquetes y conceptos destacados
           </h2>
@@ -305,81 +472,75 @@ export function HomePage({ catalog, searchEngine }: Props) {
 
         {featuredBundles.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {featuredBundles.map((bundle) => (
-              <Link
-                key={bundle.bundle_slug}
-                to={buildBundlePath(bundle.bundle_slug)}
-                className="group editorial-sheet p-4 hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between gap-3"
-              >
-                <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[var(--dm-accent)]">
-                    <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Paquete de datos</span>
+            {featuredBundles.map((bundle) => {
+              const bVol = catalog.volumeQuality?.by_bundle?.[bundle.bundle_slug];
+              const volLine = buildBundleQualityVolumeLineEs(bVol);
+              return (
+                <Link
+                  key={bundle.bundle_slug}
+                  to={buildBundlePath(bundle.bundle_slug)}
+                  className="group editorial-sheet p-4 hover:border-[var(--dm-primary)] transition-colors flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--dm-primary)]">
+                      <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Paquete de datos</span>
+                    </div>
+                    <h3 className="text-base leading-snug font-semibold text-[var(--dm-text)] group-hover:text-[var(--dm-primary)] transition-colors">
+                      {scrubLayer1TextEs(bundle.title)}
+                    </h3>
+                    <p className="text-xs text-[var(--dm-text-muted)] line-clamp-2 leading-relaxed">
+                      {scrubLayer1TextEs(bundle.description)}
+                    </p>
                   </div>
-                  <h3 className="font-editorial text-base leading-snug font-semibold text-[var(--dm-primary)] group-hover:text-[var(--dm-interactive)] transition-colors">
-                    {scrubLayer1TextEs(bundle.title)}
-                  </h3>
-                  <p className="text-xs text-[var(--dm-text-muted)] line-clamp-2 leading-relaxed">
-                    {scrubLayer1TextEs(bundle.description)}
-                  </p>
-                </div>
-                <div className="pt-2.5 border-t border-[var(--dm-border-subtle)] flex items-center justify-between text-[11px] text-[var(--dm-text-muted)] tabular-nums">
-                  <span>{bundle.concept_count} conceptos</span>
-                  <span>{bundle.variable_count} variables</span>
-                </div>
-              </Link>
-            ))}
+                  <div className="pt-2.5 border-t border-[var(--dm-border-subtle)] space-y-1 text-[11px] text-[var(--dm-text-muted)] tabular-nums">
+                    <div className="flex items-center justify-between">
+                      <span>{bundle.concept_count} conceptos</span>
+                      <span>{bundle.variable_count} variables</span>
+                    </div>
+                    {volLine && (
+                      <div className="text-[11px] text-[var(--dm-text-subtle)] truncate">
+                        {volLine}
+                      </div>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {resolvedConcepts.map((node) => {
-            const attrs = catalog.attributionsIndex?.by_node?.[node.node_key]?.attributions || [];
             const parentBundleTitle =
               scrubLayer1TextEs(bundlesBySlug.get(node.bundle_slug)?.title) ||
               node.bundle_slug;
+            const nVol = catalog.volumeQuality?.by_node?.[node.node_key];
+            const qualLine = buildNodeQualityVolumeLineEs(nVol);
             return (
               <Link
                 key={node.node_key}
                 to={buildCanonicalNodePath(node)}
-                className="group editorial-sheet p-4 sm:p-5 hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between gap-4"
+                className="group editorial-sheet p-4 sm:p-5 hover:border-[var(--dm-primary)] transition-colors flex flex-col justify-between gap-3"
               >
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="uppercase tracking-wider font-bold text-[var(--dm-secondary)]">
+                    <span className="uppercase tracking-wider font-semibold text-[var(--dm-primary)]">
                       {describeEntityTypeEs(node.okf_type)}
                     </span>
-                    <span className="text-[var(--dm-text-subtle)] truncate max-w-[165px]">
+                    <span className="text-[var(--dm-text-subtle)] truncate max-w-[180px]">
                       {parentBundleTitle}
                     </span>
                   </div>
-                  <h3 className="font-editorial text-[1.08rem] leading-snug font-semibold text-[var(--dm-primary)] group-hover:text-[var(--dm-interactive)] line-clamp-2 transition-colors">
+                  <h3 className="text-base leading-snug font-semibold text-[var(--dm-text)] group-hover:text-[var(--dm-primary)] line-clamp-2 transition-colors">
                     {scrubLayer1TextEs(node.title)}
                   </h3>
                   <p className="text-xs text-[var(--dm-text-muted)] line-clamp-2 leading-relaxed">
                     {scrubLayer1TextEs(node.summary)}
                   </p>
-                  {attrs.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-0.5">
-                      {attrs.slice(0, 2).map((a) => (
-                        <span
-                          key={`${a.name}-${a.role}`}
-                          className="text-[10.5px] px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-surface-low)] border border-[var(--dm-border-subtle)] text-[var(--dm-text-muted)]"
-                        >
-                          {a.name}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
-                <div className="pt-3 border-t border-[var(--dm-border-subtle)]">
-                  <GovernanceBadges
-                    accessTier={node.access_tier_hint}
-                    accessRights={node.access_rights}
-                    trustTier={node.trust_tier}
-                    cryptoVerified={node.crypto_verified}
-                    effectiveTlp={node.effective_tlp}
-                  />
+                <div className="pt-2.5 border-t border-[var(--dm-border-subtle)] text-[11px] text-[var(--dm-text-subtle)] tabular-nums truncate">
+                  {qualLine || parentBundleTitle}
                 </div>
               </Link>
             );
