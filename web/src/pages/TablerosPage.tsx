@@ -112,9 +112,9 @@ export function TablerosPage({ catalog }: TablerosPageProps) {
 
   return (
     <div className="space-y-6">
-      <header className="owid-paper-sheet p-5 sm:p-8 space-y-5">
+      <header className="editorial-sheet p-5 sm:p-8 space-y-5">
         <div className="space-y-2 max-w-3xl">
-          <div className="owid-kicker">
+          <div className="editorial-kicker">
             Ecosistema de observatorios y portales públicos verificados
           </div>
           <h1 className="font-editorial text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--dm-primary)]">
@@ -157,7 +157,7 @@ export function TablerosPage({ catalog }: TablerosPageProps) {
       </header>
 
       {/* Filter & Search Bar */}
-      <div className="owid-paper-sheet p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="editorial-sheet p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por tipo de tablero">
           {(
             [
@@ -212,7 +212,7 @@ export function TablerosPage({ catalog }: TablerosPageProps) {
       </div>
 
       {filteredDashboards.length === 0 ? (
-        <div className="owid-paper-sheet p-8 text-center space-y-3">
+        <div className="editorial-sheet p-8 text-center space-y-3">
           <p className="text-sm text-[var(--dm-text-muted)]">
             No se encontraron tableros con los criterios seleccionados.
           </p>

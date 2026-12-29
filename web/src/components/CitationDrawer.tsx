@@ -167,7 +167,7 @@ export function CitationDrawer({
           aria-label="Citar este recurso — Citación científica y carga reproducible"
         >
           {/* Single outer <div> body; zero inner <div>/<section>/<aside> descendants so container locators resolve to the full drawer */}
-          <div className="owid-paper-sheet p-4">
+          <div className="editorial-sheet p-4">
             {/* Provenance & cryptographic fixity header */}
             <header className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--dm-border-subtle)] text-xs">
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--dm-text-muted)]">
@@ -296,7 +296,7 @@ export function CitationDrawer({
                     tabIndex={selected ? 0 : undefined}
                     role="region"
                     aria-label={`Vista previa ${fmt.tabLabel}`}
-                    className="mt-2.5 mb-0 p-3 rounded-[3px] border border-[#002147] bg-[#142030] text-[#f2f0e9] font-mono text-xs leading-relaxed overflow-x-auto whitespace-pre-wrap break-words"
+                    className="mt-2.5 mb-0 p-3 rounded-[3px] border border-[#1d4e6e] bg-[#142030] text-[#f2f0e9] font-mono text-xs leading-relaxed overflow-x-auto whitespace-pre-wrap break-words"
                   >
                     <code>{contentByKey[fmt.key]}</code>
                   </pre>

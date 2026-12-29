@@ -1,42 +1,43 @@
-/* Datos Bolivia — Hybrid Institutional & Archival Paper Design System Tokens (WCAG AA Verified) */
+/* Datos Bolivia — Minimalist Institutional Editorial Design System Tokens (WCAG AA Verified) */
 :root {
-  /* Structural chrome & editorial ink (Oxford Navy) */
-  --dm-primary: #002147;
-  --dm-primary-hover: #0b3260;
+  /* Institutional ink & primary navigation accent (Deep Slate-Navy) */
+  --dm-primary: #1d4e6e;
+  --dm-primary-hover: #153b54;
   --dm-on-primary: #ffffff;
 
-  /* Interactive links, CTAs & highlights (Civic Cobalt) */
-  --dm-interactive: #004ac6;
-  --dm-interactive-hover: #003999;
-  --dm-interactive-soft: #eef3ff;
-  --dm-secondary: #355486;
+  /* Interactive links & highlights */
+  --dm-interactive: #1d4e6e;
+  --dm-interactive-hover: #153b54;
+  --dm-interactive-soft: #ebf2f6;
+  --dm-secondary: #4a6b82;
 
-  /* Editorial kickers, masthead hairline & alerts (Terracotta) */
-  --dm-accent: #b13507;
-  --dm-accent-hover: #8f2905;
-  --dm-accent-soft: #f5efe6;
+  /* Editorial accent & alerts (Muted Terracotta) */
+  --dm-accent: #b84a39;
+  --dm-accent-hover: #963a2b;
+  --dm-accent-soft: #f9ecea;
 
-  /* Archival warm paper surfaces & 1px hairlines */
-  --dm-neutral: #f2f0e9;
-  --dm-bg: #f8f7f3;
+  /* Warm editorial paper surfaces & 1px hairlines */
+  --dm-neutral: #f5f4f0;
+  --dm-bg: #fafaf8;
   --dm-surface: #ffffff;
-  --dm-surface-low: #f5f3ec;
-  --dm-surface-dim: #f2f0e9;
-  --dm-surface-muted: #ebe8df;
-  --dm-border: #dcd9d0;
-  --dm-border-subtle: #eae7df;
-  --dm-text: #1c242b;
-  --dm-text-muted: #505a64;
-  --dm-text-subtle: #56606b;
+  --dm-surface-low: #fafaf8;
+  --dm-surface-dim: #f5f4f0;
+  --dm-surface-muted: #eeece6;
+  --dm-border: #e4e2dc;
+  --dm-border-strong: #cbc8bf;
+  --dm-border-subtle: #eeece6;
+  --dm-text: #22252a;
+  --dm-text-muted: #5a626a;
+  --dm-text-subtle: #666e77;
 
   /* Semantic validation tones (>= 4.5:1 WCAG AA contrast) */
   --dm-success: #1f6b50;
-  --dm-warn: #7c4700;
+  --dm-warn: #8a5614;
   --dm-warn-soft: #fbf3e2;
-  --dm-danger: #b13507;
-  --dm-danger-soft: #fceae5;
+  --dm-danger: #b84a39;
+  --dm-danger-soft: #f9ecea;
 
-  --dm-radius: 3px;
+  --dm-radius: 4px;
   --dm-font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
   --dm-font-display: "Playfair Display", Georgia, "Times New Roman", serif;
   --dm-font-sans: "Lato", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

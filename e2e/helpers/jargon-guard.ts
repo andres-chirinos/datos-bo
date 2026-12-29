@@ -231,8 +231,14 @@ export async function scanVisibleLayer1Jargon(
       document.querySelectorAll('header, [role="banner"], header > div')
     );
     for (const h of headerCandidates) {
-      const bg = window.getComputedStyle(h).backgroundColor;
-      if (bg === 'rgb(0, 33, 71)') {
+      const cs = window.getComputedStyle(h);
+      const bg = cs.backgroundColor;
+      const border = cs.borderBottomColor;
+      if (
+        bg === 'rgb(250, 250, 248)' ||
+        bg.startsWith('rgba(250, 250, 248,') ||
+        border === 'rgb(228, 226, 220)'
+      ) {
         hasInstitutionalHeader = true;
         break;
       }
@@ -255,7 +261,7 @@ export async function assertZeroLayer1Jargon(
   const result = await scanVisibleLayer1Jargon(page, options);
   expect(
     result.hasInstitutionalHeader,
-    `[${contextLabel}] Expected rendered #002147 institutional portal header (non-stub check)`
+    `[${contextLabel}] Expected rendered minimalist institutional portal header (#FAFAF8 / #E4E2DC)`
   ).toBe(true);
   expect(
     result.h1Text.length,

@@ -190,7 +190,7 @@ export function VariablesPage({
     <div className="space-y-5">
       {!embeddedInCatalogo && (
         <div className="pb-3 border-b border-[var(--dm-border)]">
-          <div className="owid-kicker">Diccionario transversal de campos y esquemas</div>
+          <div className="editorial-kicker">Diccionario transversal de campos y esquemas</div>
           <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--dm-primary)] mt-0.5">
             Variables estadísticas
           </h1>
@@ -235,7 +235,7 @@ export function VariablesPage({
       </div>
 
       {/* Search & secondary filters */}
-      <div className="owid-paper-sheet p-3.5 sm:p-4 flex flex-wrap items-center gap-3">
+      <div className="editorial-sheet p-3.5 sm:p-4 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
           <Search
             className="w-4 h-4 text-[var(--dm-text-muted)] absolute left-3 top-1/2 -translate-y-1/2"
@@ -308,7 +308,7 @@ export function VariablesPage({
       </div>
 
       {loading && (
-        <div className="owid-paper-sheet p-6 text-sm text-[var(--dm-text-muted)]">
+        <div className="editorial-sheet p-6 text-sm text-[var(--dm-text-muted)]">
           Cargando diccionario de variables estadísticas...
         </div>
       )}
@@ -320,7 +320,7 @@ export function VariablesPage({
       )}
 
       {!loading && !error && hits.length === 0 && (
-        <div className="owid-paper-sheet p-8 text-center space-y-3">
+        <div className="editorial-sheet p-8 text-center space-y-3">
           <p className="text-sm text-[var(--dm-text-muted)]">
             No se encontraron variables con los criterios seleccionados.
           </p>
@@ -339,7 +339,7 @@ export function VariablesPage({
         <div
           data-layer="2"
           aria-label="Diccionario de variables y contratos"
-          className="owid-paper-sheet overflow-hidden"
+          className="editorial-sheet overflow-hidden"
         >
           <div className="px-4 py-2.5 bg-[var(--dm-surface-low)] border-b border-[var(--dm-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--dm-text-muted)] tabular-nums">
             <span>

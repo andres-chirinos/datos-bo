@@ -30,7 +30,7 @@ import { CatalogoPage } from "./pages/CatalogoPage";
 import { AcercaPage } from "./pages/AcercaPage";
 import { DocumentacionPage } from "./pages/DocumentacionPage";
 import * as GraficasPageMod from "./pages/GraficasPage";
-import * as OwidViewDetailPageMod from "./pages/OwidViewDetailPage";
+import * as GraficaDetailPageMod from "./pages/GraficaDetailPage";
 import * as BundleDetailPageMod from "./pages/BundleDetailPage";
 import * as ConceptDetailPageMod from "./pages/ConceptDetailPage";
 import * as SharedEntityDetailPageMod from "./pages/SharedEntityDetailPage";
@@ -51,9 +51,9 @@ const GraficasPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
   GraficasPageMod as unknown as Record<string, unknown>,
   "GraficasPage"
 );
-const OwidViewDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
-  OwidViewDetailPageMod as unknown as Record<string, unknown>,
-  "OwidViewDetailPage"
+const GraficaDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
+  GraficaDetailPageMod as unknown as Record<string, unknown>,
+  "GraficaDetailPage"
 );
 const BundleDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
   BundleDetailPageMod as unknown as Record<string, unknown>,
@@ -73,7 +73,7 @@ const VistasPage = lazy(() => import("./pages/VistasPage"));
 
 function PageLoadingFallback({ label = "Cargando sección..." }: { label?: string }) {
   return (
-    <div className="owid-paper-sheet p-8 text-center text-sm text-[var(--dm-text-muted)]">
+    <div className="editorial-sheet p-8 text-center text-sm text-[var(--dm-text-muted)]">
       {label}
     </div>
   );
@@ -164,7 +164,7 @@ function PaqueteSubrouteDispatcher({ catalog }: { catalog: CoreCatalogData }) {
     return <BundleDetailPage catalog={catalog} />;
   }
   if (resolved.kind === "view") {
-    return <OwidViewDetailPage catalog={catalog} />;
+    return <GraficaDetailPage catalog={catalog} />;
   }
   if (resolved.kind === "shared_entity") {
     return <SharedEntityDetailPage catalog={catalog} />;
@@ -174,8 +174,8 @@ function PaqueteSubrouteDispatcher({ catalog }: { catalog: CoreCatalogData }) {
 
 function InstitutionalNotFoundPage() {
   return (
-    <div className="owid-paper-sheet p-6 sm:p-10 space-y-4">
-      <div className="owid-kicker">Error 404 · Ruta no disponible</div>
+    <div className="editorial-sheet p-6 sm:p-10 space-y-4">
+      <div className="editorial-kicker">Error 404 · Ruta no disponible</div>
       <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)]">
         Página no encontrada
       </h1>
@@ -253,7 +253,7 @@ export function AppRoutes({
           />
           <Route
             path="paquetes/:bundleSlug/views/*"
-            element={<OwidViewDetailPage catalog={catalog} />}
+            element={<GraficaDetailPage catalog={catalog} />}
           />
           <Route
             path="paquetes/:bundleSlug/*"
@@ -362,20 +362,20 @@ export function InstitutionalBootShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--dm-bg)] text-[var(--dm-text)]">
-      <header className="sticky top-0 z-40 bg-[var(--dm-primary)] text-white border-b-2 border-[var(--dm-accent)]">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2 md:py-0 md:h-16 flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-4">
+      <header className="sticky top-0 z-40 bg-[#fafaf8]/95 backdrop-blur-sm text-[var(--dm-text)] border-b border-[var(--dm-border)]">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-2 md:py-0 md:h-[54px] flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-6">
           <Link
             to="/"
-            className="order-1 flex items-baseline gap-2 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-[2px]"
+            className="order-1 flex items-center gap-2.5 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dm-primary)] rounded-[2px]"
           >
-            <span className="font-editorial text-lg sm:text-[1.35rem] font-bold tracking-tight text-white">
+            <span className="font-editorial text-lg sm:text-[1.25rem] font-semibold tracking-tight text-[var(--dm-primary)]">
               Datos Bolivia
             </span>
           </Link>
 
           <nav
             aria-label="Secciones principales"
-            className="order-3 md:order-2 w-full md:w-auto border-t border-white/15 md:border-t-0 pt-1.5 md:pt-0 flex items-center justify-between sm:justify-start gap-2 sm:gap-5"
+            className="order-3 md:order-2 w-full md:w-auto border-t border-[var(--dm-border)] md:border-t-0 md:border-l md:pl-6 pt-1.5 md:pt-0 flex items-center justify-between sm:justify-start gap-2 sm:gap-5"
           >
             {PRIMARY_NAV_ITEMS.map((item) => (
               <NavLink
@@ -385,8 +385,8 @@ export function InstitutionalBootShell() {
                 className={({ isActive }) =>
                   `py-1 text-[13px] sm:text-sm transition-colors whitespace-nowrap border-b-2 ${
                     isActive
-                      ? "text-white font-bold border-[#e57c58]"
-                      : "text-[#d5dfec] border-transparent hover:text-white hover:border-white/40"
+                      ? "text-[var(--dm-primary)] font-semibold border-[var(--dm-primary)]"
+                      : "text-[var(--dm-text-muted)] border-transparent hover:text-[var(--dm-primary)] hover:border-[var(--dm-border-strong)]"
                   }`
                 }
               >
@@ -398,24 +398,23 @@ export function InstitutionalBootShell() {
           <button
             type="button"
             aria-label="Abrir búsqueda rápida (⌘K)"
-            className="order-2 md:order-3 inline-flex items-center gap-2 bg-white/10 border border-white/25 px-2.5 sm:px-3 py-1.5 rounded-[3px] text-xs text-[#e3eaf3] shrink-0"
+            className="order-2 md:order-3 inline-flex items-center gap-2 bg-white border border-[var(--dm-border)] px-2.5 sm:px-3 py-1.5 rounded-[4px] text-xs text-[var(--dm-text-muted)] shrink-0"
           >
-            <Search className="w-3.5 h-3.5 text-[#c9d6e8]" aria-hidden="true" />
-            <span className="hidden lg:inline">Buscar paquetes, gráficas o municipios...</span>
-            <span className="lg:hidden">Buscar</span>
-            <kbd className="px-1.5 py-0.5 rounded-[2px] bg-white/15 text-[10px] font-mono text-white">
+            <Search className="w-3.5 h-3.5 text-[var(--dm-text-subtle)]" aria-hidden="true" />
+            <span>Buscar</span>
+            <kbd className="px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-neutral)] border border-[var(--dm-border)] text-[10px] font-mono text-[var(--dm-text-muted)]">
               ⌘K
             </kbd>
           </button>
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-7 sm:py-8 min-w-0">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-7 min-w-0">
         {appPath === "/" ? (
           <div className="space-y-8">
             <section aria-label="Presentación institucional">
-              <article className="owid-paper-sheet p-5 sm:p-8 space-y-3">
-                <div className="owid-kicker">{kicker}</div>
+              <article className="editorial-sheet p-5 sm:p-8 space-y-3">
+                <div className="editorial-kicker">{kicker}</div>
                 <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[var(--dm-primary)]">
                   {heading}
                 </h1>
@@ -429,7 +428,7 @@ export function InstitutionalBootShell() {
             </section>
 
             <section aria-label="Gráficas destacadas">
-              <article className="owid-paper-sheet p-5 space-y-2">
+              <article className="editorial-sheet p-5 space-y-2">
                 <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
                   Gráficas destacadas
                 </h2>
@@ -447,7 +446,7 @@ export function InstitutionalBootShell() {
             </section>
 
             <section aria-label="Tableros del entorno">
-              <article className="owid-paper-sheet p-5 space-y-2">
+              <article className="editorial-sheet p-5 space-y-2">
                 <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
                   Tableros del entorno
                 </h2>
@@ -465,7 +464,7 @@ export function InstitutionalBootShell() {
             </section>
 
             <section aria-label="Paquetes y conceptos destacados">
-              <article className="owid-paper-sheet p-5 space-y-2">
+              <article className="editorial-sheet p-5 space-y-2">
                 <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
                   Paquetes y conceptos destacados
                 </h2>
@@ -484,8 +483,8 @@ export function InstitutionalBootShell() {
           </div>
         ) : (
           <section aria-label={heading}>
-            <article className="owid-paper-sheet p-5 sm:p-8 space-y-3">
-              <div className="owid-kicker">{kicker}</div>
+            <article className="editorial-sheet p-5 sm:p-8 space-y-3">
+              <div className="editorial-kicker">{kicker}</div>
               <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)]">
                 {heading}
               </h1>
@@ -499,8 +498,8 @@ export function InstitutionalBootShell() {
         )}
       </main>
 
-      <footer className="border-t border-[var(--dm-border)] bg-[var(--dm-neutral)] text-xs text-[var(--dm-text-muted)]">
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-3">
+      <footer className="border-t border-[var(--dm-border)] bg-[var(--dm-bg)] text-xs text-[var(--dm-text-muted)]">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-3">
           <span className="font-editorial text-sm font-semibold text-[var(--dm-primary)]">
             Datos Bolivia · Portal público de datos abiertos verificados
           </span>
@@ -570,7 +569,7 @@ export function App({ initialCatalog = null, initialError = null }: AppProps = {
   if (error) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 bg-[var(--dm-bg)]">
-        <div className="max-w-lg owid-paper-sheet p-6 space-y-2 border-[var(--dm-danger)]">
+        <div className="max-w-lg editorial-sheet p-6 space-y-2 border-[var(--dm-danger)]">
           <h1 className="font-editorial text-xl font-semibold text-[var(--dm-danger)]">
             No se pudo cargar el portal de datos
           </h1>

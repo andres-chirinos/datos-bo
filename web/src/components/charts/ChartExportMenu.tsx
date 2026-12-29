@@ -4,27 +4,27 @@ import { normalizeCanonicalCatalogUrl } from "../../lib/citations";
 import { scrubLayer1TextEs } from "../../lib/humanLabels";
 import {
   buildLayer1CleanReproducibleSnippets,
-  buildOwidCsv,
-  buildOwidMetadataJson,
+  buildChartCsv,
+  buildChartMetadataJson,
   buildStandaloneBakedSvg,
   rasterizeSvgToPngBlob,
   triggerBlobDownload,
-} from "../../lib/owidExport";
-import type { OwidTabKey, OwidValueMode } from "../../lib/owidUrlState";
+} from "../../lib/chartExport";
+import type { ChartTabKey, ChartValueMode } from "../../lib/chartUrlState";
 import type {
   BoliviaDepartmentFeature,
   BoliviaMunicipalityFeature,
   BundleSummaryRow,
   CatalogNodeRow,
-  FullOwidViewPayload,
+  FullPrecomputedViewPayload,
   OwidMapLevel,
   ViewPreviewItem,
 } from "../../types/catalog";
 
-export interface OwidExportMenuProps {
+export interface ChartExportMenuProps {
   node: CatalogNodeRow;
   bundle: BundleSummaryRow;
-  payload: FullOwidViewPayload | null;
+  payload: FullPrecomputedViewPayload | null;
   preview?: ViewPreviewItem | null;
   filteredRawRows: ReadonlyArray<Record<string, string | number | null>>;
   canonicalPath: string;
@@ -34,8 +34,8 @@ export interface OwidExportMenuProps {
   sha256?: string | null;
   authors: string[];
   producersLabel: string;
-  activeTab: OwidTabKey;
-  mode: OwidValueMode;
+  activeTab: ChartTabKey;
+  mode: ChartValueMode;
   activeMetric: string;
   startTime: string | null;
   endTime: string | null;
@@ -64,7 +64,7 @@ function fallbackCopyText(text: string): boolean {
   }
 }
 
-export function OwidExportMenu({
+export function ChartExportMenu({
   node,
   bundle,
   payload,
@@ -86,7 +86,7 @@ export function OwidExportMenu({
   selectedEntities,
   geoFeatures,
   geoLevel,
-}: OwidExportMenuProps) {
+}: ChartExportMenuProps) {
   const [statusMessage, setStatusMessage] = useState("");
   const [copiedLang, setCopiedLang] = useState<"python" | "r" | null>(null);
   const [isExportingPng, setIsExportingPng] = useState(false);
@@ -111,7 +111,7 @@ export function OwidExportMenu({
   }, [canonicalPath, catalogUrl]);
 
   // Synthesize fallback payload from `preview` if clicked before async pack finishes
-  const effectivePayload: FullOwidViewPayload = useMemo(() => {
+  const effectivePayload: FullPrecomputedViewPayload = useMemo(() => {
     if (payload) return payload;
     const fallbackRows: Array<Record<string, string | number | null>> =
       preview?.bars && preview.bars.length > 0
@@ -196,7 +196,7 @@ export function OwidExportMenu({
   );
 
   const handleDownloadFilteredCsv = () => {
-    const csv = buildOwidCsv(effectivePayload.columns, effectiveFilteredRows);
+    const csv = buildChartCsv(effectivePayload.columns, effectiveFilteredRows);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     triggerBlobDownload(blob, `${baseFilename}-filtrado.csv`);
     setStatusMessage(
@@ -205,7 +205,7 @@ export function OwidExportMenu({
   };
 
   const handleDownloadFullCsv = () => {
-    const csv = buildOwidCsv(effectivePayload.columns, effectivePayload.rows);
+    const csv = buildChartCsv(effectivePayload.columns, effectivePayload.rows);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     triggerBlobDownload(blob, `${baseFilename}-completo.csv`);
     setStatusMessage(
@@ -214,7 +214,7 @@ export function OwidExportMenu({
   };
 
   const handleDownloadMetadataJson = () => {
-    const json = buildOwidMetadataJson({
+    const json = buildChartMetadataJson({
       payload: effectivePayload,
       bundle,
       canonicalPath,
@@ -309,7 +309,7 @@ export function OwidExportMenu({
         {/* Tabular & Metadata Downloads */}
         <div className="p-4 rounded-[3px] border border-[var(--dm-border)] bg-[#fbfaf6] space-y-3 min-w-0">
           <div className="space-y-1">
-            <div className="owid-kicker">Datos tabulares y diccionario</div>
+            <div className="editorial-kicker">Datos tabulares y diccionario</div>
             <h3 className="font-editorial text-base font-semibold text-[var(--dm-primary)] m-0">
               Series abiertas y metadatos verificables
             </h3>
@@ -389,7 +389,7 @@ export function OwidExportMenu({
         {/* Publication-Ready Visual Exports */}
         <div className="p-4 rounded-[3px] border border-[var(--dm-border)] bg-[#fbfaf6] space-y-3 min-w-0">
           <div className="space-y-1">
-            <div className="owid-kicker">Exportación gráfica editorial</div>
+            <div className="editorial-kicker">Exportación gráfica editorial</div>
             <h3 className="font-editorial text-base font-semibold text-[var(--dm-primary)] m-0">
               Lámina con título, subtítulo y fuente integrados
             </h3>
@@ -462,7 +462,7 @@ export function OwidExportMenu({
               <span>{copiedLang === "python" ? "Copiado" : "Copiar Python"}</span>
             </button>
           </div>
-          <pre className="m-0 p-3 rounded-[2px] border border-[#002147] bg-[#142030] text-[#f2f0e9] font-mono text-[11px] leading-relaxed overflow-x-auto max-w-full whitespace-pre-wrap break-words">
+          <pre className="m-0 p-3 rounded-[2px] border border-[#1d4e6e] bg-[#142030] text-[#f2f0e9] font-mono text-[11px] leading-relaxed overflow-x-auto max-w-full whitespace-pre-wrap break-words">
             <code>{snippets.pythonSnippet}</code>
           </pre>
         </div>
@@ -485,7 +485,7 @@ export function OwidExportMenu({
               <span>{copiedLang === "r" ? "Copiado" : "Copiar R"}</span>
             </button>
           </div>
-          <pre className="m-0 p-3 rounded-[2px] border border-[#002147] bg-[#142030] text-[#f2f0e9] font-mono text-[11px] leading-relaxed overflow-x-auto max-w-full whitespace-pre-wrap break-words">
+          <pre className="m-0 p-3 rounded-[2px] border border-[#1d4e6e] bg-[#142030] text-[#f2f0e9] font-mono text-[11px] leading-relaxed overflow-x-auto max-w-full whitespace-pre-wrap break-words">
             <code>{snippets.rSnippet}</code>
           </pre>
         </div>

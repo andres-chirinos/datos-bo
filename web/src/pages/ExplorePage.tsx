@@ -367,7 +367,7 @@ export function ExplorePage({
     <div className="space-y-5">
       {!embeddedInCatalogo && (
         <div className="pb-3 border-b border-[var(--dm-border)]">
-          <div className="owid-kicker">Búsqueda transversal de recursos públicos</div>
+          <div className="editorial-kicker">Búsqueda transversal de recursos públicos</div>
           <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--dm-primary)] mt-0.5">
             Conceptos del catálogo
           </h1>
@@ -405,7 +405,7 @@ export function ExplorePage({
         {/* Lateral Facets Sidebar: Paquete, Tipo de concepto, Institución fuente, Cobertura */}
         <aside
           aria-label="Filtros de conceptos"
-          className="lg:col-span-1 owid-paper-sheet p-4 space-y-3"
+          className="lg:col-span-1 editorial-sheet p-4 space-y-3"
         >
           <div className="flex items-center justify-between pb-2 border-b border-[var(--dm-border-subtle)]">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--dm-primary)] flex items-center gap-1.5">
@@ -593,7 +593,7 @@ export function ExplorePage({
           </div>
 
           {hits.length === 0 ? (
-            <div className="owid-paper-sheet p-8 text-center space-y-3">
+            <div className="editorial-sheet p-8 text-center space-y-3">
               <p className="text-sm text-[var(--dm-text-muted)]">
                 No se encontraron conceptos con los criterios seleccionados.
               </p>
@@ -621,7 +621,7 @@ export function ExplorePage({
                 return (
                   <article
                     key={hit.id}
-                    className="owid-paper-sheet overflow-hidden hover:border-[var(--dm-interactive)] transition-colors"
+                    className="editorial-sheet overflow-hidden hover:border-[var(--dm-interactive)] transition-colors"
                   >
                     <div className="p-4 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">

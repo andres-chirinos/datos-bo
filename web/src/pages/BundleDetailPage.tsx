@@ -16,9 +16,9 @@ import {
   scrubLayer1TextEs,
 } from "../lib/humanLabels";
 import {
-  prepareWikiMarkdown,
-  type WikiLinkRewriteContext,
-} from "../lib/markdownWiki";
+  prepareArticleMarkdown,
+  type ArticleLinkRewriteContext,
+} from "../lib/markdownArticle";
 import {
   buildBundlePath,
   buildCanonicalNodePath,
@@ -38,8 +38,8 @@ import {
   PreprocessedPaperChart,
   describeChartKindEs,
 } from "../components/PreprocessedPaperChart";
-import { resolveOrderedBundleRoleGroups } from "../components/wiki/BundleContextSidebar";
-import { WikipediaArticleBody } from "../components/wiki/WikipediaArticleBody";
+import { resolveOrderedBundleRoleGroups } from "../components/concept/BundleContextSidebar";
+import { ConceptArticleBody } from "../components/concept/ConceptArticleBody";
 
 export interface BundleDetailPageProps {
   catalog: CoreCatalogData;
@@ -110,7 +110,7 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
   }, [bundle, catalog.bundles, catalog.config]);
 
   // Match OWID views directly inside this bundle OR federated views whose source_bundle_slugs includes this bundle
-  const bundleOwidViews = useMemo(() => {
+  const bundleChartViews = useMemo(() => {
     if (!bundle) return [];
     const slug = bundle.bundle_slug;
     const previewItems = catalog.viewPreviews?.items ?? {};
@@ -214,7 +214,7 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
       .filter((g) => g.items.length > 0);
   }, [directoryFilter, roleGroups]);
 
-  const linkContext: WikiLinkRewriteContext = useMemo(
+  const linkContext: ArticleLinkRewriteContext = useMemo(
     () => ({
       currentBundleSlug: bundle?.bundle_slug || bundleSlug,
       currentRelativePath: "index.md",
@@ -228,7 +228,7 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
 
   const preparedOverview = useMemo(
     () =>
-      prepareWikiMarkdown(bundle?.overview_markdown || "", {
+      prepareArticleMarkdown(bundle?.overview_markdown || "", {
         linkContext,
       }),
     [bundle?.overview_markdown, linkContext]
@@ -236,8 +236,8 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
 
   if (!bundle) {
     return (
-      <div className="owid-paper-sheet p-6 sm:p-8 space-y-4 min-w-0 overflow-hidden">
-        <div className="owid-kicker">Paquete no registrado</div>
+      <div className="editorial-sheet p-6 sm:p-8 space-y-4 min-w-0 overflow-hidden">
+        <div className="editorial-kicker">Paquete no registrado</div>
         <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] min-w-0 break-words [overflow-wrap:anywhere]">
           Paquete de datos no encontrado
         </h1>
@@ -378,8 +378,8 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
       </nav>
 
       {/* Bundle Institutional Header */}
-      <header className="owid-paper-sheet p-5 sm:p-8 space-y-4 min-w-0">
-        <div className="owid-kicker inline-flex items-center gap-1.5">
+      <header className="editorial-sheet p-5 sm:p-8 space-y-4 min-w-0">
+        <div className="editorial-kicker inline-flex items-center gap-1.5">
           <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
           <span>
             {isExternalFederated
@@ -432,10 +432,10 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
             </strong>{" "}
             variables
           </span>
-          {bundleOwidViews.length > 0 && (
+          {bundleChartViews.length > 0 && (
             <span>
               <strong className="text-[var(--dm-primary)]">
-                {bundleOwidViews.length.toLocaleString("es-BO")}
+                {bundleChartViews.length.toLocaleString("es-BO")}
               </strong>{" "}
               gráficas precalculadas
             </span>
@@ -469,15 +469,15 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
 
       {/* Main Overview Narrative (<bundle>/index.md) + Right-Rail Institutional Infobox */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-6 items-start min-w-0">
-        <article className="owid-paper-sheet p-5 sm:p-7 space-y-4 min-w-0">
+        <article className="editorial-sheet p-5 sm:p-7 space-y-4 min-w-0">
           <div className="pb-2 border-b border-[var(--dm-border)]">
-            <div className="owid-kicker">Documentación general</div>
+            <div className="editorial-kicker">Documentación general</div>
             <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)] mt-0.5 mb-0">
               Descripción y narrativa del paquete
             </h2>
           </div>
 
-          <WikipediaArticleBody
+          <ConceptArticleBody
             prepared={preparedOverview}
             linkContext={linkContext}
             showBibliography={preparedOverview.bibliography.length > 0}
@@ -488,10 +488,10 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
         {/* Right-Rail Bundle Institutional Infobox */}
         <aside
           aria-label="Ficha institucional del paquete"
-          className="owid-paper-sheet @container p-4 sm:p-5 space-y-3 text-xs min-w-0"
+          className="editorial-sheet @container p-4 sm:p-5 space-y-3 text-xs min-w-0"
         >
           <div className="pb-2 border-b border-[var(--dm-border)] space-y-0.5">
-            <div className="owid-kicker">Metadatos del paquete</div>
+            <div className="editorial-kicker">Metadatos del paquete</div>
             <h2 className="font-editorial text-base font-semibold text-[var(--dm-primary)] m-0">
               Ficha institucional
             </h2>
@@ -627,7 +627,7 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
           className="space-y-3 min-w-0"
         >
           <div className="pb-1.5 border-b border-[var(--dm-border)]">
-            <div className="owid-kicker">Observatorio vivo con URL pública</div>
+            <div className="editorial-kicker">Observatorio vivo con URL pública</div>
             <h2
               id="bundle-dashboard-heading"
               className="font-editorial text-xl font-semibold text-[var(--dm-primary)] mt-0.5 mb-0"
@@ -645,21 +645,21 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
       )}
 
       {/* Precalculated OWID Charts of This Bundle (cleanly omitted when 0 views) */}
-      {bundleOwidViews.length > 0 && (
+      {bundleChartViews.length > 0 && (
         <section
           aria-labelledby="bundle-owid-views-heading"
           className="space-y-4 min-w-0"
         >
           <div className="flex flex-wrap items-end justify-between gap-3 pb-1.5 border-b border-[var(--dm-border)]">
             <div>
-              <div className="owid-kicker">
+              <div className="editorial-kicker">
                 Visualizaciones interactivas precalculadas
               </div>
               <h2
                 id="bundle-owid-views-heading"
                 className="font-editorial text-xl font-semibold text-[var(--dm-primary)] mt-0.5 mb-0 tabular-nums"
               >
-                Gráficas del paquete ({bundleOwidViews.length})
+                Gráficas del paquete ({bundleChartViews.length})
               </h2>
             </div>
             <Link
@@ -672,11 +672,11 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {bundleOwidViews.map((item) => (
+            {bundleChartViews.map((item) => (
               <Link
                 key={item.nodeKey}
                 to={item.targetPath}
-                className="group owid-grapher-frame hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between overflow-hidden min-w-0"
+                className="group editorial-chart-frame hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between overflow-hidden min-w-0"
               >
                 <div className="p-4 sm:p-5 pb-3 space-y-1.5 min-w-0">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -722,7 +722,7 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
       >
         <div className="flex flex-wrap items-end justify-between gap-3 pb-1.5 border-b border-[var(--dm-border)]">
           <div>
-            <div className="owid-kicker">Estructura semántica por rol</div>
+            <div className="editorial-kicker">Estructura semántica por rol</div>
             <h2
               id="bundle-concept-directory-heading"
               className="font-editorial text-xl font-semibold text-[var(--dm-primary)] mt-0.5 mb-0 tabular-nums"
@@ -768,7 +768,7 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
         )}
 
         {filteredRoleGroups.length === 0 ? (
-          <div className="owid-paper-sheet p-5 text-xs text-[var(--dm-text-muted)] flex flex-wrap items-center justify-between gap-2">
+          <div className="editorial-sheet p-5 text-xs text-[var(--dm-text-muted)] flex flex-wrap items-center justify-between gap-2">
             <span>
               No hay recursos en este paquete que coincidan con el filtro
               ingresado.
@@ -795,7 +795,7 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
                       }
                     : undefined
                 }
-                className="owid-paper-sheet p-4 sm:p-5 space-y-3 min-w-0"
+                className="editorial-sheet p-4 sm:p-5 space-y-3 min-w-0"
               >
                 <h3 className="font-editorial text-base sm:text-lg font-semibold text-[var(--dm-primary)] tabular-nums m-0">
                   {group.headingEs} ({group.items.length.toLocaleString("es-BO")})

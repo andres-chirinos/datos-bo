@@ -5,30 +5,30 @@ import {
   computeSafeCrossSectionalPctMap,
   computeSafeRelativeChangePct,
   extractOrderedTimeDomain,
-  formatOwidColumnLabelEs,
-  formatOwidNumberEs,
+  formatChartColumnLabelEs,
+  formatChartNumberEs,
   formatSharePctEs,
   formatSignedPctEs,
   resolveCanonicalTerritoryCode,
-  type OwidTabKey,
-  type OwidValueMode,
-} from "./owidUrlState";
+  type ChartTabKey,
+  type ChartValueMode,
+} from "./chartUrlState";
 import type {
   BoliviaDepartmentFeature,
   BoliviaMunicipalityFeature,
   BundleSummaryRow,
-  FullOwidViewPayload,
+  FullPrecomputedViewPayload,
   OwidMapLevel,
-  OwidViewColumn,
+  PrecomputedViewColumn,
 } from "../types/catalog";
 
 export const OWID_SERIES_PALETTE: ReadonlyArray<string> = [
-  "#004ac6", // Civic Cobalt
-  "#b13507", // Terracotta
+  "#1d4e6e", // Civic Cobalt
+  "#b84a39", // Terracotta
   "#1f6b50", // Deep Emerald
   "#9a6700", // Warm Ochre
   "#6d3e91", // Editorial Plum
-  "#002147", // Oxford Navy
+  "#1d4e6e", // Oxford Navy
   "#0d7490", // Slate Teal
   "#8c2d19", // Sienna
   "#3b5998", // Steel Blue
@@ -39,7 +39,7 @@ export const OWID_CHOROPLETH_RAMP: ReadonlyArray<string> = [
   "#bfd4f2",
   "#73a5e6",
   "#2667c4",
-  "#002147",
+  "#1d4e6e",
 ];
 
 export function escapeXml(raw: string | number | null | undefined): string {
@@ -64,8 +64,8 @@ export function escapeCsvCell(val: string | number | null | undefined): string {
  * Generates an RFC-4180 compliant UTF-8 CSV string with deterministic `\n` line breaks.
  * Both Full CSV and Filtered CSV share the exact same `columns` header line.
  */
-export function buildOwidCsv(
-  columns: ReadonlyArray<Pick<OwidViewColumn, "name">>,
+export function buildChartCsv(
+  columns: ReadonlyArray<Pick<PrecomputedViewColumn, "name">>,
   rows: ReadonlyArray<Record<string, string | number | null>>
 ): string {
   const colNames =
@@ -84,8 +84,8 @@ export function buildOwidCsv(
   return [headerLine, ...bodyLines].join("\n");
 }
 
-export interface BuildOwidMetadataOptions {
-  payload: FullOwidViewPayload;
+export interface BuildChartMetadataOptions {
+  payload: FullPrecomputedViewPayload;
   bundle: BundleSummaryRow;
   canonicalPath: string;
   catalogUrl?: string;
@@ -95,8 +95,8 @@ export interface BuildOwidMetadataOptions {
   authors?: string[];
   filteredRowCount: number;
   activeState: {
-    tab: OwidTabKey;
-    mode: OwidValueMode;
+    tab: ChartTabKey;
+    mode: ChartValueMode;
     startTime: string | null;
     endTime: string | null;
     selectedEntities: string[];
@@ -104,7 +104,7 @@ export interface BuildOwidMetadataOptions {
   };
 }
 
-export function buildOwidMetadataJson(options: BuildOwidMetadataOptions): string {
+export function buildChartMetadataJson(options: BuildChartMetadataOptions): string {
   const {
     payload,
     bundle,
@@ -146,7 +146,7 @@ export function buildOwidMetadataJson(options: BuildOwidMetadataOptions): string
     map_level: payload.map_level ?? null,
     columns: payload.columns.map((c) => ({
       name: c.name,
-      label: formatOwidColumnLabelEs(c),
+      label: formatChartColumnLabelEs(c),
       type: c.type,
     })),
     producers:
@@ -206,14 +206,14 @@ function wrapSvgTextLines(text: string, maxCharsPerLine: number, maxLines: numbe
 }
 
 export interface BuildStandaloneBakedSvgOptions {
-  payload: FullOwidViewPayload;
+  payload: FullPrecomputedViewPayload;
   filteredRows: ReadonlyArray<Record<string, string | number | null>>;
   bundleTitle: string;
   producersLabel: string;
   licenseLabel?: string | null;
   canonicalUrl: string;
-  activeTab: OwidTabKey;
-  mode: OwidValueMode;
+  activeTab: ChartTabKey;
+  mode: ChartValueMode;
   metric: string;
   startTime?: string | null;
   endTime?: string | null;
@@ -260,7 +260,7 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
       ? metric
       : payload.value_fields[0] || "valor";
   const metricCol = payload.columns.find((c) => c.name === activeMetric);
-  const metricLabel = metricCol ? formatOwidColumnLabelEs(metricCol) : cleanUnit || activeMetric;
+  const metricLabel = metricCol ? formatChartColumnLabelEs(metricCol) : cleanUnit || activeMetric;
 
   const titleLines = wrapSvgTextLines(cleanTitle, 74, 2);
   const subtitleLines = wrapSvgTextLines(cleanSubtitle, 108, 2);
@@ -349,7 +349,7 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
       if (v === undefined || !Number.isFinite(v)) return "#eae7df";
       const ratio = Math.max(0, Math.min(0.9999, (v - minVal) / span));
       const idx = Math.floor(ratio * OWID_CHOROPLETH_RAMP.length);
-      return OWID_CHOROPLETH_RAMP[idx] || "#004ac6";
+      return OWID_CHOROPLETH_RAMP[idx] || "#1d4e6e";
     };
 
     const mapScale = Math.min((plotH - 20) / 640, 520 / 600);
@@ -381,13 +381,13 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
       .slice(0, 10);
 
     svgBodyParts.push(
-      `<text x="690" y="${plotTop + 24}" font-family="Lato, Arial, sans-serif" font-size="14" font-weight="700" fill="#002147">Principales territorios (${escapeXml(metricLabel)})</text>`
+      `<text x="690" y="${plotTop + 24}" font-family="Lato, Arial, sans-serif" font-size="14" font-weight="700" fill="#1d4e6e">Principales territorios (${escapeXml(metricLabel)})</text>`
     );
     ranked.forEach((item, idx) => {
       const ry = plotTop + 54 + idx * 34;
       svgBodyParts.push(
         `<text x="690" y="${ry}" font-family="Lato, Arial, sans-serif" font-size="13" fill="#1c242b">${escapeXml(item.nombre)}</text>`,
-        `<text x="1130" y="${ry}" text-anchor="end" font-family="Lato, Arial, sans-serif" font-size="13" font-weight="700" fill="#002147">${escapeXml(formatOwidNumberEs(item.val))}</text>`,
+        `<text x="1130" y="${ry}" text-anchor="end" font-family="Lato, Arial, sans-serif" font-size="13" font-weight="700" fill="#1d4e6e">${escapeXml(formatChartNumberEs(item.val))}</text>`,
         `<line x1="690" y1="${ry + 8}" x2="1130" y2="${ry + 8}" stroke="#eae7df" stroke-width="1" />`
       );
     });
@@ -402,8 +402,8 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
     });
     svgBodyParts.push(
       `<rect x="${690 + OWID_CHOROPLETH_RAMP.length * 54 + 14}" y="${legY}" width="36" height="12" fill="#eae7df" stroke="#dcd9d0" stroke-width="1" />`,
-      `<text x="690" y="${legY + 26}" font-family="Lato, Arial, sans-serif" font-size="11" fill="#505a64">Mín: ${escapeXml(formatOwidNumberEs(minVal))}</text>`,
-      `<text x="${690 + OWID_CHOROPLETH_RAMP.length * 54 - 4}" y="${legY + 26}" text-anchor="end" font-family="Lato, Arial, sans-serif" font-size="11" fill="#505a64">Máx: ${escapeXml(formatOwidNumberEs(maxVal))}</text>`,
+      `<text x="690" y="${legY + 26}" font-family="Lato, Arial, sans-serif" font-size="11" fill="#505a64">Mín: ${escapeXml(formatChartNumberEs(minVal))}</text>`,
+      `<text x="${690 + OWID_CHOROPLETH_RAMP.length * 54 - 4}" y="${legY + 26}" text-anchor="end" font-family="Lato, Arial, sans-serif" font-size="11" fill="#505a64">Máx: ${escapeXml(formatChartNumberEs(maxVal))}</text>`,
       `<text x="${690 + OWID_CHOROPLETH_RAMP.length * 54 + 14}" y="${legY + 26}" font-family="Lato, Arial, sans-serif" font-size="11" fill="#505a64">Sin dato</text>`
     );
   } else if (
@@ -415,7 +415,7 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
     const timeIndex = new Map<string, number>();
     timeDomain.forEach((t, idx) => timeIndex.set(t, idx));
 
-    const tempPayload: FullOwidViewPayload = { ...payload, rows: [...activeRows] };
+    const tempPayload: FullPrecomputedViewPayload = { ...payload, rows: [...activeRows] };
     const { rows: disRows } = buildDisambiguatedRows(tempPayload);
 
     const seriesMap = new Map<string, Array<{ tIdx: number; tRaw: string; val: number }>>();
@@ -482,7 +482,7 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
       const yVal = minY + (g / 4) * ySpan;
       const gy = toY(yVal);
       const tickText =
-        mode === "relative" ? formatSignedPctEs(yVal) : formatOwidNumberEs(yVal, true);
+        mode === "relative" ? formatSignedPctEs(yVal) : formatChartNumberEs(yVal, true);
       svgBodyParts.push(
         `<line x1="${plotLeft}" y1="${gy.toFixed(1)}" x2="${plotRight}" y2="${gy.toFixed(1)}" stroke="#ddd9ce" stroke-width="1" stroke-dasharray="3,3" />`,
         `<text x="${plotLeft - 10}" y="${(gy + 4).toFixed(1)}" text-anchor="end" font-family="Lato, Arial, sans-serif" font-size="11" fill="#505a64">${escapeXml(tickText)}</text>`
@@ -533,7 +533,7 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
       const valText =
         mode === "relative"
           ? formatSignedPctEs(last.yVal)
-          : formatOwidNumberEs(last.yVal, true);
+          : formatChartNumberEs(last.yVal, true);
       endLabels.push({
         name: s.name,
         color: s.color,
@@ -557,7 +557,7 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
   } else {
     // Ranking horizontal bars (covers hbar, bar, scatter/donut summary, map fallback)
     const activeRows = filteredRows.length > 0 ? filteredRows : payload.rows;
-    const tempPayload: FullOwidViewPayload = { ...payload, rows: [...activeRows] };
+    const tempPayload: FullPrecomputedViewPayload = { ...payload, rows: [...activeRows] };
     const { rows: disRows } = buildDisambiguatedRows(tempPayload);
 
     const rawValues = disRows.map((d) => {
@@ -590,17 +590,17 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
     items.forEach((item, idx) => {
       const ry = plotTop + idx * rowStep + 14;
       const bw = Math.max(2, (Math.abs(item.val) / maxAbs) * barMaxW);
-      const barColor = item.val < 0 ? "#b13507" : "#004ac6";
+      const barColor = item.val < 0 ? "#b84a39" : "#1d4e6e";
       const formatted =
         mode === "relative"
           ? item.relKind === "deviation"
             ? formatSignedPctEs(item.val)
             : formatSharePctEs(item.val)
-          : formatOwidNumberEs(item.val);
+          : formatChartNumberEs(item.val);
       svgBodyParts.push(
         `<text x="${barLeft - 12}" y="${(ry + 11).toFixed(1)}" text-anchor="end" font-family="Lato, Arial, sans-serif" font-size="12" fill="#1c242b">${escapeXml(item.label)}</text>`,
         `<rect x="${barLeft}" y="${ry.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(10, rowStep - 10).toFixed(1)}" rx="2" fill="${barColor}" />`,
-        `<text x="${(barLeft + bw + 8).toFixed(1)}" y="${(ry + 11).toFixed(1)}" font-family="Lato, Arial, sans-serif" font-size="12" font-weight="700" fill="#002147">${escapeXml(formatted)}</text>`
+        `<text x="${(barLeft + bw + 8).toFixed(1)}" y="${(ry + 11).toFixed(1)}" font-family="Lato, Arial, sans-serif" font-size="12" font-weight="700" fill="#1d4e6e">${escapeXml(formatted)}</text>`
       );
     });
   }
@@ -608,7 +608,7 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
   const titleXml = titleLines
     .map(
       (line, idx) =>
-        `<text x="44" y="${64 + idx * 30}" font-family="Georgia, 'Playfair Display', serif" font-size="25" font-weight="700" fill="#002147">${escapeXml(line)}</text>`
+        `<text x="44" y="${64 + idx * 30}" font-family="Georgia, 'Playfair Display', serif" font-size="25" font-weight="700" fill="#1d4e6e">${escapeXml(line)}</text>`
     )
     .join("\n  ");
 
@@ -627,12 +627,12 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
     `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="${escapeXml(cleanTitle)}">`,
     `  <rect x="0" y="0" width="1200" height="800" fill="#ffffff" />`,
     `  <rect x="24" y="18" width="1152" height="764" rx="3" fill="#fbfaf6" stroke="#dcd9d0" stroke-width="1" />`,
-    `  <rect x="24" y="18" width="1152" height="5" fill="#002147" />`,
-    `  <rect x="24" y="23" width="190" height="3" fill="#b13507" />`,
-    `  <text x="44" y="42" font-family="Lato, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1" fill="#b13507">DATOS BOLIVIA · PAQUETE ${escapeXml(cleanBundle.toUpperCase())}</text>`,
+    `  <rect x="24" y="18" width="1152" height="5" fill="#1d4e6e" />`,
+    `  <rect x="24" y="23" width="190" height="3" fill="#b84a39" />`,
+    `  <text x="44" y="42" font-family="Lato, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1" fill="#b84a39">DATOS BOLIVIA · PAQUETE ${escapeXml(cleanBundle.toUpperCase())}</text>`,
     `  ${titleXml}`,
     `  ${subtitleXml}`,
-    `  <text x="44" y="${metaStripY}" font-family="Lato, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#002147">${escapeXml(metricLabel)}${cleanUnit && cleanUnit !== metricLabel ? ` (${escapeXml(cleanUnit)})` : ""} · ${escapeXml(periodTag)} · ${escapeXml(modeTag)}</text>`,
+    `  <text x="44" y="${metaStripY}" font-family="Lato, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1d4e6e">${escapeXml(metricLabel)}${cleanUnit && cleanUnit !== metricLabel ? ` (${escapeXml(cleanUnit)})` : ""} · ${escapeXml(periodTag)} · ${escapeXml(modeTag)}</text>`,
     `  <line x1="44" y1="${plotTop - 14}" x2="1156" y2="${plotTop - 14}" stroke="#dcd9d0" stroke-width="1" />`,
     `  ${svgBodyParts.join("\n  ")}`,
     `  <line x1="44" y1="726" x2="1156" y2="726" stroke="#dcd9d0" stroke-width="1" />`,
@@ -779,19 +779,19 @@ export function buildFallbackEditorialPngBytes(width = 160, height = 100): Uint8
     for (let x = 0; x < width; x += 1) {
       const idx = (y * width + x) * 4;
       if (y < 8) {
-        // Oxford Navy header bar (#002147)
+        // Oxford Navy header bar (#1d4e6e)
         rgba[idx] = 0x00;
         rgba[idx + 1] = 0x21;
         rgba[idx + 2] = 0x47;
         rgba[idx + 3] = 0xff;
       } else if (y < 11) {
-        // Terracotta accent stripe (#b13507)
+        // Terracotta accent stripe (#b84a39)
         rgba[idx] = 0xb1;
         rgba[idx + 1] = 0x35;
         rgba[idx + 2] = 0x07;
         rgba[idx + 3] = 0xff;
       } else if (y >= 26 && y <= 76 && x >= 18 && x <= width - 20 && y % 12 < 6) {
-        // Editorial cobalt chart bars (#004ac6) on warm paper
+        // Editorial cobalt chart bars (#1d4e6e) on warm paper
         const barLimit = 30 + ((y * 7) % (width - 60));
         if (x <= barLimit) {
           rgba[idx] = 0x00;

@@ -23,7 +23,7 @@ function CodeBlock({ code, label }: { code: string; label?: string }) {
   };
 
   return (
-    <div className="rounded-[3px] border border-[#002147] overflow-hidden bg-[#142030] text-[#f2f0e9]">
+    <div className="rounded-[3px] border border-[#1d4e6e] overflow-hidden bg-[#142030] text-[#f2f0e9]">
       <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/15 bg-[#0d1826] text-[11px] font-mono text-[#c5d1e0]">
         <span>{label ?? "código"}</span>
         <button
@@ -145,9 +145,9 @@ export function DocumentacionPage({ catalog }: DocumentacionPageProps) {
   return (
     <div className="space-y-8">
       {/* Editorial header with relocated AiQuickConnectBar and Laboratorio SQL CTA */}
-      <header className="owid-paper-sheet p-5 sm:p-8 space-y-4">
+      <header className="editorial-sheet p-5 sm:p-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="owid-kicker">Documentación técnica, Python y réplica abierta</p>
+          <p className="editorial-kicker">Documentación técnica, Python y réplica abierta</p>
           <Link
             to="/laboratorio"
             className="px-3.5 py-1.5 rounded-[3px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-white text-xs font-bold transition-colors"
@@ -204,7 +204,7 @@ export function DocumentacionPage({ catalog }: DocumentacionPageProps) {
 
       {tab === "cli" && (
         <section className="space-y-6">
-          <article className="owid-paper-sheet p-5 sm:p-6 space-y-4">
+          <article className="editorial-sheet p-5 sm:p-6 space-y-4">
             <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
               Instalación rápida de <code className="font-mono">datos-bo</code>
             </h2>
@@ -225,8 +225,8 @@ pip install "datos-bo[all]"`}
           </article>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <article className="owid-paper-sheet p-5 sm:p-6 space-y-3">
-              <p className="owid-kicker">Python · Carga reproducible</p>
+            <article className="editorial-sheet p-5 sm:p-6 space-y-3">
+              <p className="editorial-kicker">Python · Carga reproducible</p>
               <h3 className="font-editorial text-lg font-semibold text-[var(--dm-primary)]">
                 Buscar, cargar y combinar conjuntos de datos
               </h3>
@@ -253,8 +253,8 @@ cruce = db.join(
               />
             </article>
 
-            <article className="owid-paper-sheet p-5 sm:p-6 space-y-3">
-              <p className="owid-kicker">Línea de comandos</p>
+            <article className="editorial-sheet p-5 sm:p-6 space-y-3">
+              <p className="editorial-kicker">Línea de comandos</p>
               <h3 className="font-editorial text-lg font-semibold text-[var(--dm-primary)]">
                 Explorar y exportar desde la terminal
               </h3>
@@ -279,7 +279,7 @@ DATOS_BO_CATALOG_URL="${catalogUrl}" datos-bo catalog search "censo"`}
 
       {tab === "artefactos" && (
         <section className="space-y-6">
-          <article className="owid-paper-sheet p-5 sm:p-6 space-y-4">
+          <article className="editorial-sheet p-5 sm:p-6 space-y-4">
             <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
               Archivos estáticos publicados por el compilador
             </h2>
@@ -330,7 +330,7 @@ DATOS_BO_CATALOG_URL="${catalogUrl}" datos-bo catalog search "censo"`}
 
       {tab === "replicar" && (
         <section className="space-y-6">
-          <article className="owid-paper-sheet p-5 sm:p-6 space-y-4">
+          <article className="editorial-sheet p-5 sm:p-6 space-y-4">
             <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
               Replicar este portal para otra institución en 4 pasos
             </h2>
@@ -403,8 +403,8 @@ DATOS_BO_CATALOG_URL="${catalogUrl}" datos-bo catalog search "censo"`}
 
       {tab === "ia" && (
         <section className="space-y-6">
-          <article className="owid-paper-sheet p-5 sm:p-6 space-y-4">
-            <p className="owid-kicker">Protocolo abierto de contexto para asistentes</p>
+          <article className="editorial-sheet p-5 sm:p-6 space-y-4">
+            <p className="editorial-kicker">Protocolo abierto de contexto para asistentes</p>
             <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
               Conectar entornos de análisis y asistentes con {catalog.config.site_title}
             </h2>
@@ -465,8 +465,8 @@ DATOS_BO_CATALOG_URL="${catalogUrl}" datos-bo catalog search "censo"`}
           </article>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <article className="owid-paper-sheet p-5 sm:p-6 space-y-3">
-              <p className="owid-kicker">Contexto universal sin instalación</p>
+            <article className="editorial-sheet p-5 sm:p-6 space-y-3">
+              <p className="editorial-kicker">Contexto universal sin instalación</p>
               <h3 className="font-editorial text-lg font-semibold text-[var(--dm-primary)]">
                 Índice público <code className="font-mono text-base">llms.txt</code>
               </h3>
@@ -474,8 +474,8 @@ DATOS_BO_CATALOG_URL="${catalogUrl}" datos-bo catalog search "censo"`}
               <CodeBlock label="Consulta sugerida" code={mcpSnippets.geminiWebPrompt} />
             </article>
 
-            <article className="owid-paper-sheet p-5 sm:p-6 space-y-3">
-              <p className="owid-kicker">Editores de código</p>
+            <article className="editorial-sheet p-5 sm:p-6 space-y-3">
+              <p className="editorial-kicker">Editores de código</p>
               <h3 className="font-editorial text-lg font-semibold text-[var(--dm-primary)]">
                 Configuración local para Cursor y VS Code
               </h3>

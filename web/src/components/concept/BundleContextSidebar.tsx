@@ -4,8 +4,8 @@ import {
   CANONICAL_ROLE_GROUP_ORDER,
   bundleRoleAnchorId,
   bundleRoleHeadingEs,
-  type WikiTocItem,
-} from "../../lib/markdownWiki";
+  type ArticleTocItem,
+} from "../../lib/markdownArticle";
 import { scrubLayer1TextEs } from "../../lib/humanLabels";
 import { buildBundlePath, buildCanonicalNodePath } from "../../lib/routing";
 import type {
@@ -123,7 +123,7 @@ export interface BundleContextSidebarProps {
   bundle: BundleSummaryRow;
   currentNode: CatalogNodeRow;
   roleGroups: readonly ResolvedBundleRoleGroup[];
-  toc: readonly WikiTocItem[];
+  toc: readonly ArticleTocItem[];
   hasBibliography: boolean;
 }
 
@@ -144,7 +144,7 @@ export function BundleContextSidebar({
       {/* Section Table of Contents */}
       <nav
         aria-label="Tabla de contenidos"
-        className="owid-paper-sheet p-3.5 space-y-2 text-xs"
+        className="editorial-sheet p-3.5 space-y-2 text-xs"
       >
         <div className="font-bold uppercase tracking-wider text-[10.5px] text-[var(--dm-primary)] pb-1.5 border-b border-[var(--dm-border-subtle)]">
           Contenido del artículo
@@ -196,7 +196,7 @@ export function BundleContextSidebar({
       {roleGroups.length > 0 && (
         <nav
           aria-label="Conceptos hermanos del paquete"
-          className="owid-paper-sheet p-3.5 space-y-2.5 text-xs"
+          className="editorial-sheet p-3.5 space-y-2.5 text-xs"
         >
           <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-[var(--dm-border-subtle)]">
             <span className="font-bold uppercase tracking-wider text-[10.5px] text-[var(--dm-primary)] inline-flex items-center gap-1">
@@ -281,8 +281,8 @@ export function BundleContextSidebar({
       className="min-w-0 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto space-y-3"
     >
       {/* Parent Bundle Contextual Banner */}
-      <div className="owid-paper-sheet p-3.5 space-y-1.5 border-l-2 border-l-[var(--dm-primary)]">
-        <div className="owid-kicker inline-flex items-center gap-1">
+      <div className="editorial-sheet p-3.5 space-y-1.5 border-l-2 border-l-[var(--dm-primary)]">
+        <div className="editorial-kicker inline-flex items-center gap-1">
           <FolderOpen className="w-3 h-3" aria-hidden="true" />
           <span>Parte del paquete</span>
         </div>
@@ -309,7 +309,7 @@ export function BundleContextSidebar({
       </div>
 
       {/* Mobile collapsible ToC & sibling tree (< 1024px) */}
-      <details className="lg:hidden owid-paper-sheet p-3 text-xs group">
+      <details className="lg:hidden editorial-sheet p-3 text-xs group">
         <summary className="font-bold text-[var(--dm-primary)] cursor-pointer list-none flex items-center justify-between gap-2">
           <span>Índice del artículo y recursos del paquete</span>
           <ChevronDown

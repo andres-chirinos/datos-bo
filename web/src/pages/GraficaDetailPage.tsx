@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import { CitationDrawer } from "../components/CitationDrawer";
-import { OwidGrapherCard } from "../components/owid/OwidGrapherCard";
-import { loadOwidView, type CoreCatalogData } from "../lib/catalogClient";
+import { EditorialChartCard } from "../components/charts/EditorialChartCard";
+import { loadPrecomputedView, type CoreCatalogData } from "../lib/catalogClient";
 import {
   describeEntityTypeEs,
   describePeriodicityEs,
@@ -15,19 +15,19 @@ import {
   buildCanonicalNodePathFromKey,
   safeDecodeURIComponent,
 } from "../lib/routing";
-import type { CatalogNodeRow, FullOwidViewPayload } from "../types/catalog";
+import type { CatalogNodeRow, FullPrecomputedViewPayload } from "../types/catalog";
 
-export interface OwidViewDetailPageProps {
+export interface GraficaDetailPageProps {
   catalog: CoreCatalogData;
   bundleSlug?: string;
   viewPath?: string;
 }
 
-export function OwidViewDetailPage({
+export function GraficaDetailPage({
   catalog,
   bundleSlug: propBundleSlug,
   viewPath: propViewPath,
-}: OwidViewDetailPageProps) {
+}: GraficaDetailPageProps) {
   const params = useParams();
 
   const rawBundleSlug = safeDecodeURIComponent(
@@ -66,9 +66,9 @@ export function OwidViewDetailPage({
     return null;
   }, [directCandidateKey, nodesByKey, normalizedViewPath, rawBundleSlug, rawViewTail]);
 
-  const [payload, setPayload] = useState<FullOwidViewPayload | null>(null);
+  const [payload, setPayload] = useState<FullPrecomputedViewPayload | null>(null);
 
-  // Guard unknown bundle/view BEFORE calling `loadOwidView` so 0 404 subresource fetches fire
+  // Guard unknown bundle/view BEFORE calling `loadPrecomputedView` so 0 404 subresource fetches fire
   useEffect(() => {
     if (!bundle || !node || node.okf_type !== "View") {
       setPayload(null);
@@ -76,7 +76,7 @@ export function OwidViewDetailPage({
     }
     let cancelled = false;
     setPayload(null);
-    loadOwidView(node.node_key, catalog.manifest)
+    loadPrecomputedView(node.node_key, catalog.manifest)
       .then((res) => {
         if (!cancelled) {
           setPayload(res);
@@ -205,8 +205,8 @@ export function OwidViewDetailPage({
 
   if (!bundle || !node) {
     return (
-      <div className="owid-paper-sheet p-6 sm:p-8 space-y-4">
-        <div className="owid-kicker">Recurso gráfico no registrado</div>
+      <div className="editorial-sheet p-6 sm:p-8 space-y-4">
+        <div className="editorial-kicker">Recurso gráfico no registrado</div>
         <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] m-0">
           Gráfica no encontrada
         </h1>
@@ -322,7 +322,7 @@ export function OwidViewDetailPage({
       </div>
 
       {/* 5-Tab Interactive OWID Grapher Card (contains single `<h1>`) */}
-      <OwidGrapherCard
+      <EditorialChartCard
         key={node.node_key}
         catalog={catalog}
         bundle={bundle}
@@ -336,8 +336,8 @@ export function OwidViewDetailPage({
       {/* Below-Chart Editorial OWID Data Page */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 min-w-0">
         {/* 1. Lo que debes saber sobre estos datos */}
-        <section className="owid-paper-sheet p-5 sm:p-6 space-y-3 min-w-0">
-          <div className="owid-kicker">Síntesis editorial</div>
+        <section className="editorial-sheet p-5 sm:p-6 space-y-3 min-w-0">
+          <div className="editorial-kicker">Síntesis editorial</div>
           <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)] m-0">
             Lo que debes saber sobre estos datos
           </h2>
@@ -349,8 +349,8 @@ export function OwidViewDetailPage({
         </section>
 
         {/* 2. Fuentes y procesamiento */}
-        <section className="owid-paper-sheet p-5 sm:p-6 space-y-3 min-w-0">
-          <div className="owid-kicker">Procedencia y metodología</div>
+        <section className="editorial-sheet p-5 sm:p-6 space-y-3 min-w-0">
+          <div className="editorial-kicker">Procedencia y metodología</div>
           <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)] m-0">
             Fuentes y procesamiento
           </h2>
@@ -409,7 +409,7 @@ export function OwidViewDetailPage({
       </div>
 
       {/* 3. Conceptos y gráficas relacionadas del paquete */}
-      <section className="owid-paper-sheet p-5 sm:p-6 space-y-3.5 min-w-0">
+      <section className="editorial-sheet p-5 sm:p-6 space-y-3.5 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)] m-0">
             Conceptos y gráficas relacionadas del paquete
@@ -454,7 +454,7 @@ export function OwidViewDetailPage({
       </section>
 
       {/* 4 & 5. FORCE11 Scientific Citation Drawer + Secondary SQL Workbench CTA */}
-      <div className="owid-paper-sheet p-4 sm:p-5 flex flex-wrap items-start justify-between gap-4 min-w-0">
+      <div className="editorial-sheet p-4 sm:p-5 flex flex-wrap items-start justify-between gap-4 min-w-0">
         <CitationDrawer
           defaultOpen={false}
           citation={{
@@ -487,4 +487,4 @@ export function OwidViewDetailPage({
   );
 }
 
-export default OwidViewDetailPage;
+export default GraficaDetailPage;

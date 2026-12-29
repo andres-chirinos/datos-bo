@@ -81,7 +81,7 @@ test.describe('Tier 5 — White-Box Seam 5: Strict 0-KB WASM/Analytical Chunk Bo
     const sqlEditor = page.locator('main textarea[aria-label="Consulta SQL"]').first();
     await expect(sqlEditor).toBeVisible();
     await expect(sqlEditor).toHaveValue(/FROM bcb_reservas/i);
-    await expect(page.locator('main .owid-grapher-frame p').first()).not.toHaveText(
+    await expect(page.locator('main .editorial-chart-frame p').first()).not.toHaveText(
       'bcb-semanal:dataset'
     );
 

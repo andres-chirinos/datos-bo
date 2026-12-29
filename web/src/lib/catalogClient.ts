@@ -10,7 +10,7 @@ import type {
   DocItem,
   DocPack,
   FederationStatus,
-  FullOwidViewPayload,
+  FullPrecomputedViewPayload,
   JoinGraph,
   OdknLabelsMap,
   OwidPrecomputedViewPack,
@@ -104,7 +104,7 @@ function syncFetchOptionalJson<T>(url: string, label: string): T | null {
 
 /**
  * Synchronous browser-boot loader invoked strictly once in `web/src/main.tsx`
- * (`!import.meta.env.VITEST`) so React mounts the hydrated `#002147` shell,
+ * (`!import.meta.env.VITEST`) so React mounts the hydrated `#1d4e6e` shell,
  * `<h1>`, and `<main>` cards BEFORE `DOMContentLoaded` fires (WHATWG HTML5 §13.2.7).
  * Seeds `coreCache` on success and safely returns `null` on any failure so `<App />`
  * renders `<InstitutionalBootShell />` and falls back to async `loadCoreCatalog()`.
@@ -317,7 +317,7 @@ export function loadPreviewItem(
   return p.then((pack) => pack.items[node.node_key] ?? null);
 }
 
-export function loadOwidViewPack(
+export function loadPrecomputedViewPack(
   bundleSlug: string,
   manifest?: CatalogManifest
 ): Promise<OwidPrecomputedViewPack | null> {
@@ -350,14 +350,14 @@ export function loadOwidViewPack(
   return promise;
 }
 
-export async function loadOwidView(
+export async function loadPrecomputedView(
   nodeKey: string,
   manifest?: CatalogManifest
-): Promise<FullOwidViewPayload | null> {
+): Promise<FullPrecomputedViewPayload | null> {
   const colonIdx = nodeKey.indexOf(":");
   if (colonIdx <= 0) return null;
   const bundleSlug = nodeKey.slice(0, colonIdx);
-  const pack = await loadOwidViewPack(bundleSlug, manifest);
+  const pack = await loadPrecomputedViewPack(bundleSlug, manifest);
   return pack?.[nodeKey] ?? null;
 }
 

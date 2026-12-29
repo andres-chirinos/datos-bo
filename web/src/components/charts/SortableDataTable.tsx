@@ -4,28 +4,28 @@ import {
   compareTimeTuples,
   computeSafeCrossSectionalPctMap,
   computeSafeRelativeChangePct,
-  formatOwidColumnLabelEs,
-  formatOwidNumberEs,
+  formatChartColumnLabelEs,
+  formatChartNumberEs,
   formatSharePctEs,
   formatSignedPctEs,
   toSortableTimeKey,
-  type DisambiguatedOwidRow,
-  type OwidValueMode,
-} from "../../lib/owidUrlState";
-import type { FullOwidViewPayload, OwidColumnType } from "../../types/catalog";
+  type DisambiguatedChartRow,
+  type ChartValueMode,
+} from "../../lib/chartUrlState";
+import type { FullPrecomputedViewPayload, OwidColumnType } from "../../types/catalog";
 
 const ES_BO_COLLATOR = new Intl.Collator("es-BO", {
   numeric: true,
   sensitivity: "base",
 });
 
-export interface OwidSortableTableProps {
-  payload: FullOwidViewPayload | null;
+export interface SortableDataTableProps {
+  payload: FullPrecomputedViewPayload | null;
   title: string;
   bundleTitle: string;
-  filteredRows: ReadonlyArray<DisambiguatedOwidRow>;
+  filteredRows: ReadonlyArray<DisambiguatedChartRow>;
   activeMetric: string;
-  mode: OwidValueMode;
+  mode: ChartValueMode;
 }
 
 interface TableColumnDescriptor {
@@ -44,14 +44,14 @@ interface EnrichedTableRow {
   relFormat: "signed" | "share";
 }
 
-export function OwidSortableTable({
+export function SortableDataTable({
   payload,
   title,
   bundleTitle,
   filteredRows,
   activeMetric,
   mode,
-}: OwidSortableTableProps) {
+}: SortableDataTableProps) {
   const captionId = useId();
   const [sortColKey, setSortColKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"ascending" | "descending">("ascending");
@@ -144,7 +144,7 @@ export function OwidSortableTable({
     if (!payload) return [];
     const baseCols: TableColumnDescriptor[] = payload.columns.map((c) => ({
       key: c.name,
-      label: formatOwidColumnLabelEs(c),
+      label: formatChartColumnLabelEs(c),
       type: c.type,
       kind: "source",
     }));
@@ -337,7 +337,7 @@ export function OwidSortableTable({
                   if (col.kind === "abs_delta") {
                     if (item.absDelta !== null && Number.isFinite(item.absDelta)) {
                       const sign = item.absDelta > 0 ? "+" : "";
-                      cellText = `${sign}${formatOwidNumberEs(item.absDelta)}`;
+                      cellText = `${sign}${formatChartNumberEs(item.absDelta)}`;
                     }
                   } else if (col.kind === "rel_pct") {
                     cellText =
@@ -357,7 +357,7 @@ export function OwidSortableTable({
                     if (rawVal === null || rawVal === undefined || rawVal === "") {
                       cellText = "—";
                     } else if (col.type === "number") {
-                      cellText = formatOwidNumberEs(rawVal);
+                      cellText = formatChartNumberEs(rawVal);
                     } else {
                       cellText = scrubLayer1TextEs(String(rawVal)) || String(rawVal);
                     }

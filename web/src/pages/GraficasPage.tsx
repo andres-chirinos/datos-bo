@@ -3,9 +3,9 @@ import { flushSync } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, RotateCcw, Search, X } from "lucide-react";
 import {
-  describeOwidChartKindEs,
-  OwidGalleryPreview,
-} from "../components/owid/OwidGalleryPreview";
+  describePrecomputedChartKindEs,
+  ChartGalleryPreview,
+} from "../components/charts/ChartGalleryPreview";
 import {
   loadBoliviaDepartamentosGeo,
   type CoreCatalogData,
@@ -342,10 +342,10 @@ export function GraficasPage({ catalog }: GraficasPageProps) {
 
   return (
     <div className="space-y-6 min-w-0 max-w-full">
-      <header className="owid-paper-sheet p-5 sm:p-7 space-y-4 min-w-0 max-w-full">
+      <header className="editorial-sheet p-5 sm:p-7 space-y-4 min-w-0 max-w-full">
         <div className="flex flex-wrap items-end justify-between gap-4 min-w-0">
           <div className="space-y-1.5 max-w-3xl min-w-0">
-            <div className="owid-kicker">
+            <div className="editorial-kicker">
               Series históricas y cartografía precalculadas · Datos públicos abiertos
             </div>
             <h1 className="font-editorial text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--dm-primary)] m-0">
@@ -476,7 +476,7 @@ export function GraficasPage({ catalog }: GraficasPageProps) {
       </header>
 
       {filteredViews.length === 0 ? (
-        <div className="owid-paper-sheet p-8 text-center space-y-3">
+        <div className="editorial-sheet p-8 text-center space-y-3">
           <p className="text-sm text-[var(--dm-text-muted)] m-0">
             No se encontraron gráficas precalculadas para los criterios seleccionados.
           </p>
@@ -497,7 +497,7 @@ export function GraficasPage({ catalog }: GraficasPageProps) {
           {filteredViews.map((item) => (
             <article
               key={item.node.node_key}
-              className="owid-paper-sheet hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between overflow-hidden min-w-0 max-w-full"
+              className="editorial-sheet hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between overflow-hidden min-w-0 max-w-full"
             >
               <Link
                 to={buildCanonicalNodePath(item.node)}
@@ -506,7 +506,7 @@ export function GraficasPage({ catalog }: GraficasPageProps) {
                 <div className="p-4 sm:p-5 pb-3 space-y-2 min-w-0">
                   <div className="flex items-center justify-between gap-2 text-[11px] min-w-0">
                     <span className="uppercase tracking-wider font-bold text-[var(--dm-accent)] shrink-0">
-                      {describeOwidChartKindEs(
+                      {describePrecomputedChartKindEs(
                         item.preview?.chart_kind,
                         item.preview?.map_level,
                         item.isCross
@@ -546,7 +546,7 @@ export function GraficasPage({ catalog }: GraficasPageProps) {
                   </div>
                 </div>
 
-                <OwidGalleryPreview
+                <ChartGalleryPreview
                   preview={item.preview}
                   title={item.cleanTitle}
                   departamentosGeo={departamentosGeo}

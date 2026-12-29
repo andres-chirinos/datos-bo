@@ -258,7 +258,7 @@ export function DashboardCard({
   };
 
   return (
-    <article className="owid-paper-sheet flex flex-col justify-between overflow-hidden">
+    <article className="editorial-sheet flex flex-col justify-between overflow-hidden">
       <div>
         {!compact && item.preview_image && (
           <div className="relative aspect-[16/10] w-full bg-[var(--dm-surface-low)] border-b border-[var(--dm-border-subtle)] overflow-hidden">

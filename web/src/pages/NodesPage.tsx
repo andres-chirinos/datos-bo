@@ -103,7 +103,7 @@ export function NodesPage({ catalog, embeddedInCatalogo = false }: NodesPageProp
     <div className="space-y-5">
       {!embeddedInCatalogo && (
         <div className="pb-3 border-b border-[var(--dm-border)]">
-          <div className="owid-kicker">Colecciones temáticas y repositorios federados</div>
+          <div className="editorial-kicker">Colecciones temáticas y repositorios federados</div>
           <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--dm-primary)] mt-0.5">
             Paquetes de datos
           </h1>
@@ -114,7 +114,7 @@ export function NodesPage({ catalog, embeddedInCatalogo = false }: NodesPageProp
         </div>
       )}
 
-      <div className="owid-paper-sheet p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="editorial-sheet p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative flex-1">
           <Search
             className="w-4 h-4 text-[var(--dm-text-muted)] absolute left-3 top-1/2 -translate-y-1/2"
@@ -149,7 +149,7 @@ export function NodesPage({ catalog, embeddedInCatalogo = false }: NodesPageProp
       </div>
 
       {filteredBundles.length === 0 ? (
-        <div className="owid-paper-sheet p-8 text-center space-y-3">
+        <div className="editorial-sheet p-8 text-center space-y-3">
           <p className="text-sm text-[var(--dm-text-muted)]">
             No se encontraron paquetes de datos con los criterios seleccionados.
           </p>
@@ -179,7 +179,7 @@ export function NodesPage({ catalog, embeddedInCatalogo = false }: NodesPageProp
               <Link
                 key={b.bundle_slug}
                 to={buildBundlePath(b.bundle_slug)}
-                className="group owid-paper-sheet p-4 sm:p-5 hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between gap-3"
+                className="group editorial-sheet p-4 sm:p-5 hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between gap-3"
               >
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">

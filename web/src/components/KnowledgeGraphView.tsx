@@ -29,10 +29,10 @@ interface PositionedNode {
 }
 
 const TYPE_COLORS: Record<string, string> = {
-  Classification: "#b13507",
+  Classification: "#b84a39",
   Crosswalk: "#2c8465",
-  Dataset: "#002147",
-  View: "#004ac6",
+  Dataset: "#1d4e6e",
+  View: "#1d4e6e",
   Variable: "#4c6a9c",
   Concept: "#6d3e91",
   External: "#858d96",
@@ -220,7 +220,7 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
       className={
         fullscreen
           ? "fixed inset-0 z-50 bg-[var(--dm-bg)] flex flex-col p-4 sm:p-6"
-          : "owid-paper-sheet overflow-hidden flex flex-col"
+          : "editorial-sheet overflow-hidden flex flex-col"
       }
     >
       {/* Graph toolbar */}
@@ -344,7 +344,7 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
                   y1={s.y}
                   x2={t.x}
                   y2={t.y}
-                  stroke={active ? "#004ac6" : isSemantic ? "#4c6a9c" : "#c8c4b8"}
+                  stroke={active ? "#1d4e6e" : isSemantic ? "#4c6a9c" : "#c8c4b8"}
                   strokeWidth={active ? 2.2 : isSemantic ? 1.3 : 1}
                   strokeDasharray={edge.predicate.includes("closeMatch") ? "3 3" : undefined}
                   strokeOpacity={dimmed ? 0.14 : active ? 0.95 : 0.65}
@@ -397,7 +397,7 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
                   <circle
                     r={isHovered ? n.radius + 3 : n.radius}
                     fill={n.color}
-                    stroke={isHovered ? "#004ac6" : "#ffffff"}
+                    stroke={isHovered ? "#1d4e6e" : "#ffffff"}
                     strokeWidth={isHovered ? 2.5 : 1.5}
                   />
                   {showLabel && (

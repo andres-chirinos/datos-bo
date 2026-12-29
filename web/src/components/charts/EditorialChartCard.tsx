@@ -24,20 +24,20 @@ import {
 } from "../../lib/humanLabels";
 import {
   buildDisambiguatedRows,
-  clampOwidTimeParam,
+  clampChartTimeParam,
   extractOrderedTimeDomain,
-  formatOwidColumnLabelEs,
-  OWID_TABS,
-  parseOwidEntitiesParam,
-  parseOwidModeParam,
-  parseOwidTabParam,
-  serializeOwidEntitiesParam,
-  serializeOwidModeParam,
-  serializeOwidTabParam,
-  serializeOwidTimeParam,
-  type OwidTabKey,
-  type OwidValueMode,
-} from "../../lib/owidUrlState";
+  formatChartColumnLabelEs,
+  CHART_TABS,
+  parseChartEntitiesParam,
+  parseChartModeParam,
+  parseChartTabParam,
+  serializeChartEntitiesParam,
+  serializeChartModeParam,
+  serializeChartTabParam,
+  serializeChartTimeParam,
+  type ChartTabKey,
+  type ChartValueMode,
+} from "../../lib/chartUrlState";
 import { buildBundlePath, buildCanonicalNodePath } from "../../lib/routing";
 import { foldSpanish } from "../../lib/searchEngine";
 import type {
@@ -45,20 +45,20 @@ import type {
   BoliviaMunicipiosGeo,
   BundleSummaryRow,
   CatalogNodeRow,
-  FullOwidViewPayload,
+  FullPrecomputedViewPayload,
   OwidMapLevel,
   ViewPreviewItem,
 } from "../../types/catalog";
 import { BoliviaChoroplethMap } from "./BoliviaChoroplethMap";
-import { OwidChartCanvas } from "./OwidChartCanvas";
-import { OwidExportMenu } from "./OwidExportMenu";
-import { OwidSortableTable } from "./OwidSortableTable";
+import { ChartCanvas } from "./ChartCanvas";
+import { ChartExportMenu } from "./ChartExportMenu";
+import { SortableDataTable } from "./SortableDataTable";
 
-export interface OwidGrapherCardProps {
+export interface EditorialChartCardProps {
   catalog: CoreCatalogData;
   bundle: BundleSummaryRow;
   node: CatalogNodeRow;
-  payload: FullOwidViewPayload | null;
+  payload: FullPrecomputedViewPayload | null;
   preview?: ViewPreviewItem | null;
   authors: string[];
   primarySourceNode: CatalogNodeRow | null;
@@ -83,7 +83,7 @@ function fallbackCopyUrl(text: string): boolean {
   }
 }
 
-export function OwidGrapherCard({
+export function EditorialChartCard({
   catalog,
   bundle,
   node,
@@ -91,16 +91,16 @@ export function OwidGrapherCard({
   preview,
   authors,
   primarySourceNode,
-}: OwidGrapherCardProps) {
+}: EditorialChartCardProps) {
   const baseId = useId();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Synchronous local mirror of URL query parameters for zero-lag `flushSync` updates
-  const [localTab, setLocalTab] = useState<OwidTabKey>(() =>
-    parseOwidTabParam(searchParams.get("tab"))
+  const [localTab, setLocalTab] = useState<ChartTabKey>(() =>
+    parseChartTabParam(searchParams.get("tab"))
   );
-  const [localMode, setLocalMode] = useState<OwidValueMode>(() =>
-    parseOwidModeParam(searchParams.get("mode"))
+  const [localMode, setLocalMode] = useState<ChartValueMode>(() =>
+    parseChartModeParam(searchParams.get("mode"))
   );
   const [localTimeParam, setLocalTimeParam] = useState<string>(
     () => searchParams.get("time") || ""
@@ -119,14 +119,14 @@ export function OwidGrapherCard({
     useState<BoliviaMunicipiosGeo | null>(null);
 
   const tablistRef = useRef<HTMLDivElement | null>(null);
-  const tabButtonRefs = useRef<Record<OwidTabKey, HTMLButtonElement | null>>({
+  const tabButtonRefs = useRef<Record<ChartTabKey, HTMLButtonElement | null>>({
     grafico: null,
     mapa: null,
     tabla: null,
     fuentes: null,
     descargar: null,
   });
-  const panelRefs = useRef<Record<OwidTabKey, HTMLDivElement | null>>({
+  const panelRefs = useRef<Record<ChartTabKey, HTMLDivElement | null>>({
     grafico: null,
     mapa: null,
     tabla: null,
@@ -138,8 +138,8 @@ export function OwidGrapherCard({
   const searchString = searchParams.toString();
   useEffect(() => {
     const sp = new URLSearchParams(searchString);
-    setLocalTab(parseOwidTabParam(sp.get("tab")));
-    setLocalMode(parseOwidModeParam(sp.get("mode")));
+    setLocalTab(parseChartTabParam(sp.get("tab")));
+    setLocalMode(parseChartModeParam(sp.get("mode")));
     setLocalTimeParam(sp.get("time") || "");
     setLocalEntitiesParam(sp.get("entities") || "");
   }, [node.node_key, searchString]);
@@ -187,8 +187,8 @@ export function OwidGrapherCard({
 
   const commitUrlPatch = useCallback(
     (patch: {
-      tab?: OwidTabKey;
-      mode?: OwidValueMode;
+      tab?: ChartTabKey;
+      mode?: ChartValueMode;
       time?: string;
       entities?: string;
     }) => {
@@ -199,11 +199,11 @@ export function OwidGrapherCard({
         patch.entities !== undefined ? patch.entities : localEntitiesParam;
 
       const nextParams = new URLSearchParams(searchParams);
-      const serTab = serializeOwidTabParam(nextTab);
+      const serTab = serializeChartTabParam(nextTab);
       if (serTab) nextParams.set("tab", serTab);
       else nextParams.delete("tab");
 
-      const serMode = serializeOwidModeParam(nextMode);
+      const serMode = serializeChartModeParam(nextMode);
       if (serMode) nextParams.set("mode", serMode);
       else nextParams.delete("mode");
 
@@ -225,7 +225,7 @@ export function OwidGrapherCard({
   );
 
   const selectTab = useCallback(
-    (tabKey: OwidTabKey) => {
+    (tabKey: ChartTabKey) => {
       commitUrlPatch({ tab: tabKey });
       // Horizontal-only tablist scroll so `window.scrollY` NEVER jumps!
       const listEl = tablistRef.current;
@@ -245,7 +245,7 @@ export function OwidGrapherCard({
   // Imperative `hidden="until-found"` + native `beforematch` listener on all 5 OWID tabpanels
   useLayoutEffect(() => {
     const cleanups: Array<() => void> = [];
-    for (const tab of OWID_TABS) {
+    for (const tab of CHART_TABS) {
       const el = panelRefs.current[tab.key];
       if (!el) continue;
       if (tab.key === localTab) {
@@ -272,7 +272,7 @@ export function OwidGrapherCard({
   );
 
   const clampedTime = useMemo(
-    () => clampOwidTimeParam(localTimeParam, timeDomain),
+    () => clampChartTimeParam(localTimeParam, timeDomain),
     [localTimeParam, timeDomain]
   );
 
@@ -282,7 +282,7 @@ export function OwidGrapherCard({
   );
 
   const selectedEntityKeys = useMemo(
-    () => parseOwidEntitiesParam(localEntitiesParam, availableEntities),
+    () => parseChartEntitiesParam(localEntitiesParam, availableEntities),
     [availableEntities, localEntitiesParam]
   );
 
@@ -402,7 +402,7 @@ export function OwidGrapherCard({
   const handleTimeStartChange = (rawSliderVal: number) => {
     if (timeDomain.length < 2) return;
     const nextStart = Math.max(0, Math.min(clampedTime.endIdx, rawSliderVal));
-    const ser = serializeOwidTimeParam(nextStart, clampedTime.endIdx, timeDomain);
+    const ser = serializeChartTimeParam(nextStart, clampedTime.endIdx, timeDomain);
     commitUrlPatch({ time: ser });
   };
 
@@ -412,7 +412,7 @@ export function OwidGrapherCard({
       clampedTime.startIdx,
       Math.min(timeDomain.length - 1, rawSliderVal)
     );
-    const ser = serializeOwidTimeParam(clampedTime.startIdx, nextEnd, timeDomain);
+    const ser = serializeChartTimeParam(clampedTime.startIdx, nextEnd, timeDomain);
     commitUrlPatch({ time: ser });
   };
 
@@ -421,7 +421,7 @@ export function OwidGrapherCard({
     const idx = timeDomain.indexOf(period);
     if (idx < 0) return;
     const nextStart = Math.min(clampedTime.startIdx, idx);
-    const ser = serializeOwidTimeParam(nextStart, idx, timeDomain);
+    const ser = serializeChartTimeParam(nextStart, idx, timeDomain);
     commitUrlPatch({ time: ser || `${timeDomain[0]}..${period}` });
   };
 
@@ -443,7 +443,7 @@ export function OwidGrapherCard({
     const orderedNext = availableEntities
       .filter((e) => activeSet.has(e.key))
       .map((e) => e.key);
-    const ser = serializeOwidEntitiesParam(orderedNext, availableEntities);
+    const ser = serializeChartEntitiesParam(orderedNext, availableEntities);
     commitUrlPatch({ entities: ser });
   };
 
@@ -501,12 +501,12 @@ export function OwidGrapherCard({
         : null;
 
   return (
-    <article className="owid-grapher-frame overflow-hidden min-w-0 max-w-full">
+    <article className="editorial-chart-frame overflow-hidden min-w-0 max-w-full">
       {/* Editorial Title & Context Header */}
       <div className="p-4 sm:p-6 border-b border-[var(--dm-border-subtle)] space-y-2 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="owid-kicker">Paquete: {cleanBundleTitle}</span>
+            <span className="editorial-kicker">Paquete: {cleanBundleTitle}</span>
             <span className="text-[var(--dm-text-subtle)]" aria-hidden="true">
               ·
             </span>
@@ -537,7 +537,7 @@ export function OwidGrapherCard({
           aria-label="Vistas y herramientas de la gráfica"
           className="flex items-center overflow-x-auto max-w-full whitespace-nowrap -mb-[1px]"
         >
-          {OWID_TABS.map((tab, idx) => {
+          {CHART_TABS.map((tab, idx) => {
             const isSelected = localTab === tab.key;
             const tabId = `${baseId}-tab-${tab.key}`;
             return (
@@ -555,17 +555,17 @@ export function OwidGrapherCard({
                 onKeyDown={(e) => {
                   let targetIdx: number | null = null;
                   if (e.key === "ArrowRight") {
-                    targetIdx = (idx + 1) % OWID_TABS.length;
+                    targetIdx = (idx + 1) % CHART_TABS.length;
                   } else if (e.key === "ArrowLeft") {
-                    targetIdx = (idx - 1 + OWID_TABS.length) % OWID_TABS.length;
+                    targetIdx = (idx - 1 + CHART_TABS.length) % CHART_TABS.length;
                   } else if (e.key === "Home") {
                     targetIdx = 0;
                   } else if (e.key === "End") {
-                    targetIdx = OWID_TABS.length - 1;
+                    targetIdx = CHART_TABS.length - 1;
                   }
                   if (targetIdx !== null) {
                     e.preventDefault();
-                    const nextKey = OWID_TABS[targetIdx].key;
+                    const nextKey = CHART_TABS[targetIdx].key;
                     selectTab(nextKey);
                     tabButtonRefs.current[nextKey]?.focus({ preventScroll: true });
                   }
@@ -668,7 +668,7 @@ export function OwidGrapherCard({
                   >
                     {payload.value_fields.map((vf) => {
                       const col = payload.columns.find((c) => c.name === vf);
-                      const lbl = col ? formatOwidColumnLabelEs(col) : vf;
+                      const lbl = col ? formatChartColumnLabelEs(col) : vf;
                       return (
                         <option key={vf} value={vf}>
                           {lbl}
@@ -850,7 +850,7 @@ export function OwidGrapherCard({
           )}
 
           {/* Full-Resolution Pure-SVG Chart Canvas */}
-          <OwidChartCanvas
+          <ChartCanvas
             payload={payload}
             preview={preview}
             title={cleanTitle}
@@ -909,7 +909,7 @@ export function OwidGrapherCard({
         className="m-0 p-0 border-0"
       >
         <div className="p-4 sm:p-6 min-w-0 max-w-full">
-          <OwidSortableTable
+          <SortableDataTable
             payload={payload}
             title={cleanTitle}
             bundleTitle={cleanBundleTitle}
@@ -936,7 +936,7 @@ export function OwidGrapherCard({
         <div className="p-4 sm:p-6 space-y-4 min-w-0 max-w-full">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="p-4 rounded-[3px] border border-[var(--dm-border)] bg-[#fbfaf6] space-y-2.5 min-w-0">
-              <div className="owid-kicker">Procedencia institucional</div>
+              <div className="editorial-kicker">Procedencia institucional</div>
               <dl className="space-y-2 m-0">
                 <div className="flex flex-col gap-0.5">
                   <dt className="text-[11px] font-bold text-[var(--dm-text-muted)]">
@@ -1028,7 +1028,7 @@ export function OwidGrapherCard({
             </div>
 
             <div className="p-4 rounded-[3px] border border-[var(--dm-border)] bg-white space-y-2.5 min-w-0">
-              <div className="owid-kicker">Notas metodológicas y fuentes primarias</div>
+              <div className="editorial-kicker">Notas metodológicas y fuentes primarias</div>
               <p className="text-xs text-[var(--dm-text-muted)] leading-relaxed m-0">
                 {scrubLayer1TextEs(payload?.methodology_notes || node.summary) ||
                   `Serie precalculada a partir de registros públicos abiertos del paquete ${cleanBundleTitle}, validada para consulta ciudadana inmediata.`}
@@ -1092,7 +1092,7 @@ export function OwidGrapherCard({
         className="m-0 p-0 border-0"
       >
         <div className="p-4 sm:p-6 min-w-0 max-w-full">
-          <OwidExportMenu
+          <ChartExportMenu
             node={node}
             bundle={bundle}
             payload={payload}

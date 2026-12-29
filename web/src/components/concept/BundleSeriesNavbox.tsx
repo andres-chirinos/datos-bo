@@ -28,7 +28,7 @@ export function BundleSeriesNavbox({
   return (
     <nav
       aria-label={`Más recursos en el paquete ${bundleTitle}`}
-      className="owid-paper-sheet overflow-hidden min-w-0 text-xs"
+      className="editorial-sheet overflow-hidden min-w-0 text-xs"
     >
       <details open={totalItems <= 48} className="group">
         <summary className="px-4 py-2.5 bg-[var(--dm-surface-low)] hover:bg-[var(--dm-neutral)] border-b border-[var(--dm-border-subtle)] cursor-pointer list-none flex flex-wrap items-center justify-between gap-2">

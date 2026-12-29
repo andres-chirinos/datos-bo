@@ -143,7 +143,7 @@ export function LogoStrip({
 
       <div ref={containerRef} className="relative overflow-hidden py-1">
         {shouldMarquee ? (
-          <div className="owid-marquee-wrapper flex items-center gap-3 w-max">
+          <div className="logo-marquee-wrapper flex items-center gap-3 w-max">
             <div
               ref={trackRef}
               className="flex items-center gap-3 shrink-0 motion-reduce:flex-wrap motion-reduce:justify-center motion-reduce:shrink"

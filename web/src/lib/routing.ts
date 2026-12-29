@@ -525,7 +525,7 @@ export function resolveBundleSubroute(args: {
 export type PaqueteRouteResolution =
   | { kind: "bundle"; bundle: BundleSummaryRow }
   | {
-      kind: "owid_view";
+      kind: "chart_view";
       bundle: BundleSummaryRow;
       node: CatalogNodeRow | null;
       viewPath: string;
@@ -571,7 +571,7 @@ export function resolvePaqueteRoute(args: {
   }
   if (res.kind === "view") {
     return {
-      kind: "owid_view",
+      kind: "chart_view",
       bundle: res.bundle,
       node: res.node,
       viewPath: res.viewPath,

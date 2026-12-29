@@ -157,7 +157,7 @@ export function stripMarkdownInlineSyntax(raw: string): string {
     .trim();
 }
 
-export function slugifyWikiHeadingId(
+export function slugifyArticleHeadingId(
   text: string,
   seen?: Map<string, number>
 ): string {
@@ -174,7 +174,7 @@ export function slugifyWikiHeadingId(
   return count === 0 ? base : `${base}-${count + 1}`;
 }
 
-export interface WikiLinkRewriteContext {
+export interface ArticleLinkRewriteContext {
   currentBundleSlug: string;
   currentRelativePath?: string | null;
   nodesByKey?: ReadonlyMap<string, CatalogNodeRow>;
@@ -185,7 +185,7 @@ export interface WikiLinkRewriteContext {
   knownHeadingIds?: ReadonlySet<string>;
 }
 
-export interface RewrittenWikiLink {
+export interface RewrittenArticleLink {
   href: string;
   isExternal: boolean;
   isAnchor: boolean;
@@ -251,9 +251,9 @@ function normalizeAnchorFragment(
   const rawId = safeDecodeURIComponent(rawHash.slice(1)).trim();
   if (!rawId) return "";
   if (knownHeadingIds?.has(rawId)) return `#${rawId}`;
-  const slugged = slugifyWikiHeadingId(rawId);
+  const slugged = slugifyArticleHeadingId(rawId);
   if (knownHeadingIds?.has(slugged)) return `#${slugged}`;
-  const scrubbedSlug = slugifyWikiHeadingId(scrubLayer1TextEs(rawId));
+  const scrubbedSlug = slugifyArticleHeadingId(scrubLayer1TextEs(rawId));
   if (knownHeadingIds?.has(scrubbedSlug)) return `#${scrubbedSlug}`;
   return `#${slugged || rawId}`;
 }
@@ -263,10 +263,10 @@ function normalizeAnchorFragment(
  * `./baz.md`, `../index.md`, `datasets/index.md`, and relative repo assets like `../data/foo.csv`)
  * to canonical internal `/paquetes/<bundle>/...` router paths or verified external GitHub URLs.
  */
-export function rewriteWikiMarkdownHref(
+export function rewriteArticleMarkdownHref(
   rawHref: string | null | undefined,
-  ctx: WikiLinkRewriteContext
-): RewrittenWikiLink {
+  ctx: ArticleLinkRewriteContext
+): RewrittenArticleLink {
   const trimmed = (rawHref || "").trim();
   if (!trimmed) {
     return { href: "#", isExternal: false, isAnchor: true };
@@ -506,13 +506,13 @@ export function rewriteWikiMarkdownHref(
   };
 }
 
-export interface WikiTocItem {
+export interface ArticleTocItem {
   id: string;
   text: string;
   level: 2 | 3;
 }
 
-export interface WikiFootnoteOccurrence {
+export interface ArticleFootnoteOccurrence {
   tokenHref: string;
   popoverDomIdSuffix: string;
   id: string;
@@ -528,7 +528,7 @@ export interface WikiFootnoteOccurrence {
   doiUrl?: string;
 }
 
-export interface WikiBibliographyItem {
+export interface ArticleBibliographyItem {
   id: string;
   number: number;
   citedInline: boolean;
@@ -542,27 +542,27 @@ export interface WikiBibliographyItem {
   doiUrl?: string;
 }
 
-export interface PrepareWikiMarkdownOptions {
+export interface PrepareArticleMarkdownOptions {
   wikiSources?: readonly WikiSourceRef[];
-  linkContext?: WikiLinkRewriteContext;
+  linkContext?: ArticleLinkRewriteContext;
 }
 
-export interface PreparedWikiMarkdown {
+export interface PreparedArticleMarkdown {
   markdown: string;
-  toc: WikiTocItem[];
+  toc: ArticleTocItem[];
   headingIdsInOrder: string[];
   knownHeadingIds: Set<string>;
-  footnotesByToken: Map<string, WikiFootnoteOccurrence>;
-  footnotes: WikiFootnoteOccurrence[];
-  bibliography: WikiBibliographyItem[];
+  footnotesByToken: Map<string, ArticleFootnoteOccurrence>;
+  footnotes: ArticleFootnoteOccurrence[];
+  bibliography: ArticleBibliographyItem[];
 }
 
 function resolveSourceLinks(
   source: WikiSourceRef | undefined,
   inlineDef: string | undefined,
-  linkContext?: WikiLinkRewriteContext
+  linkContext?: ArticleLinkRewriteContext
 ): Omit<
-  WikiBibliographyItem,
+  ArticleBibliographyItem,
   "id" | "number" | "citedInline"
 > {
   const rawTitle = source?.title?.trim() || "";
@@ -591,7 +591,7 @@ function resolveSourceLinks(
         isResourceExternal = true;
       }
     } else if (linkContext) {
-      const rewritten = rewriteWikiMarkdownHref(rawRes, linkContext);
+      const rewritten = rewriteArticleMarkdownHref(rawRes, linkContext);
       if (rewritten.href && rewritten.href !== "#") {
         resourceLabel = scrubLayer1TextEs(
           rawRes.replace(/^\/+/, "").replace(/\.mdx?$/i, "")
@@ -666,10 +666,10 @@ function replaceInlineFootnotesInLine(
  * 5. Tokenizes inline `[^id]` markers (including frontmatter-only `wiki_meta.sources` footnotes)
  *    into `[n](#__wiki-fn-n-occ)` links for native `[popover]` rendering with `0px` scroll jump.
  */
-export function prepareWikiMarkdown(
+export function prepareArticleMarkdown(
   rawMarkdown: string | null | undefined,
-  options: PrepareWikiMarkdownOptions = {}
-): PreparedWikiMarkdown {
+  options: PrepareArticleMarkdownOptions = {}
+): PreparedArticleMarkdown {
   const withoutFm = stripYamlFrontmatter(rawMarkdown);
   const rawLines = withoutFm.split(/\r?\n/);
 
@@ -754,8 +754,8 @@ export function prepareWikiMarkdown(
 
   const numberById = new Map<string, number>();
   const orderedInlineIds: string[] = [];
-  const footnotes: WikiFootnoteOccurrence[] = [];
-  const footnotesByToken = new Map<string, WikiFootnoteOccurrence>();
+  const footnotes: ArticleFootnoteOccurrence[] = [];
+  const footnotesByToken = new Map<string, ArticleFootnoteOccurrence>();
   let occurrenceCounter = 0;
 
   const registerInlineFootnote = (fnId: string): string => {
@@ -773,7 +773,7 @@ export function prepareWikiMarkdown(
       inlineDefs.get(fnId),
       options.linkContext
     );
-    const entry: WikiFootnoteOccurrence = {
+    const entry: ArticleFootnoteOccurrence = {
       tokenHref,
       popoverDomIdSuffix: `fn-${num}-${occIdx}`,
       id: fnId,
@@ -786,7 +786,7 @@ export function prepareWikiMarkdown(
     return `[${num}](${tokenHref})`;
   };
 
-  const toc: WikiTocItem[] = [];
+  const toc: ArticleTocItem[] = [];
   const headingIdsInOrder: string[] = [];
   const seenSlugs = new Map<string, number>();
   const outputLines: string[] = [];
@@ -842,7 +842,7 @@ export function prepareWikiMarkdown(
         // Demote generic section H1 (e.g. `# Uso Analítico` on air-quality:dataset) to `##`
         const cleanHeading =
           scrubLayer1TextEs(stripMarkdownInlineSyntax(rawH1Text)) || "Sección";
-        const id = slugifyWikiHeadingId(cleanHeading, seenSlugs);
+        const id = slugifyArticleHeadingId(cleanHeading, seenSlugs);
         toc.push({ id, text: cleanHeading, level: 2 });
         headingIdsInOrder.push(id);
         outputLines.push(
@@ -861,7 +861,7 @@ export function prepareWikiMarkdown(
       const rawText = line.trim();
       const cleanHeading =
         scrubLayer1TextEs(stripMarkdownInlineSyntax(rawText)) || "Sección";
-      const id = slugifyWikiHeadingId(cleanHeading, seenSlugs);
+      const id = slugifyArticleHeadingId(cleanHeading, seenSlugs);
       toc.push({ id, text: cleanHeading, level: 2 });
       headingIdsInOrder.push(id);
       outputLines.push(
@@ -882,7 +882,7 @@ export function prepareWikiMarkdown(
       if (effectiveLevel === 2 || effectiveLevel === 3) {
         const cleanHeading =
           scrubLayer1TextEs(stripMarkdownInlineSyntax(rawHeadingText)) || "Sección";
-        const id = slugifyWikiHeadingId(cleanHeading, seenSlugs);
+        const id = slugifyArticleHeadingId(cleanHeading, seenSlugs);
         toc.push({ id, text: cleanHeading, level: effectiveLevel });
         headingIdsInOrder.push(id);
       }
@@ -900,7 +900,7 @@ export function prepareWikiMarkdown(
   }
 
   // Build unified bottom bibliography: inline-cited sources first (1..k), then remaining wiki_meta.sources + inlineDefs
-  const bibliography: WikiBibliographyItem[] = [];
+  const bibliography: ArticleBibliographyItem[] = [];
   const includedIds = new Set<string>();
 
   for (const fnId of orderedInlineIds) {

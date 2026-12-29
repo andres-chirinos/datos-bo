@@ -88,33 +88,34 @@
 }
 
 :root {
-  --dm-primary: #002147;
-  --dm-primary-hover: #0b3260;
+  --dm-primary: #1d4e6e;
+  --dm-primary-hover: #153b54;
   --dm-on-primary: #ffffff;
-  --dm-interactive: #004ac6;
-  --dm-interactive-hover: #003999;
-  --dm-interactive-soft: #eef3ff;
-  --dm-secondary: #355486;
-  --dm-accent: #b13507;
-  --dm-accent-hover: #8f2905;
-  --dm-accent-soft: #f5efe6;
-  --dm-neutral: #f2f0e9;
-  --dm-bg: #f8f7f3;
+  --dm-interactive: #1d4e6e;
+  --dm-interactive-hover: #153b54;
+  --dm-interactive-soft: #ebf2f6;
+  --dm-secondary: #4a6b82;
+  --dm-accent: #b84a39;
+  --dm-accent-hover: #963a2b;
+  --dm-accent-soft: #f9ecea;
+  --dm-neutral: #f5f4f0;
+  --dm-bg: #fafaf8;
   --dm-surface: #ffffff;
-  --dm-surface-low: #f5f3ec;
-  --dm-surface-dim: #f2f0e9;
-  --dm-surface-muted: #ebe8df;
-  --dm-border: #dcd9d0;
-  --dm-border-subtle: #eae7df;
-  --dm-text: #1c242b;
-  --dm-text-muted: #505a64;
-  --dm-text-subtle: #56606b;
+  --dm-surface-low: #fafaf8;
+  --dm-surface-dim: #f5f4f0;
+  --dm-surface-muted: #eeece6;
+  --dm-border: #e4e2dc;
+  --dm-border-strong: #cbc8bf;
+  --dm-border-subtle: #eeece6;
+  --dm-text: #22252a;
+  --dm-text-muted: #5a626a;
+  --dm-text-subtle: #666e77;
   --dm-success: #1f6b50;
-  --dm-warn: #7c4700;
+  --dm-warn: #8a5614;
   --dm-warn-soft: #fbf3e2;
-  --dm-danger: #b13507;
-  --dm-danger-soft: #fceae5;
-  --dm-radius: 3px;
+  --dm-danger: #b84a39;
+  --dm-danger-soft: #f9ecea;
+  --dm-radius: 4px;
   --dm-font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
   --dm-font-display: "Playfair Display", Georgia, "Times New Roman", serif;
   --dm-font-sans: "Lato", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -143,8 +144,8 @@
   body {
     font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
     font-size-adjust: from-font;
-    background-color: var(--dm-bg, #f8f7f3);
-    color: var(--dm-text, #1c242b);
+    background-color: var(--dm-bg, #fafaf8);
+    color: var(--dm-text, #22252a);
     font-feature-settings: "kern" 1, "liga" 1;
   }
 
@@ -171,7 +172,7 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgba(0, 33, 71, 0.48);
+  background-color: rgba(29, 78, 110, 0.36);
 }
 
 .font-editorial {
@@ -184,32 +185,31 @@ dialog::backdrop {
   font-size-adjust: from-font;
 }
 
-/* Editorial paper sheet — 1px hairline border, 3px sharp radius, zero drop shadows */
-.owid-paper-sheet {
+/* Minimalist institutional paper sheet — 1px hairline border, 4px sharp radius, zero drop shadows */
+.editorial-sheet {
   background-color: #ffffff;
-  border: 1px solid var(--dm-border, #dcd9d0);
-  border-radius: 3px;
+  border: 1px solid var(--dm-border, #e4e2dc);
+  border-radius: 4px;
   box-shadow: none;
 }
 
-.owid-grapher-frame {
+.editorial-chart-frame {
   background-color: #ffffff;
-  border: 1px solid var(--dm-border, #dcd9d0);
-  border-top: 3px solid var(--dm-primary, #002147);
-  border-radius: 2px;
+  border: 1px solid var(--dm-border, #e4e2dc);
+  border-radius: 4px;
   box-shadow: none;
 }
 
-.owid-kicker {
+.editorial-kicker {
   font-family: var(--dm-font-sans, "Lato", sans-serif);
   font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--dm-accent, #b13507);
+  color: var(--dm-text-muted, #5a626a);
 }
 
-@keyframes owid-marquee-scroll {
+@keyframes logo-marquee-scroll {
   0% {
     transform: translateX(0);
   }
@@ -218,17 +218,17 @@ dialog::backdrop {
   }
 }
 
-.owid-marquee-wrapper {
-  animation: owid-marquee-scroll 28s linear infinite;
+.logo-marquee-wrapper {
+  animation: logo-marquee-scroll 28s linear infinite;
 }
 
-.owid-marquee-wrapper:hover,
-.owid-marquee-wrapper:focus-within {
+.logo-marquee-wrapper:hover,
+.logo-marquee-wrapper:focus-within {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .owid-marquee-wrapper {
+  .logo-marquee-wrapper {
     animation: none;
     flex-wrap: wrap;
     width: 100%;
@@ -236,16 +236,16 @@ dialog::backdrop {
   }
 }
 
-.prose-odkn h1 { @apply text-2xl font-semibold mt-4 mb-3 tracking-tight text-[#002147]; }
-.prose-odkn h2 { @apply text-xl font-semibold mt-6 mb-2 border-b border-[#dcd9d0] pb-1.5 text-[#002147]; }
-.prose-odkn h3 { @apply text-base font-semibold mt-4 mb-1.5 text-[#1c242b]; }
-.prose-odkn p { @apply my-2.5 leading-relaxed text-[#2d3741]; }
-.prose-odkn ul { @apply list-disc pl-6 my-2.5 space-y-1 text-[#2d3741]; }
-.prose-odkn ol { @apply list-decimal pl-6 my-2.5 space-y-1 text-[#2d3741]; }
-.prose-odkn a { @apply text-[#004ac6] underline decoration-[#bfd1f7] hover:text-[#002147]; }
+.prose-odkn h1 { @apply text-2xl font-semibold mt-4 mb-3 tracking-tight text-[#1d4e6e]; }
+.prose-odkn h2 { @apply text-xl font-semibold mt-6 mb-2 border-b border-[#e4e2dc] pb-1.5 text-[#1d4e6e]; }
+.prose-odkn h3 { @apply text-base font-semibold mt-4 mb-1.5 text-[#22252a]; }
+.prose-odkn p { @apply my-2.5 leading-relaxed text-[#2d343b]; }
+.prose-odkn ul { @apply list-disc pl-6 my-2.5 space-y-1 text-[#2d343b]; }
+.prose-odkn ol { @apply list-decimal pl-6 my-2.5 space-y-1 text-[#2d343b]; }
+.prose-odkn a { @apply text-[#1d4e6e] underline decoration-[#c6d6e1] hover:text-[#153b54]; }
 .prose-odkn table { @apply w-full text-sm border-collapse my-4 tabular-nums; }
-.prose-odkn th { @apply text-left bg-[#f5f3ec] border-y border-[#dcd9d0] px-3 py-2 font-bold text-[#002147]; }
-.prose-odkn td { @apply border-b border-[#eae7df] px-3 py-1.5; }
-.prose-odkn pre { @apply bg-[#142030] text-[#f2f0e9] p-3.5 rounded-[3px] overflow-x-auto text-xs my-3 border border-[#002147]; }
-.prose-odkn code { @apply bg-[#f2f0e9] text-[#1c242b] px-1.5 py-0.5 rounded-[2px] text-xs; }
-.prose-odkn pre code { @apply bg-transparent text-[#f2f0e9] p-0; }
+.prose-odkn th { @apply text-left bg-[#fafaf8] border-y border-[#e4e2dc] px-3 py-2 font-bold text-[#1d4e6e]; }
+.prose-odkn td { @apply border-b border-[#eeece6] px-3 py-1.5; }
+.prose-odkn pre { @apply bg-[#1b2a36] text-[#f5f4f0] p-3.5 rounded-[4px] overflow-x-auto text-xs my-3 border border-[#1d4e6e]; }
+.prose-odkn code { @apply bg-[#f5f4f0] text-[#22252a] px-1.5 py-0.5 rounded-[2px] text-xs; }
+.prose-odkn pre code { @apply bg-transparent text-[#f5f4f0] p-0; }

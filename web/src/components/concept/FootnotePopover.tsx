@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { BookOpen, ExternalLink, X } from "lucide-react";
-import type { WikiFootnoteOccurrence } from "../../lib/markdownWiki";
+import type { ArticleFootnoteOccurrence } from "../../lib/markdownArticle";
 
 function supportsNativePopover(): boolean {
   return (
@@ -13,7 +13,7 @@ function supportsNativePopover(): boolean {
 
 export interface FootnotePopoverTriggerProps {
   popoverId: string;
-  entry: WikiFootnoteOccurrence;
+  entry: ArticleFootnoteOccurrence;
   isFallbackOpen?: boolean;
   onFallbackToggle?: (popoverId: string) => void;
 }
@@ -55,7 +55,7 @@ export function FootnotePopoverTrigger({
 
 export interface FootnotePopoverCardProps {
   popoverId: string;
-  entry: WikiFootnoteOccurrence;
+  entry: ArticleFootnoteOccurrence;
   isFallbackOpen?: boolean;
   onFallbackClose?: () => void;
 }
@@ -109,7 +109,7 @@ export function FootnotePopoverCard({
       aria-label={`Detalle de nota al pie ${entry.number}`}
       data-popover-open={!nativeSupported && isFallbackOpen ? "true" : undefined}
       hidden={!nativeSupported ? !isFallbackOpen : undefined}
-      className="fixed top-auto bottom-4 left-3 right-3 mx-auto w-auto max-w-[min(28rem,calc(100vw-1.5rem))] max-h-[60vh] overflow-y-auto p-0 owid-paper-sheet z-50 text-left"
+      className="fixed top-auto bottom-4 left-3 right-3 mx-auto w-auto max-w-[min(28rem,calc(100vw-1.5rem))] max-h-[60vh] overflow-y-auto p-0 editorial-sheet z-50 text-left"
     >
       <div className="p-3.5 space-y-2 text-xs text-[var(--dm-text)] min-w-0">
         <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--dm-border-subtle)]">

@@ -106,86 +106,88 @@ export function HomePage({ catalog, searchEngine }: Props) {
   );
 
   return (
-    <div className="space-y-12">
-      {/* BLOCK 1 — Hero Institucional (strictly free of AiQuickConnectBar / technical MCP bar) */}
-      <section
-        aria-labelledby="hero-heading"
-        className="owid-paper-sheet px-4 sm:px-10 py-8 sm:py-11"
-      >
-        <div className="max-w-3xl mx-auto text-center space-y-4">
-          <div className="owid-kicker">
-            {scrubLayer1TextEs(catalog.config.site_tagline) ||
-              "Investigación y datos públicos abiertos"}
-          </div>
-          <h1
-            id="hero-heading"
-            className="font-editorial text-3xl sm:text-[2.85rem] leading-[1.12] font-semibold tracking-tight text-[var(--dm-primary)]"
-          >
-            {catalog.config.site_title}
-          </h1>
-          <p className="text-sm sm:text-base text-[var(--dm-text-muted)] max-w-2xl mx-auto leading-relaxed">
-            {scrubLayer1TextEs(catalog.config.site_subtitle)}
-          </p>
+    <div className="space-y-10">
+      {/* BLOCK 1 — Hero Institucional (full-width, minimalist, strictly free of technical MCP bar) */}
+      <section aria-labelledby="hero-heading" className="space-y-5">
+        <div className="editorial-sheet px-5 sm:px-8 py-7 sm:py-9 space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="space-y-2 min-w-0 flex-1">
+              <div className="editorial-kicker">
+                {scrubLayer1TextEs(catalog.config.site_tagline) ||
+                  "Datos públicos abiertos de Bolivia"}
+              </div>
+              <h1
+                id="hero-heading"
+                className="font-editorial text-3xl sm:text-4xl leading-tight font-semibold tracking-tight text-[var(--dm-primary)]"
+              >
+                {catalog.config.site_title}
+              </h1>
+              <p className="text-sm sm:text-[15px] text-[var(--dm-text-muted)] max-w-3xl leading-relaxed">
+                {scrubLayer1TextEs(catalog.config.site_subtitle)}
+              </p>
+            </div>
 
-          <div className="pt-3 max-w-2xl mx-auto">
-            <TypesenseSearchBox engine={searchEngine} />
+            <div className="w-full lg:w-[460px] xl:w-[540px] shrink-0">
+              <TypesenseSearchBox engine={searchEngine} />
+            </div>
           </div>
+
+          {(supporterItems.length > 0 || institutionItems.length > 0) && (
+            <div className="pt-5 border-t border-[var(--dm-border-subtle)] space-y-4">
+              {supporterItems.length > 0 && (
+                <LogoStrip
+                  label="Con el apoyo y colaboración de"
+                  items={supporterItems}
+                  marqueeThreshold={4}
+                  showLabelWithLogo
+                />
+              )}
+              {institutionItems.length > 0 && (
+                <LogoStrip
+                  label="Información pública recopilada de instituciones"
+                  items={institutionItems}
+                  marqueeThreshold={4}
+                  showLabelWithLogo
+                />
+              )}
+            </div>
+          )}
         </div>
 
-        {(supporterItems.length > 0 || institutionItems.length > 0) && (
-          <div className="mt-8 pt-6 border-t border-[var(--dm-border-subtle)] space-y-5 max-w-4xl mx-auto">
-            {supporterItems.length > 0 && (
-              <LogoStrip
-                label="Con el apoyo y colaboración de"
-                items={supporterItems}
-                marqueeThreshold={4}
-                showLabelWithLogo
-              />
-            )}
-            {institutionItems.length > 0 && (
-              <LogoStrip
-                label="Información pública recopilada de instituciones"
-                items={institutionItems}
-                marqueeThreshold={4}
-                showLabelWithLogo
-              />
-            )}
-          </div>
-        )}
-
+        {/* Unified edge-to-edge white KPI strip divided by vertical hairlines */}
         <dl
           aria-label="Resumen editorial del portal"
-          className="mt-8 pt-6 border-t border-[var(--dm-border)] grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--dm-border)] max-w-3xl mx-auto text-center"
+          className="editorial-sheet grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--dm-border)]"
         >
-          <div className="py-2 sm:py-0 px-3 flex flex-col-reverse">
-            <dt className="text-[11px] uppercase tracking-wider font-bold text-[var(--dm-text-muted)] mt-0.5">
+          <div className="px-5 py-4 flex flex-col-reverse">
+            <dt className="text-[11px] uppercase tracking-wider font-semibold text-[var(--dm-text-muted)] mt-1">
               Paquetes
             </dt>
-            <dd className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
+            <dd className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
               {catalog.bundles.length}
             </dd>
           </div>
-          <div className="py-2 sm:py-0 px-3 flex flex-col-reverse">
-            <dt className="text-[11px] uppercase tracking-wider font-bold text-[var(--dm-text-muted)] mt-0.5">
+          <div className="px-5 py-4 flex flex-col-reverse">
+            <dt className="text-[11px] uppercase tracking-wider font-semibold text-[var(--dm-text-muted)] mt-1">
               Conceptos
             </dt>
-            <dd className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
+            <dd className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
               {catalog.nodes.length}
             </dd>
           </div>
-          <div className="py-2 sm:py-0 px-3 flex flex-col-reverse">
-            <dt className="text-[11px] uppercase tracking-wider font-bold text-[var(--dm-text-muted)] mt-0.5">
+          <div className="px-5 py-4 flex flex-col-reverse">
+            <dt className="text-[11px] uppercase tracking-wider font-semibold text-[var(--dm-text-muted)] mt-1">
               Variables
             </dt>
-            <dd className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
+            <dd className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
               {catalog.manifest.tables.catalog_variables.rows}
             </dd>
           </div>
-          <div className="py-2 sm:py-0 px-3 flex flex-col-reverse">
-            <dt className="text-[11px] uppercase tracking-wider font-bold text-[var(--dm-text-muted)] mt-0.5">
+          <div className="px-5 py-4 flex flex-col-reverse">
+            <dt className="text-[11px] uppercase tracking-wider font-semibold text-[var(--dm-text-muted)] mt-1">
               Gráficas
             </dt>
-            <dd className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
+            <dd className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
               {totalViews}
             </dd>
           </div>
@@ -194,25 +196,22 @@ export function HomePage({ catalog, searchEngine }: Props) {
 
       {/* BLOCK 2 — Gráficas Precalculadas Destacadas (0 KB WASM) */}
       <section aria-labelledby="home-graficas-heading" className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-4 pb-2 border-b border-[var(--dm-border)]">
-          <div>
-            <div className="owid-kicker">Series y mapas precalculados de consulta inmediata</div>
-            <h2
-              id="home-graficas-heading"
-              className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] mt-0.5"
-            >
-              Gráficas destacadas
-            </h2>
-          </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-4 pb-2 border-b border-[var(--dm-border)]">
+          <h2
+            id="home-graficas-heading"
+            className="font-editorial text-xl sm:text-2xl font-semibold text-[var(--dm-primary)]"
+          >
+            Gráficas destacadas
+          </h2>
           <Link
             to="/graficas"
-            className="text-xs font-bold uppercase tracking-wider text-[var(--dm-interactive)] hover:text-[var(--dm-primary)] inline-flex items-center gap-1 shrink-0"
+            className="text-xs font-semibold text-[var(--dm-primary)] hover:underline inline-flex items-center gap-1 shrink-0"
           >
             Explorar todas las gráficas <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {resolvedViews.map((view) => {
             const precomputed = catalog.viewPreviews?.items?.[view.node_key];
             const parentBundleTitle =
@@ -226,18 +225,18 @@ export function HomePage({ catalog, searchEngine }: Props) {
               <Link
                 key={view.node_key}
                 to={buildCanonicalNodePath(view)}
-                className="group owid-grapher-frame hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between overflow-hidden"
+                className="group editorial-chart-frame hover:border-[var(--dm-primary)] transition-colors flex flex-col justify-between overflow-hidden"
               >
-                <div className="p-4 sm:p-5 pb-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="uppercase tracking-wider font-bold text-[var(--dm-accent)]">
+                <div className="p-4 pb-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--dm-text-muted)]">
+                    <span className="uppercase tracking-wider font-semibold text-[var(--dm-accent)]">
                       {describeChartKindEs(precomputed?.chart_kind, isCross)}
                     </span>
-                    <span className="text-[var(--dm-text-subtle)] truncate max-w-[160px]">
+                    <span className="truncate max-w-[180px]">
                       {parentBundleTitle}
                     </span>
                   </div>
-                  <h3 className="font-editorial text-lg leading-snug font-semibold text-[var(--dm-primary)] group-hover:text-[var(--dm-interactive)] transition-colors">
+                  <h3 className="font-editorial text-base sm:text-lg leading-snug font-semibold text-[var(--dm-primary)] group-hover:underline">
                     {scrubLayer1TextEs(view.title)}
                   </h3>
                   <p className="text-xs text-[var(--dm-text-muted)] line-clamp-2 leading-relaxed">
@@ -247,10 +246,10 @@ export function HomePage({ catalog, searchEngine }: Props) {
 
                 <PreprocessedPaperChart preview={precomputed} />
 
-                <div className="px-4 sm:px-5 py-2.5 bg-[var(--dm-surface-low)] flex items-center justify-between text-[11px] text-[var(--dm-text-muted)]">
+                <div className="px-4 py-2 border-t border-[var(--dm-border-subtle)] bg-[var(--dm-surface-low)] flex items-center justify-between text-[11px] text-[var(--dm-text-muted)]">
                   <span>Gráfico · Mapa · Tabla · Descarga</span>
-                  <span className="font-bold text-[var(--dm-interactive)] inline-flex items-center gap-1">
-                    Abrir gráfica <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                  <span className="font-semibold text-[var(--dm-primary)] inline-flex items-center gap-1">
+                    Abrir <ArrowRight className="w-3 h-3" aria-hidden="true" />
                   </span>
                 </div>
               </Link>
@@ -261,25 +260,22 @@ export function HomePage({ catalog, searchEngine }: Props) {
 
       {/* BLOCK 3 — Tableros del Entorno con URL Visible (0 iframes, 0 datos-bo-stats) */}
       <section aria-labelledby="home-tableros-heading" className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-4 pb-2 border-b border-[var(--dm-border)]">
-          <div>
-            <div className="owid-kicker">Observatorios vivos del ecosistema abierto</div>
-            <h2
-              id="home-tableros-heading"
-              className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] mt-0.5"
-            >
-              Tableros del entorno
-            </h2>
-          </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-4 pb-2 border-b border-[var(--dm-border)]">
+          <h2
+            id="home-tableros-heading"
+            className="font-editorial text-xl sm:text-2xl font-semibold text-[var(--dm-primary)]"
+          >
+            Tableros del entorno
+          </h2>
           <Link
             to="/tableros"
-            className="text-xs font-bold uppercase tracking-wider text-[var(--dm-interactive)] hover:text-[var(--dm-primary)] inline-flex items-center gap-1 shrink-0"
+            className="text-xs font-semibold text-[var(--dm-primary)] hover:underline inline-flex items-center gap-1 shrink-0"
           >
             Ver directorio de tableros <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {featuredDashboards.map((dash) => (
             <DashboardCard
               key={dash.id}
@@ -291,20 +287,17 @@ export function HomePage({ catalog, searchEngine }: Props) {
       </section>
 
       {/* BLOCK 4 — Paquetes y Conceptos Destacados */}
-      <section aria-labelledby="home-paquetes-conceptos-heading" className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4 pb-2 border-b border-[var(--dm-border)]">
-          <div>
-            <div className="owid-kicker">Contexto enciclopédico y fuentes primarias</div>
-            <h2
-              id="home-paquetes-conceptos-heading"
-              className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] mt-0.5"
-            >
-              Paquetes y conceptos destacados
-            </h2>
-          </div>
+      <section aria-labelledby="home-paquetes-conceptos-heading" className="space-y-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-4 pb-2 border-b border-[var(--dm-border)]">
+          <h2
+            id="home-paquetes-conceptos-heading"
+            className="font-editorial text-xl sm:text-2xl font-semibold text-[var(--dm-primary)]"
+          >
+            Paquetes y conceptos destacados
+          </h2>
           <Link
             to="/catalogo"
-            className="text-xs font-bold uppercase tracking-wider text-[var(--dm-interactive)] hover:text-[var(--dm-primary)] inline-flex items-center gap-1 shrink-0"
+            className="text-xs font-semibold text-[var(--dm-primary)] hover:underline inline-flex items-center gap-1 shrink-0"
           >
             Explorar catálogo <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
@@ -316,7 +309,7 @@ export function HomePage({ catalog, searchEngine }: Props) {
               <Link
                 key={bundle.bundle_slug}
                 to={buildBundlePath(bundle.bundle_slug)}
-                className="group owid-paper-sheet p-4 hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between gap-3"
+                className="group editorial-sheet p-4 hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between gap-3"
               >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[var(--dm-accent)]">
@@ -349,7 +342,7 @@ export function HomePage({ catalog, searchEngine }: Props) {
               <Link
                 key={node.node_key}
                 to={buildCanonicalNodePath(node)}
-                className="group owid-paper-sheet p-4 sm:p-5 hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between gap-4"
+                className="group editorial-sheet p-4 sm:p-5 hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between gap-4"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2 text-[11px]">

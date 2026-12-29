@@ -360,8 +360,8 @@ export async function loadPortalFixtures(
 }
 
 /**
- * Positively asserts that the rendered page is the genuine Datos Bolivia Hybrid Institutional
- * Portal (`#002147` Oxford-navy masthead + `#b13507` terracotta rule + `<main>` landmark).
+ * Positively asserts that the rendered page is the genuine Datos Bolivia Minimalist Institutional
+ * Portal (`#FAFAF8` paper header + `#E4E2DC` hairline rule + `#1D4E6E` slate-navy brand + `<main>`).
  * Calling this inside every negative/edge spec guarantees 100% deterministic failure against stubs!
  */
 export async function assertInstitutionalPortalShell(
@@ -375,37 +375,46 @@ export async function assertInstitutionalPortalShell(
     const candidates = Array.from(
       document.querySelectorAll('header, [role="banner"], header *')
     );
-    let hasOxfordNavy = false;
-    let hasTerracottaAccent = false;
+    let hasInstitutionalPaperBar = false;
+    let hasSlateNavyBrand = false;
 
     for (const el of candidates) {
       const cs = window.getComputedStyle(el);
-      if (cs.backgroundColor === 'rgb(0, 33, 71)') {
-        hasOxfordNavy = true;
+      if (
+        cs.backgroundColor === 'rgb(250, 250, 248)' ||
+        cs.backgroundColor.startsWith('rgba(250, 250, 248,') ||
+        cs.borderBottomColor === 'rgb(228, 226, 220)'
+      ) {
+        hasInstitutionalPaperBar = true;
       }
       if (
-        cs.borderBottomColor === 'rgb(177, 53, 7)' ||
-        cs.borderTopColor === 'rgb(177, 53, 7)' ||
-        cs.backgroundColor === 'rgb(177, 53, 7)' ||
-        cs.borderColor.includes('rgb(177, 53, 7)')
+        cs.color === 'rgb(29, 78, 110)' ||
+        cs.borderBottomColor === 'rgb(29, 78, 110)' ||
+        cs.backgroundColor === 'rgb(29, 78, 110)'
       ) {
-        hasTerracottaAccent = true;
+        hasSlateNavyBrand = true;
       }
     }
     const main = document.querySelector('main');
     const mainTextLen = (main?.textContent || '').trim().length;
     const isStub = /Stub Unimplemented/i.test(document.title);
-    return { hasOxfordNavy, hasTerracottaAccent, hasMain: Boolean(main), mainTextLen, isStub };
+    return {
+      hasInstitutionalPaperBar,
+      hasSlateNavyBrand,
+      hasMain: Boolean(main),
+      mainTextLen,
+      isStub,
+    };
   });
 
   expect(styleCheck.isStub, `[${contextLabel}] Stub page must fail`).toBe(false);
   expect(
-    styleCheck.hasOxfordNavy,
-    `[${contextLabel}] Expected #002147 (rgb(0, 33, 71)) Oxford-navy masthead`
+    styleCheck.hasInstitutionalPaperBar,
+    `[${contextLabel}] Expected minimalist institutional #FAFAF8/#E4E2DC paper header`
   ).toBe(true);
   expect(
-    styleCheck.hasTerracottaAccent,
-    `[${contextLabel}] Expected #b13507 (rgb(177, 53, 7)) terracotta masthead accent`
+    styleCheck.hasSlateNavyBrand,
+    `[${contextLabel}] Expected #1D4E6E (rgb(29, 78, 110)) institutional slate-navy brand/ink`
   ).toBe(true);
   expect(styleCheck.hasMain, `[${contextLabel}] Expected <main> landmark`).toBe(true);
   expect(styleCheck.mainTextLen, `[${contextLabel}] Expected rendered <main> content`).toBeGreaterThan(30);

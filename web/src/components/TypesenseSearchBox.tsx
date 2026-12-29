@@ -71,7 +71,7 @@ export function TypesenseSearchBox({
   return (
     <div ref={wrapperRef} className="relative w-full text-left">
       <form onSubmit={handleSubmit}>
-        <div className="relative bg-white rounded-[3px] border border-[var(--dm-border)] focus-within:border-[var(--dm-primary)] focus-within:ring-2 focus-within:ring-[#002147]/15 transition-colors flex items-center pl-3.5 pr-1.5 py-1.5 gap-2">
+        <div className="relative bg-white rounded-[3px] border border-[var(--dm-border)] focus-within:border-[var(--dm-primary)] focus-within:ring-2 focus-within:ring-[#1d4e6e]/15 transition-colors flex items-center pl-3.5 pr-1.5 py-1.5 gap-2">
           <Search className="w-4 h-4 text-[var(--dm-text-muted)] shrink-0" aria-hidden="true" />
           <input
             id="main-search-input"

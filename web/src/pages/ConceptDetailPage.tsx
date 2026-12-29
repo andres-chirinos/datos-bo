@@ -7,9 +7,9 @@ import {
 } from "../lib/catalogClient";
 import { describeEntityTypeEs, scrubLayer1TextEs } from "../lib/humanLabels";
 import {
-  prepareWikiMarkdown,
-  type WikiLinkRewriteContext,
-} from "../lib/markdownWiki";
+  prepareArticleMarkdown,
+  type ArticleLinkRewriteContext,
+} from "../lib/markdownArticle";
 import {
   buildBundlePath,
   buildCanonicalNodePath,
@@ -22,12 +22,12 @@ import { CitationDrawer } from "../components/CitationDrawer";
 import {
   BundleContextSidebar,
   resolveOrderedBundleRoleGroups,
-} from "../components/wiki/BundleContextSidebar";
-import { BundleSeriesNavbox } from "../components/wiki/BundleSeriesNavbox";
-import { KoestenSummaryBox } from "../components/wiki/KoestenSummaryBox";
-import { WikidataInfobox } from "../components/wiki/WikidataInfobox";
-import { WikidataStatementBoxes } from "../components/wiki/WikidataStatementBoxes";
-import { WikipediaArticleBody } from "../components/wiki/WikipediaArticleBody";
+} from "../components/concept/BundleContextSidebar";
+import { BundleSeriesNavbox } from "../components/concept/BundleSeriesNavbox";
+import { ConceptOverviewBox } from "../components/concept/ConceptOverviewBox";
+import { ConceptSummaryBox } from "../components/concept/ConceptSummaryBox";
+import { StructuredMetadataBoxes } from "../components/concept/StructuredMetadataBoxes";
+import { ConceptArticleBody } from "../components/concept/ConceptArticleBody";
 
 export interface ConceptDetailPageProps {
   catalog: CoreCatalogData;
@@ -127,7 +127,7 @@ export function ConceptDetailPage({
     [bundleNodes, matchedBundle, nodesByKey]
   );
 
-  const linkContext: WikiLinkRewriteContext = useMemo(
+  const linkContext: ArticleLinkRewriteContext = useMemo(
     () => ({
       currentBundleSlug: matchedBundle?.bundle_slug || "",
       currentRelativePath:
@@ -151,7 +151,7 @@ export function ConceptDetailPage({
 
   const preparedArticle = useMemo(
     () =>
-      prepareWikiMarkdown(activeDoc?.markdown_body || "", {
+      prepareArticleMarkdown(activeDoc?.markdown_body || "", {
         wikiSources: activeDoc?.wiki_meta?.sources,
         linkContext,
       }),
@@ -160,8 +160,8 @@ export function ConceptDetailPage({
 
   if (resolution.kind === "unknown_bundle") {
     return (
-      <div className="owid-paper-sheet p-6 sm:p-8 space-y-4 min-w-0 overflow-hidden">
-        <div className="owid-kicker">Paquete no registrado</div>
+      <div className="editorial-sheet p-6 sm:p-8 space-y-4 min-w-0 overflow-hidden">
+        <div className="editorial-kicker">Paquete no registrado</div>
         <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] min-w-0 break-words [overflow-wrap:anywhere]">
           Paquete de datos no encontrado
         </h1>
@@ -197,8 +197,8 @@ export function ConceptDetailPage({
     const attemptedSubpath =
       resolution.kind === "unknown_concept" ? resolution.attemptedPath : "";
     return (
-      <div className="owid-paper-sheet p-6 sm:p-8 space-y-4 min-w-0 overflow-hidden">
-        <div className="owid-kicker">Concepto no registrado</div>
+      <div className="editorial-sheet p-6 sm:p-8 space-y-4 min-w-0 overflow-hidden">
+        <div className="editorial-kicker">Concepto no registrado</div>
         <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] min-w-0 break-words [overflow-wrap:anywhere]">
           Concepto no encontrado en{" "}
           {scrubLayer1TextEs(matchedBundle?.title || "")}
@@ -321,9 +321,9 @@ export function ConceptDetailPage({
 
         {/* Zone 2: Center Wikipedia Article + Bottom Bundle Series Navbox */}
         <div className="space-y-4 min-w-0">
-          <article className="owid-paper-sheet p-5 sm:p-6 space-y-5 min-w-0">
+          <article className="editorial-sheet p-5 sm:p-6 space-y-5 min-w-0">
             <header className="space-y-2 pb-3.5 border-b border-[var(--dm-border)]">
-              <div className="owid-kicker">
+              <div className="editorial-kicker">
                 {describeEntityTypeEs(matchedNode.okf_type)} ·{" "}
                 {scrubLayer1TextEs(matchedBundle.title)}
               </div>
@@ -343,7 +343,7 @@ export function ConceptDetailPage({
             </header>
 
             {/* 4-Block Plain-Language Summary (Koesten et al. 2019) */}
-            <KoestenSummaryBox
+            <ConceptOverviewBox
               node={matchedNode}
               bundle={matchedBundle}
               doc={activeDoc}
@@ -351,7 +351,7 @@ export function ConceptDetailPage({
             />
 
             {/* Main 68ch Wikipedia Article Body with Full-Width Table Breakout, Rewritten Links & [popover] Footnotes */}
-            <WikipediaArticleBody
+            <ConceptArticleBody
               prepared={preparedArticle}
               linkContext={linkContext}
               showBibliography={true}
@@ -392,7 +392,7 @@ export function ConceptDetailPage({
         </div>
 
         {/* Zone 3A: Right-Rail Compact Human Infobox (8–10 rows, 0 Layer-1 jargon) */}
-        <WikidataInfobox
+        <ConceptSummaryBox
           node={matchedNode}
           bundle={matchedBundle}
           doc={activeDoc}
@@ -401,7 +401,7 @@ export function ConceptDetailPage({
       </div>
 
       {/* Zone 3B: 4 Below-Article Structured Wikidata Statement Boxes (Layer 2, hidden="until-found") */}
-      <WikidataStatementBoxes
+      <StructuredMetadataBoxes
         node={matchedNode}
         bundle={matchedBundle}
         doc={activeDoc}

@@ -310,7 +310,7 @@ export interface WikidataStatement {
   references?: WikidataReference[];
 }
 
-export interface WikidataStatementBoxes {
+export interface StructuredMetadataBoxes {
   semantic: WikidataStatement[];
   distributions: WikidataStatement[];
   schema_contracts: WikidataStatement[];
@@ -322,7 +322,7 @@ export interface DocWikiMeta {
   wikidata_qid?: string | null;
   sources?: WikiSourceRef[];
   territorial_label?: string;
-  statements?: WikidataStatementBoxes;
+  statements?: StructuredMetadataBoxes;
 }
 
 export interface DocItem {
@@ -544,7 +544,7 @@ export interface ViewPreviewBundle {
 
 export type OwidColumnType = "number" | "string" | "temporal";
 
-export interface OwidViewColumn {
+export interface PrecomputedViewColumn {
   name: string;
   label: string;
   type: OwidColumnType;
@@ -558,7 +558,7 @@ export interface OwidViewSourceSummary {
   updated_at?: string;
 }
 
-export interface FullOwidViewPayload {
+export interface FullPrecomputedViewPayload {
   node_key: string;
   bundle_slug: string;
   view_path: string;
@@ -573,7 +573,7 @@ export interface FullOwidViewPayload {
   entity_field?: string | null;
   entity_code_field?: string | null;
   value_fields: string[];
-  columns: OwidViewColumn[];
+  columns: PrecomputedViewColumn[];
   rows: Array<Record<string, string | number | null>>;
   key_insights: string[];
   methodology_notes?: string;
@@ -583,8 +583,8 @@ export interface FullOwidViewPayload {
   sql_query: string;
 }
 
-/** Direct map `node_key -> FullOwidViewPayload` stored in `packs/views-<bundle>.json` */
-export type OwidPrecomputedViewPack = Record<string, FullOwidViewPayload>;
+/** Direct map `node_key -> FullPrecomputedViewPayload` stored in `packs/views-<bundle>.json` */
+export type OwidPrecomputedViewPack = Record<string, FullPrecomputedViewPayload>;
 
 export interface GeoJsonGeometry {
   type: "Polygon" | "MultiPolygon";

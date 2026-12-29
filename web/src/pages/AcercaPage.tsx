@@ -51,9 +51,9 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
   return (
     <div className="space-y-8">
       {/* Header & Live Portal Ledger */}
-      <header className="owid-paper-sheet p-5 sm:p-9 space-y-5">
+      <header className="editorial-sheet p-5 sm:p-9 space-y-5">
         <div className="space-y-3 max-w-3xl">
-          <p className="owid-kicker">Misión institucional y transparencia</p>
+          <p className="editorial-kicker">Misión institucional y transparencia</p>
           <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[var(--dm-primary)] tracking-tight">
             Acerca
           </h1>
@@ -99,14 +99,14 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
       {/* 4 Institutional Pillars */}
       <section className="space-y-4">
         <div className="space-y-1">
-          <p className="owid-kicker">Principios editoriales y científicos</p>
+          <p className="editorial-kicker">Principios editoriales y científicos</p>
           <h2 className="font-editorial text-2xl font-semibold text-[var(--dm-primary)]">
             Pilares de esta infraestructura pública
           </h2>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {PILLARS.map((pillar) => (
-            <article key={pillar.title} className="owid-paper-sheet p-5 sm:p-6 space-y-2">
+            <article key={pillar.title} className="editorial-sheet p-5 sm:p-6 space-y-2">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--dm-accent)]">
                 {pillar.kicker}
               </p>
@@ -123,8 +123,8 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
 
       {/* Supporters & Source Public Institutions */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="owid-paper-sheet p-5 sm:p-6 space-y-4">
-          <p className="owid-kicker">Colaboración académica</p>
+        <div className="editorial-sheet p-5 sm:p-6 space-y-4">
+          <p className="editorial-kicker">Colaboración académica</p>
           <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
             Con el apoyo y colaboración de
           </h2>
@@ -184,8 +184,8 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
           )}
         </div>
 
-        <div className="owid-paper-sheet p-5 sm:p-6 space-y-4">
-          <p className="owid-kicker">Cobertura institucional</p>
+        <div className="editorial-sheet p-5 sm:p-6 space-y-4">
+          <p className="editorial-kicker">Cobertura institucional</p>
           <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
             Información pública recopilada de instituciones
           </h2>
@@ -219,9 +219,9 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
       </section>
 
       {/* Relocated AI / Reproducible Tools Quick-Connect Section */}
-      <section className="owid-paper-sheet p-5 sm:p-6 space-y-3">
+      <section className="editorial-sheet p-5 sm:p-6 space-y-3">
         <div className="space-y-1">
-          <p className="owid-kicker">Herramientas avanzadas e inteligencia artificial</p>
+          <p className="editorial-kicker">Herramientas avanzadas e inteligencia artificial</p>
           <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
             Consultas reproducibles, Python y asistentes conectados
           </h2>
@@ -262,9 +262,9 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
       </section>
 
       {/* FORCE11 Portal Citation */}
-      <section className="owid-paper-sheet p-5 sm:p-6 space-y-3">
+      <section className="editorial-sheet p-5 sm:p-6 space-y-3">
         <div className="space-y-1">
-          <p className="owid-kicker">Citación académica y periodística (FORCE11)</p>
+          <p className="editorial-kicker">Citación académica y periodística (FORCE11)</p>
           <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
             Cómo citar {catalog.config.site_title}
           </h2>

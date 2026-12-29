@@ -14,19 +14,19 @@ import type {
   DocItem,
 } from "../../types/catalog";
 
-export interface KoestenSummaryBoxProps {
+export interface ConceptOverviewBoxProps {
   node: CatalogNodeRow;
   bundle: BundleSummaryRow;
   doc: DocItem | null;
   attributions?: readonly DeclaredAttribution[];
 }
 
-export function KoestenSummaryBox({
+export function ConceptOverviewBox({
   node,
   bundle,
   doc,
   attributions = [],
-}: KoestenSummaryBoxProps) {
+}: ConceptOverviewBoxProps) {
   const territorial = describeTerritorialCoverageEs(
     node,
     doc?.wiki_meta?.territorial_label
@@ -104,7 +104,7 @@ export function KoestenSummaryBox({
       aria-label="Resumen estructurado en lenguaje claro"
       className="rounded-[3px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] p-4 space-y-2.5"
     >
-      <div className="owid-kicker">Resumen en lenguaje claro</div>
+      <div className="editorial-kicker">Resumen en lenguaje claro</div>
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-relaxed tabular-nums m-0">
         <div className="rounded-[2px] border border-[var(--dm-border-subtle)] bg-white p-3 space-y-1 min-w-0">
           <dt className="font-sans text-[11px] font-bold uppercase tracking-wider text-[var(--dm-primary)]">

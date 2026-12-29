@@ -92,7 +92,7 @@ export function resolveSpaDocumentTitle(
       const bTitle = scrubLayer1TextEs(res.bundle.title) || res.bundle.bundle_slug;
       return `${bTitle} — Paquete de Datos | ${siteTitle}`;
     }
-    if (res.kind === "owid_view") {
+    if (res.kind === "chart_view") {
       const vTitle = scrubLayer1TextEs(res.node?.title || res.viewPath) || "Gráfica";
       return `${vTitle} | ${siteTitle}`;
     }
@@ -343,16 +343,16 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--dm-bg)] text-[var(--dm-text)]">
-      {/* Hybrid Oxford-navy institutional masthead (#002147) with 2px terracotta bottom border (#b13507) */}
-      <header className="sticky top-0 z-40 bg-[var(--dm-primary)] text-white border-b-2 border-[var(--dm-accent)]">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2 md:py-0 md:h-16 flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-4">
+      {/* Minimalist institutional sticky translucent 54px navbar (portales.mp.gob.bo standard) */}
+      <header className="sticky top-0 z-40 bg-[#fafaf8]/95 backdrop-blur-sm text-[var(--dm-text)] border-b border-[var(--dm-border)]">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-2 md:py-0 md:h-[54px] flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-6">
           {/* Brand link — strictly outside <nav> and free of raw technical acronyms */}
           <Link
             to="/"
             onClick={(e) => handleSyncNavClick(e, "/")}
-            className="order-1 flex items-baseline gap-2 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-[2px]"
+            className="order-1 flex items-center gap-2.5 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dm-primary)] rounded-[2px]"
           >
-            <span className="font-editorial text-lg sm:text-[1.35rem] font-bold tracking-tight text-white group-hover:text-[#f2dfd7] transition-colors">
+            <span className="font-editorial text-lg sm:text-[1.25rem] font-semibold tracking-tight text-[var(--dm-primary)] group-hover:text-[var(--dm-primary-hover)] transition-colors">
               {catalog.config.site_title}
             </span>
           </Link>
@@ -360,7 +360,7 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
           {/* Strict 5-entry primary navigation bar (0 horizontal overflow at 1440x900 and 390x844) */}
           <nav
             aria-label="Secciones principales"
-            className="order-3 md:order-2 w-full md:w-auto border-t border-white/15 md:border-t-0 pt-1.5 md:pt-0 flex items-center justify-between sm:justify-start gap-2 sm:gap-5"
+            className="order-3 md:order-2 w-full md:w-auto border-t border-[var(--dm-border)] md:border-t-0 md:border-l md:pl-6 pt-1.5 md:pt-0 flex items-center justify-between sm:justify-start gap-2 sm:gap-5"
           >
             {PRIMARY_NAV_ITEMS.map((item) => (
               <NavLink
@@ -371,8 +371,8 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
                 className={({ isActive }) =>
                   `py-1 text-[13px] sm:text-sm transition-colors whitespace-nowrap border-b-2 ${
                     isActive
-                      ? "text-white font-bold border-[#e57c58]"
-                      : "text-[#d5dfec] border-transparent hover:text-white hover:border-white/40"
+                      ? "text-[var(--dm-primary)] font-semibold border-[var(--dm-primary)]"
+                      : "text-[var(--dm-text-muted)] border-transparent hover:text-[var(--dm-primary)] hover:border-[var(--dm-border-strong)]"
                   }`
                 }
               >
@@ -381,29 +381,29 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
             ))}
           </nav>
 
-          {/* Omnibox ⌘K trigger — visible on BOTH desktop (1440x900) and mobile (390x844) */}
+          {/* Minimalist Omnibox ⌘K trigger — visible on BOTH desktop (1440x900) and mobile (390x844) */}
           <button
             type="button"
             onClick={openCommandPalette}
             aria-label="Abrir búsqueda rápida (⌘K)"
-            className="order-2 md:order-3 inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 border border-white/25 px-2.5 sm:px-3 py-1.5 rounded-[3px] transition-colors text-xs text-[#e3eaf3] shrink-0 cursor-pointer"
+            className="order-2 md:order-3 inline-flex items-center gap-2 bg-white hover:bg-[var(--dm-neutral)] border border-[var(--dm-border)] hover:border-[var(--dm-primary)] px-2.5 sm:px-3 py-1.5 rounded-[4px] transition-colors text-xs text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] shrink-0 cursor-pointer"
           >
-            <Search className="w-3.5 h-3.5 text-[#c9d6e8]" aria-hidden="true" />
-            <span className="hidden lg:inline">Buscar paquetes, gráficas o municipios...</span>
+            <Search className="w-3.5 h-3.5 text-[var(--dm-text-subtle)]" aria-hidden="true" />
+            <span className="hidden lg:inline">Buscar</span>
             <span className="lg:hidden">Buscar</span>
-            <kbd className="px-1.5 py-0.5 rounded-[2px] bg-white/15 text-[10px] font-mono text-white">
+            <kbd className="px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-neutral)] border border-[var(--dm-border)] text-[10px] font-mono text-[var(--dm-text-muted)]">
               ⌘K
             </kbd>
           </button>
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-7 sm:py-8 min-w-0">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-7 min-w-0">
         <Outlet />
       </main>
 
-      <footer className="border-t border-[var(--dm-border)] bg-[var(--dm-neutral)] text-xs text-[var(--dm-text-muted)]">
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-7 space-y-4">
+      <footer className="border-t border-[var(--dm-border)] bg-[var(--dm-bg)] text-xs text-[var(--dm-text-muted)]">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-4">
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="font-editorial text-sm font-semibold text-[var(--dm-primary)]">
@@ -416,30 +416,30 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
                 </span>
               </div>
               <div>
-                Portal público de datos abiertos verificados · Actualizado el{" "}
-                <span className="tabular-nums font-medium text-[var(--dm-primary)]">
+                Datos abiertos verificados · Actualizado el{" "}
+                <span className="tabular-nums font-medium text-[var(--dm-text)]">
                   {compiledDateEs}
                 </span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold">
-              <Link to="/catalogo" className="text-[var(--dm-interactive)] hover:underline tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium">
+              <Link to="/catalogo" className="text-[var(--dm-primary)] hover:underline tabular-nums">
                 Catálogo ({catalog.nodes.length})
               </Link>
-              <Link to="/graficas" className="text-[var(--dm-interactive)] hover:underline">
-                Gráficas precalculadas
+              <Link to="/graficas" className="text-[var(--dm-primary)] hover:underline">
+                Gráficas
               </Link>
-              <Link to="/tableros" className="text-[var(--dm-interactive)] hover:underline">
-                Tableros del entorno
+              <Link to="/tableros" className="text-[var(--dm-primary)] hover:underline">
+                Tableros
               </Link>
-              <Link to="/laboratorio" className="text-[var(--dm-interactive)] hover:underline">
+              <Link to="/laboratorio" className="text-[var(--dm-primary)] hover:underline">
                 Laboratorio SQL
               </Link>
-              <Link to="/documentacion" className="text-[var(--dm-interactive)] hover:underline">
-                Documentación y Python
+              <Link to="/documentacion" className="text-[var(--dm-primary)] hover:underline">
+                Documentación
               </Link>
-              <Link to="/acerca" className="text-[var(--dm-interactive)] hover:underline">
+              <Link to="/acerca" className="text-[var(--dm-primary)] hover:underline">
                 Acerca
               </Link>
             </div>
@@ -449,29 +449,29 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
           <AiQuickConnectBar catalog={catalog} />
 
           <div className="pt-3 border-t border-[var(--dm-border)] flex flex-wrap items-center justify-between gap-3 text-[11px]">
-            <span>Licencia Apache-2.0 · Publicación estática reproducible sin servidores propietarios</span>
+            <span>Licencia Apache-2.0 · Publicación estática reproducible</span>
             <div className="flex flex-wrap items-center gap-4">
               <a
                 href={publicDiscoveryUrl(".well-known/odkn.json")}
-                className="inline-flex items-center gap-1 text-[var(--dm-primary)] hover:text-[var(--dm-interactive)] underline decoration-[#c8c4b8] underline-offset-2"
+                className="inline-flex items-center gap-1 text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] underline decoration-[var(--dm-border-strong)] underline-offset-2"
               >
                 Manifiesto de federación <ExternalLink className="w-3 h-3" aria-hidden="true" />
               </a>
               <a
                 href={publicDiscoveryUrl("catalog.jsonld")}
-                className="inline-flex items-center gap-1 text-[var(--dm-primary)] hover:text-[var(--dm-interactive)] underline decoration-[#c8c4b8] underline-offset-2"
+                className="inline-flex items-center gap-1 text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] underline decoration-[var(--dm-border-strong)] underline-offset-2"
               >
                 Metadatos DCAT v3 <ExternalLink className="w-3 h-3" aria-hidden="true" />
               </a>
               <a
                 href={publicDiscoveryUrl("llms.txt")}
-                className="inline-flex items-center gap-1 text-[var(--dm-primary)] hover:text-[var(--dm-interactive)] underline decoration-[#c8c4b8] underline-offset-2"
+                className="inline-flex items-center gap-1 text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] underline decoration-[var(--dm-border-strong)] underline-offset-2"
               >
                 Índice para IA (llms.txt) <ExternalLink className="w-3 h-3" aria-hidden="true" />
               </a>
               <a
                 href={publicDiscoveryUrl("llms-full.txt")}
-                className="inline-flex items-center gap-1 text-[var(--dm-primary)] hover:text-[var(--dm-interactive)] underline decoration-[#c8c4b8] underline-offset-2"
+                className="inline-flex items-center gap-1 text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] underline decoration-[var(--dm-border-strong)] underline-offset-2"
               >
                 Contexto completo (llms-full.txt) <ExternalLink className="w-3 h-3" aria-hidden="true" />
               </a>

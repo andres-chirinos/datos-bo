@@ -24,11 +24,11 @@ import {
   bundleRoleHeadingEs,
   normalizeExternalHref,
   normalizeUrlDisplayText,
-  prepareWikiMarkdown,
-  rewriteWikiMarkdownHref,
+  prepareArticleMarkdown,
+  rewriteArticleMarkdownHref,
   scrubLayer1PreservingEdgesEs,
   stripYamlFrontmatter,
-} from "../lib/markdownWiki";
+} from "../lib/markdownArticle";
 import BundleDetailPageDefault, {
   BundleDetailPage,
 } from "../pages/BundleDetailPage";
@@ -39,9 +39,9 @@ import SharedEntityDetailPageDefault, {
   SharedEntityDetailPage,
 } from "../pages/SharedEntityDetailPage";
 import {
-  WIKIDATA_BOX_TITLES,
-  computeDefaultWikidataOpenBox,
-} from "../components/wiki/WikidataStatementBoxes";
+  METADATA_BOX_TITLES,
+  computeDefaultMetadataOpenBox,
+} from "../components/concept/StructuredMetadataBoxes";
 import type {
   BundleSummaryRow,
   CatalogNodeRow,
@@ -1197,7 +1197,7 @@ describe("M4 — markdownWiki.ts preprocessing, Layer-1 scrubbing & deterministi
     expect(stripped).not.toContain("okf_version");
     expect(stripped).toContain("\n---\n");
 
-    const prepared = prepareWikiMarkdown(raw);
+    const prepared = prepareArticleMarkdown(raw);
     expect(prepared.markdown).not.toContain("# Encabezado Principal");
     expect(prepared.markdown).toContain("# comentario python que no es H1");
     expect(prepared.toc).toEqual([]);
@@ -1216,7 +1216,7 @@ describe("M4 — markdownWiki.ts preprocessing, Layer-1 scrubbing & deterministi
       "Detalle adicional.",
     ].join("\n");
 
-    const prep1 = prepareWikiMarkdown(docWithTwoH1s);
+    const prep1 = prepareArticleMarkdown(docWithTwoH1s);
     expect(prep1.markdown).not.toContain("Nombre de Provincia");
     expect(prep1.markdown).toContain("## Computation");
     expect(prep1.toc).toEqual([
@@ -1230,7 +1230,7 @@ describe("M4 — markdownWiki.ts preprocessing, Layer-1 scrubbing & deterministi
       "# Joins",
       "Cruces territoriales.",
     ].join("\n");
-    const prep2 = prepareWikiMarkdown(multiSectionDoc);
+    const prep2 = prepareArticleMarkdown(multiSectionDoc);
     expect(prep2.markdown).toContain("## Uso Analítico");
     expect(prep2.markdown).toContain("## Joins");
     expect(prep2.toc.map((t) => t.id)).toEqual(["uso-analitico", "joins"]);
@@ -1243,7 +1243,7 @@ describe("M4 — markdownWiki.ts preprocessing, Layer-1 scrubbing & deterministi
     const rawMd =
       "# NANDINA\n\nClasificación arancelaria[^ine_portal] armonizada[^regla_local].\n\n[^regla_local]: Norma técnica de correlación aduanera.";
 
-    const prepared = prepareWikiMarkdown(rawMd, {
+    const prepared = prepareArticleMarkdown(rawMd, {
       wikiSources: [
         {
           id: "ine_portal",
@@ -1294,7 +1294,7 @@ describe("M4 — markdownWiki.ts preprocessing, Layer-1 scrubbing & deterministi
     };
 
     expect(
-      rewriteWikiMarkdownHref(
+      rewriteArticleMarkdownHref(
         "../datasets/registros_ciudadania.md#variables",
         ctx
       )
@@ -1304,34 +1304,34 @@ describe("M4 — markdownWiki.ts preprocessing, Layer-1 scrubbing & deterministi
       isAnchor: false,
     });
 
-    expect(rewriteWikiMarkdownHref("../index.md", ctx)).toEqual({
+    expect(rewriteArticleMarkdownHref("../index.md", ctx)).toEqual({
       href: "/paquetes/agetic-data",
       isExternal: false,
       isAnchor: false,
     });
 
-    expect(rewriteWikiMarkdownHref("../datasets/index.md", ctx)).toEqual({
+    expect(rewriteArticleMarkdownHref("../datasets/index.md", ctx)).toEqual({
       href: `/paquetes/agetic-data#${bundleRoleAnchorId("Dataset")}`,
       isExternal: false,
       isAnchor: false,
     });
 
     expect(
-      rewriteWikiMarkdownHref("https://www.wikidata.org/entity/Q131303207", ctx)
+      rewriteArticleMarkdownHref("https://www.wikidata.org/entity/Q131303207", ctx)
     ).toEqual({
       href: "https://www.wikidata.org/entity/Q131303207",
       isExternal: true,
       isAnchor: false,
     });
 
-    expect(rewriteWikiMarkdownHref("#resumen-estructurado", ctx)).toEqual({
+    expect(rewriteArticleMarkdownHref("#resumen-estructurado", ctx)).toEqual({
       href: "#resumen-estructurado",
       isExternal: false,
       isAnchor: true,
     });
 
     // Relative .csv inside SHA-pinned external federated bundle with subpath: "knowledge"
-    const csvLink = rewriteWikiMarkdownHref("../data/series_long.csv", {
+    const csvLink = rewriteArticleMarkdownHref("../data/series_long.csv", {
       currentBundleSlug: "bcb-data",
       currentRelativePath: "datasets/estadisticas.md",
       nodesByKey,
@@ -1376,7 +1376,7 @@ describe("M4 — markdownWiki.ts preprocessing, Layer-1 scrubbing & deterministi
         let match: RegExpExecArray | null;
         const text = b.overview_markdown || "";
         while ((match = mdLinkRe.exec(text)) !== null) {
-          const res = rewriteWikiMarkdownHref(match[1], {
+          const res = rewriteArticleMarkdownHref(match[1], {
             currentBundleSlug: b.bundle_slug,
             currentRelativePath: "index.md",
             nodesByKey: realNodesByKey,
@@ -1483,11 +1483,11 @@ describe("M4 — entityCoverage.ts backward compatibility & cross-bundle shared 
       attributionsIndex: catalog.attributionsIndex,
     });
 
-    expect(muniProfile.owidViews.length).toBeGreaterThanOrEqual(2);
-    expect(muniProfile.owidViews[0].node_key).toBe(
+    expect(muniProfile.chartViews.length).toBeGreaterThanOrEqual(2);
+    expect(muniProfile.chartViews[0].node_key).toBe(
       "ine-dpa:views/nacidos_vivos_municipios_snis"
     );
-    expect(muniProfile.owidViews[0].entity_deep_link).toBe(
+    expect(muniProfile.chartViews[0].entity_deep_link).toBe(
       "/paquetes/ine-dpa/views/nacidos_vivos_municipios_snis?entities=020101"
     );
 
@@ -1654,7 +1654,7 @@ describe("M4 — ConceptDetailPage (/paquetes/:bundleSlug/*) 3-Zone Wikipedia + 
       host.querySelector('article a[href="/paquetes/agetic-data"]')
     ).not.toBeNull();
 
-    // Right-rail human WikidataInfobox: 9 rows, Q131303207 link, 0 raw bbox, 0 Layer-1 jargon
+    // Right-rail human ConceptSummaryBox: 9 rows, Q131303207 link, 0 raw bbox, 0 Layer-1 jargon
     const infobox = host.querySelector(
       'aside[aria-label="Ficha institucional del concepto"]'
     ) as HTMLElement;
@@ -1719,10 +1719,10 @@ describe("M4 — ConceptDetailPage (/paquetes/:bundleSlug/*) 3-Zone Wikipedia + 
     const { catalog, departamentosDatasetDoc } = buildM4CatalogFixture();
 
     expect(
-      computeDefaultWikidataOpenBox("Dataset", departamentosDatasetDoc)
+      computeDefaultMetadataOpenBox("Dataset", departamentosDatasetDoc)
     ).toBe(3);
     expect(
-      computeDefaultWikidataOpenBox("Dataset", {
+      computeDefaultMetadataOpenBox("Dataset", {
         ...departamentosDatasetDoc,
         inline_variables: [],
         wiki_meta: {
@@ -1735,8 +1735,8 @@ describe("M4 — ConceptDetailPage (/paquetes/:bundleSlug/*) 3-Zone Wikipedia + 
         },
       })
     ).toBe(2);
-    expect(computeDefaultWikidataOpenBox("Classification", null)).toBe(1);
-    expect(computeDefaultWikidataOpenBox("Attested Computation", null)).toBe(4);
+    expect(computeDefaultMetadataOpenBox("Classification", null)).toBe(1);
+    expect(computeDefaultMetadataOpenBox("Attested Computation", null)).toBe(4);
 
     const host = await mountInRouter(
       "/paquetes/bcb-semanal/dataset",
@@ -1754,7 +1754,7 @@ describe("M4 — ConceptDetailPage (/paquetes/:bundleSlug/*) 3-Zone Wikipedia + 
       );
       expect(boxSec).not.toBeNull();
       expect(boxSec?.querySelector("h2")?.textContent).toContain(
-        WIKIDATA_BOX_TITLES[num]
+        METADATA_BOX_TITLES[num]
       );
     }
 
@@ -2008,7 +2008,7 @@ describe("M4 Iteration 2 Surgical Regressions ([M4-FIX-1] .. [M4-FIX-5])", () =>
     );
   });
 
-  it("[M4-FIX-2] normalizes bare https://andreschirinos.com/... URLs to canonical https://www.andreschirinos.com/... across WikidataStatementBoxes and WikidataInfobox", async () => {
+  it("[M4-FIX-2] normalizes bare https://andreschirinos.com/... URLs to canonical https://www.andreschirinos.com/... across StructuredMetadataBoxes and ConceptSummaryBox", async () => {
     expect(normalizeExternalHref("https://andreschirinos.com/datos-bo/")).toBe(
       "https://www.andreschirinos.com/datos-bo/"
     );
@@ -2206,7 +2206,7 @@ describe("M4 Iteration 2 Surgical Regressions ([M4-FIX-1] .. [M4-FIX-5])", () =>
     expect(entity404Host.querySelectorAll("h1")).toHaveLength(1);
     expect(entity404Host.querySelectorAll("script")).toHaveLength(0);
     const entitySheet = entity404Host.querySelector(
-      ".owid-paper-sheet"
+      ".editorial-sheet"
     ) as HTMLElement;
     expect(entitySheet.className).toContain("min-w-0");
     expect(entitySheet.className).toContain("overflow-hidden");
@@ -2230,7 +2230,7 @@ describe("M4 Iteration 2 Surgical Regressions ([M4-FIX-1] .. [M4-FIX-5])", () =>
     );
     expect(bundle404Host.querySelectorAll("h1")).toHaveLength(1);
     expect(
-      bundle404Host.querySelector(".owid-paper-sheet")?.className
+      bundle404Host.querySelector(".editorial-sheet")?.className
     ).toContain("overflow-hidden");
     expect(
       bundle404Host.querySelector('p code[data-layer="2"]')?.textContent
@@ -2246,7 +2246,7 @@ describe("M4 Iteration 2 Surgical Regressions ([M4-FIX-1] .. [M4-FIX-5])", () =>
     );
     expect(concept404Host.querySelectorAll("h1")).toHaveLength(1);
     expect(
-      concept404Host.querySelector(".owid-paper-sheet")?.className
+      concept404Host.querySelector(".editorial-sheet")?.className
     ).toContain("overflow-hidden");
     expect(
       concept404Host.querySelector('p code[data-layer="2"]')?.textContent
@@ -2287,18 +2287,18 @@ describe("M4 Iteration 2 Surgical Regressions ([M4-FIX-1] .. [M4-FIX-5])", () =>
       expect(typeof anchor).toBe("string");
       expect(anchor.startsWith("grupo-")).toBe(true);
 
-      const rootDirIdxLink = rewriteWikiMarkdownHref(`${key}/index.md`, {
+      const rootDirIdxLink = rewriteArticleMarkdownHref(`${key}/index.md`, {
         ...ctx,
         currentRelativePath: "index.md",
       });
       expect(rootDirIdxLink.href).toBe("/paquetes/agetic-data");
       expect(rootDirIdxLink.isExternal).toBe(false);
 
-      const parentDirIdxLink = rewriteWikiMarkdownHref(`../${key}/index.md`, ctx);
+      const parentDirIdxLink = rewriteArticleMarkdownHref(`../${key}/index.md`, ctx);
       expect(parentDirIdxLink.href).toBe("/paquetes/agetic-data");
       expect(parentDirIdxLink.isExternal).toBe(false);
 
-      const subDocLink = rewriteWikiMarkdownHref(`../${key}/archivo.md`, ctx);
+      const subDocLink = rewriteArticleMarkdownHref(`../${key}/archivo.md`, ctx);
       expect(subDocLink.href).toBe("/paquetes/agetic-data");
       expect(subDocLink.isExternal).toBe(false);
 
@@ -2332,7 +2332,7 @@ describe("M4 Iteration 2 Surgical Regressions ([M4-FIX-1] .. [M4-FIX-5])", () =>
         attributionsIndex: catalog.attributionsIndex,
       });
       expect(profile.datasets).toEqual([]);
-      expect(profile.owidViews).toEqual([]);
+      expect(profile.chartViews).toEqual([]);
     }
 
     // 3. Component-level routing through SharedEntityDetailPage & BundleDetailPage with `constructor` key

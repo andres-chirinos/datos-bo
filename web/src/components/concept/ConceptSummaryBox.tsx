@@ -8,7 +8,7 @@ import {
   describeTrustTierEs,
   scrubLayer1TextEs,
 } from "../../lib/humanLabels";
-import { normalizeExternalHref } from "../../lib/markdownWiki";
+import { normalizeExternalHref } from "../../lib/markdownArticle";
 import { buildBundlePath } from "../../lib/routing";
 import { isSafeHttpsUrl } from "../../lib/urlSafety";
 import type {
@@ -18,19 +18,19 @@ import type {
   DocItem,
 } from "../../types/catalog";
 
-export interface WikidataInfoboxProps {
+export interface ConceptSummaryBoxProps {
   node: CatalogNodeRow;
   bundle: BundleSummaryRow;
   doc: DocItem | null;
   attributions?: readonly DeclaredAttribution[];
 }
 
-export function WikidataInfobox({
+export function ConceptSummaryBox({
   node,
   bundle,
   doc,
   attributions = [],
-}: WikidataInfoboxProps) {
+}: ConceptSummaryBoxProps) {
   const wikidataQid = doc?.wiki_meta?.wikidata_qid?.trim() || null;
 
   const publisherNames = Array.from(
@@ -99,10 +99,10 @@ export function WikidataInfobox({
   return (
     <aside
       aria-label="Ficha institucional del concepto"
-      className="owid-paper-sheet @container p-4 sm:p-5 space-y-3.5 text-xs min-w-0"
+      className="editorial-sheet @container p-4 sm:p-5 space-y-3.5 text-xs min-w-0"
     >
       <div className="pb-2 border-b border-[var(--dm-border)] space-y-0.5">
-        <div className="owid-kicker">Ficha sintética</div>
+        <div className="editorial-kicker">Ficha sintética</div>
         <h2 className="font-editorial text-base font-semibold text-[var(--dm-primary)] m-0 break-words">
           {scrubLayer1TextEs(node.title)}
         </h2>

@@ -1,30 +1,30 @@
 import { useMemo, useState } from "react";
 import { scrubLayer1TextEs } from "../../lib/humanLabels";
-import { OWID_SERIES_PALETTE } from "../../lib/owidExport";
+import { OWID_SERIES_PALETTE } from "../../lib/chartExport";
 import {
   computeSafeCrossSectionalPctMap,
   computeSafeRelativeChangePct,
-  formatOwidColumnLabelEs,
-  formatOwidNumberEs,
+  formatChartColumnLabelEs,
+  formatChartNumberEs,
   formatSharePctEs,
   formatSignedPctEs,
-  type DisambiguatedOwidRow,
-  type OwidValueMode,
-} from "../../lib/owidUrlState";
+  type DisambiguatedChartRow,
+  type ChartValueMode,
+} from "../../lib/chartUrlState";
 import type {
-  FullOwidViewPayload,
+  FullPrecomputedViewPayload,
   ViewPreviewItem,
 } from "../../types/catalog";
-import { OwidGalleryPreview } from "./OwidGalleryPreview";
+import { ChartGalleryPreview } from "./ChartGalleryPreview";
 
-export interface OwidChartCanvasProps {
-  payload: FullOwidViewPayload | null;
+export interface ChartCanvasProps {
+  payload: FullPrecomputedViewPayload | null;
   preview?: ViewPreviewItem | null;
   title: string;
-  filteredRows: ReadonlyArray<DisambiguatedOwidRow>;
+  filteredRows: ReadonlyArray<DisambiguatedChartRow>;
   timeSliceDomain: ReadonlyArray<string>;
   activeMetric: string;
-  mode: OwidValueMode;
+  mode: ChartValueMode;
   onSwitchToMap?: () => void;
 }
 
@@ -60,7 +60,7 @@ function buildDonutArc(
   ].join(" ");
 }
 
-export function OwidChartCanvas({
+export function ChartCanvas({
   payload,
   preview,
   title,
@@ -69,7 +69,7 @@ export function OwidChartCanvas({
   activeMetric,
   mode,
   onSwitchToMap,
-}: OwidChartCanvasProps) {
+}: ChartCanvasProps) {
   const [hoverTimeIdx, setHoverTimeIdx] = useState<number | null>(null);
   const [hoverItemIdx, setHoverItemIdx] = useState<number | null>(null);
   const [showAllBars, setShowAllBars] = useState(false);
@@ -83,14 +83,14 @@ export function OwidChartCanvas({
   const metricLabel = useMemo(
     () =>
       metricCol
-        ? formatOwidColumnLabelEs(metricCol)
+        ? formatChartColumnLabelEs(metricCol)
         : scrubLayer1TextEs(payload?.unit || activeMetric) || "Valor",
     [activeMetric, metricCol, payload?.unit]
   );
   const cleanUnit = scrubLayer1TextEs(payload?.unit || "");
 
   if (!payload) {
-    return <OwidGalleryPreview preview={preview} title={cleanTitle} />;
+    return <ChartGalleryPreview preview={preview} title={cleanTitle} />;
   }
 
   const kind = payload.chart_kind;
@@ -225,7 +225,7 @@ export function OwidChartCanvas({
         valText:
           mode === "relative"
             ? formatSignedPctEs(last.yVal)
-            : formatOwidNumberEs(last.yVal, true),
+            : formatChartNumberEs(last.yVal, true),
       };
     });
     endLabels.sort((a, b) => a.y - b.y);
@@ -269,7 +269,7 @@ export function OwidChartCanvas({
               const lbl =
                 mode === "relative"
                   ? formatSignedPctEs(yv)
-                  : formatOwidNumberEs(yv, true);
+                  : formatChartNumberEs(yv, true);
               return (
                 <g key={idx}>
                   <line
@@ -373,7 +373,7 @@ export function OwidChartCanvas({
                   y1={pTop}
                   x2={toX(hoverTimeIdx)}
                   y2={pBottom}
-                  stroke="#002147"
+                  stroke="#1d4e6e"
                   strokeWidth="1"
                   strokeDasharray="3,2"
                 />
@@ -413,7 +413,7 @@ export function OwidChartCanvas({
               const formatted =
                 mode === "relative"
                   ? formatSignedPctEs(hit.yVal)
-                  : `${formatOwidNumberEs(hit.rawVal)}${cleanUnit ? ` ${cleanUnit}` : ""}`;
+                  : `${formatChartNumberEs(hit.rawVal)}${cleanUnit ? ` ${cleanUnit}` : ""}`;
               return (
                 <span key={s.name} className="inline-flex items-center gap-1.5">
                   <span
@@ -447,7 +447,7 @@ export function OwidChartCanvas({
     const sizeField = payload.value_fields[3] || payload.value_fields[2] || null;
 
     const xCol = payload.columns.find((c) => c.name === xField);
-    const xLabel = xCol ? formatOwidColumnLabelEs(xCol) : xField;
+    const xLabel = xCol ? formatChartColumnLabelEs(xCol) : xField;
 
     const pts = filteredRows
       .map((d, idx) => {
@@ -539,7 +539,7 @@ export function OwidChartCanvas({
                     fontFamily="Lato, sans-serif"
                     className="tabular-nums"
                   >
-                    {formatOwidNumberEs(yv, true)}
+                    {formatChartNumberEs(yv, true)}
                   </text>
                 </g>
               );
@@ -558,7 +558,7 @@ export function OwidChartCanvas({
                   fontFamily="Lato, sans-serif"
                   className="tabular-nums"
                 >
-                  {formatOwidNumberEs(xv, true)}
+                  {formatChartNumberEs(xv, true)}
                 </text>
               );
             })}
@@ -568,7 +568,7 @@ export function OwidChartCanvas({
               textAnchor="middle"
               fontSize="11.5"
               fontWeight="700"
-              fill="#002147"
+              fill="#1d4e6e"
               fontFamily="Lato, sans-serif"
             >
               {xLabel}
@@ -589,16 +589,16 @@ export function OwidChartCanvas({
                   onPointerEnter={() => setHoverItemIdx(idx)}
                   onFocus={() => setHoverItemIdx(idx)}
                   tabIndex={0}
-                  aria-label={`${pt.label}: ${formatOwidNumberEs(pt.y)}`}
+                  aria-label={`${pt.label}: ${formatChartNumberEs(pt.y)}`}
                   className="cursor-pointer focus:outline-none"
                 >
                   <circle
                     cx={cx}
                     cy={cy}
                     r={radius}
-                    fill={isHighlighted ? "#b13507" : "#004ac6"}
+                    fill={isHighlighted ? "#b84a39" : "#1d4e6e"}
                     fillOpacity="0.76"
-                    stroke="#002147"
+                    stroke="#1d4e6e"
                     strokeWidth={isHighlighted ? "1.8" : "1"}
                   />
                   {showText && (
@@ -608,7 +608,7 @@ export function OwidChartCanvas({
                       textAnchor={cx > pRight - 140 ? "end" : "start"}
                       fontSize="11"
                       fontWeight="700"
-                      fill="#002147"
+                      fill="#1d4e6e"
                       fontFamily="Lato, sans-serif"
                     >
                       {pt.label}
@@ -626,13 +626,13 @@ export function OwidChartCanvas({
             <span>
               {metricLabel}:{" "}
               <strong className="text-[var(--dm-primary)]">
-                {formatOwidNumberEs(activePt.y)}
+                {formatChartNumberEs(activePt.y)}
               </strong>
             </span>
             <span>
               {xLabel}:{" "}
               <strong className="text-[var(--dm-primary)]">
-                {formatOwidNumberEs(activePt.x)}
+                {formatChartNumberEs(activePt.x)}
               </strong>
             </span>
           </div>
@@ -702,11 +702,11 @@ export function OwidChartCanvas({
             textAnchor="middle"
             fontSize="15"
             fontWeight="700"
-            fill="#002147"
+            fill="#1d4e6e"
             fontFamily="Lato, sans-serif"
             className="tabular-nums"
           >
-            {formatOwidNumberEs(total, true)}
+            {formatChartNumberEs(total, true)}
           </text>
 
           {slices.map((sl, idx) => {
@@ -732,11 +732,11 @@ export function OwidChartCanvas({
                   textAnchor="end"
                   fontSize="13"
                   fontWeight="700"
-                  fill="#002147"
+                  fill="#1d4e6e"
                   fontFamily="Lato, sans-serif"
                   className="tabular-nums"
                 >
-                  {formatOwidNumberEs(sl.value)} ({formatSharePctEs(pct)})
+                  {formatChartNumberEs(sl.value)} ({formatSharePctEs(pct)})
                 </text>
                 <line
                   x1="336"
@@ -829,13 +829,13 @@ export function OwidChartCanvas({
             const ry = 14 + idx * rowStep;
             const bw = Math.max(3, (Math.abs(item.val) / maxAbs) * Math.max(80, barMaxW));
             const barH = Math.max(12, rowStep - 8);
-            const barColor = item.val < 0 ? "#b13507" : "#004ac6";
+            const barColor = item.val < 0 ? "#b84a39" : "#1d4e6e";
             const formatted =
               mode === "relative"
                 ? item.relKind === "deviation"
                   ? formatSignedPctEs(item.val)
                   : formatSharePctEs(item.val)
-                : formatOwidNumberEs(item.val);
+                : formatChartNumberEs(item.val);
 
             return (
               <g key={item.key}>
@@ -862,7 +862,7 @@ export function OwidChartCanvas({
                   y={ry + barH * 0.76}
                   fontSize="11.5"
                   fontWeight="700"
-                  fill="#002147"
+                  fill="#1d4e6e"
                   fontFamily="Lato, sans-serif"
                   className="tabular-nums"
                 >

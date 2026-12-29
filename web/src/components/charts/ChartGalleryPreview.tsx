@@ -1,9 +1,9 @@
 import { scrubLayer1TextEs } from "../../lib/humanLabels";
-import { OWID_CHOROPLETH_RAMP, OWID_SERIES_PALETTE } from "../../lib/owidExport";
+import { OWID_CHOROPLETH_RAMP, OWID_SERIES_PALETTE } from "../../lib/chartExport";
 import {
-  formatOwidNumberEs,
+  formatChartNumberEs,
   resolveCanonicalTerritoryCode,
-} from "../../lib/owidUrlState";
+} from "../../lib/chartUrlState";
 import type {
   BoliviaDepartamentosGeo,
   OwidMapLevel,
@@ -11,7 +11,7 @@ import type {
   ViewPreviewItem,
 } from "../../types/catalog";
 
-export function describeOwidChartKindEs(
+export function describePrecomputedChartKindEs(
   chartKind?: ViewPreviewChartKind | null,
   mapLevel?: OwidMapLevel | null,
   isCross = false
@@ -38,7 +38,7 @@ export function describeOwidChartKindEs(
   }
 }
 
-export interface OwidGalleryPreviewProps {
+export interface ChartGalleryPreviewProps {
   preview?: ViewPreviewItem | null;
   title: string;
   departamentosGeo?: BoliviaDepartamentosGeo | null;
@@ -76,11 +76,11 @@ function polarArcPath(
   ].join(" ");
 }
 
-export function OwidGalleryPreview({
+export function ChartGalleryPreview({
   preview,
   title,
   departamentosGeo,
-}: OwidGalleryPreviewProps) {
+}: ChartGalleryPreviewProps) {
   const cleanTitle = scrubLayer1TextEs(title) || "Vista previa gráfica";
   const kind = preview?.chart_kind || "hbar";
 
@@ -119,7 +119,7 @@ export function OwidGalleryPreview({
       if (v === undefined || !Number.isFinite(v)) return "#eae7df";
       const ratio = Math.max(0, Math.min(0.9999, (v - minV) / span));
       const idx = Math.floor(ratio * OWID_CHOROPLETH_RAMP.length);
-      return OWID_CHOROPLETH_RAMP[idx] || "#004ac6";
+      return OWID_CHOROPLETH_RAMP[idx] || "#1d4e6e";
     };
 
     const rankedDepts = departamentosGeo.features
@@ -176,11 +176,11 @@ export function OwidGalleryPreview({
                   textAnchor="end"
                   fontSize="10.5"
                   fontWeight="700"
-                  fill="#002147"
+                  fill="#1d4e6e"
                   fontFamily="Lato, sans-serif"
                   className="tabular-nums"
                 >
-                  {formatOwidNumberEs(dept.val, true)}
+                  {formatChartNumberEs(dept.val, true)}
                 </text>
               </g>
             );
@@ -272,7 +272,7 @@ export function OwidGalleryPreview({
                   fontFamily="Lato, sans-serif"
                   className="tabular-nums"
                 >
-                  {formatOwidNumberEs(yVal, true)}
+                  {formatChartNumberEs(yVal, true)}
                 </text>
               </g>
             );
@@ -360,7 +360,7 @@ export function OwidGalleryPreview({
               >
                 {activeSeries.length > 1
                   ? lbl.name
-                  : formatOwidNumberEs(lbl.val, true)}
+                  : formatChartNumberEs(lbl.val, true)}
               </text>
             );
           })}
@@ -432,9 +432,9 @@ export function OwidGalleryPreview({
                   cx={cx}
                   cy={cy}
                   r={showLabel ? 4.5 : 3.2}
-                  fill="#004ac6"
+                  fill="#1d4e6e"
                   fillOpacity="0.78"
-                  stroke="#002147"
+                  stroke="#1d4e6e"
                   strokeWidth="0.9"
                 />
                 {showLabel && (
@@ -444,7 +444,7 @@ export function OwidGalleryPreview({
                     textAnchor={cx > 310 ? "end" : "start"}
                     fontSize="9.5"
                     fontWeight="600"
-                    fill="#002147"
+                    fill="#1d4e6e"
                     fontFamily="Lato, sans-serif"
                   >
                     {scrubLayer1TextEs(pt.label)}
@@ -515,13 +515,13 @@ export function OwidGalleryPreview({
                   textAnchor="end"
                   fontSize="10.5"
                   fontWeight="700"
-                  fill="#002147"
+                  fill="#1d4e6e"
                   fontFamily="Lato, sans-serif"
                   className="tabular-nums"
                 >
                   {Number.isFinite(sl.pct)
                     ? `${sl.pct.toLocaleString("es-BO", { maximumFractionDigits: 1 })}%`
-                    : formatOwidNumberEs(sl.value, true)}
+                    : formatChartNumberEs(sl.value, true)}
                 </text>
               </g>
             );
@@ -559,7 +559,7 @@ export function OwidGalleryPreview({
           {visibleBars.map((bar, idx) => {
             const cleanLbl = scrubLayer1TextEs(bar.label);
             const numVal = Number(bar.value) || 0;
-            const barColor = numVal < 0 ? "#b13507" : "#004ac6";
+            const barColor = numVal < 0 ? "#b84a39" : "#1d4e6e";
 
             if (hasLongLabel) {
               const baseY = 18 + idx * rowStep;
@@ -581,11 +581,11 @@ export function OwidGalleryPreview({
                     textAnchor="end"
                     fontSize="9.8"
                     fontWeight="700"
-                    fill="#002147"
+                    fill="#1d4e6e"
                     fontFamily="Lato, sans-serif"
                     className="tabular-nums"
                   >
-                    {formatOwidNumberEs(numVal, true)}
+                    {formatChartNumberEs(numVal, true)}
                   </text>
                   <rect
                     x={10}
@@ -630,11 +630,11 @@ export function OwidGalleryPreview({
                   y={ry + barH * 0.78}
                   fontSize="10"
                   fontWeight="700"
-                  fill="#002147"
+                  fill="#1d4e6e"
                   fontFamily="Lato, sans-serif"
                   className="tabular-nums"
                 >
-                  {formatOwidNumberEs(numVal, true)}
+                  {formatChartNumberEs(numVal, true)}
                 </text>
               </g>
             );
@@ -656,7 +656,7 @@ export function OwidGalleryPreview({
         <line x1="36" y1="164" x2="384" y2="164" stroke="#dcd9d0" strokeWidth="1" />
         <polyline
           fill="none"
-          stroke="#004ac6"
+          stroke="#1d4e6e"
           strokeWidth="2.2"
           points="46,142 124,116 206,124 288,82 374,56"
         />

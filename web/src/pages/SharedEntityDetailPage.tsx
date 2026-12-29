@@ -204,8 +204,8 @@ export function SharedEntityDetailPage({
 
   if (resolution.kind !== "shared_entity") {
     return (
-      <div className="owid-paper-sheet p-6 sm:p-8 space-y-4 min-w-0 overflow-hidden">
-        <div className="owid-kicker">Entidad no registrada</div>
+      <div className="editorial-sheet p-6 sm:p-8 space-y-4 min-w-0 overflow-hidden">
+        <div className="editorial-kicker">Entidad no registrada</div>
         <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] min-w-0 break-words [overflow-wrap:anywhere]">
           Entidad compartida no encontrada
         </h1>
@@ -311,8 +311,8 @@ export function SharedEntityDetailPage({
 
   if (loading && !bootstrapEntity && !situation && !previewRowMatch) {
     return (
-      <div className="owid-paper-sheet p-6 sm:p-8 space-y-2 min-w-0 overflow-hidden">
-        <div className="owid-kicker">{clsTitle}</div>
+      <div className="editorial-sheet p-6 sm:p-8 space-y-2 min-w-0 overflow-hidden">
+        <div className="editorial-kicker">{clsTitle}</div>
         <h1 className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] min-w-0 break-words [overflow-wrap:anywhere]">
           Cargando perfil de entidad…
         </h1>
@@ -332,8 +332,8 @@ export function SharedEntityDetailPage({
 
   if (!bootstrapEntity && !situation && !previewRowMatch) {
     return (
-      <div className="owid-paper-sheet p-6 sm:p-8 space-y-4 min-w-0 overflow-hidden">
-        <div className="owid-kicker">
+      <div className="editorial-sheet p-6 sm:p-8 space-y-4 min-w-0 overflow-hidden">
+        <div className="editorial-kicker">
           Código no encontrado en clasificador oficial
         </div>
         <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] min-w-0 break-words [overflow-wrap:anywhere]">
@@ -469,7 +469,7 @@ export function SharedEntityDetailPage({
   const encyclopedicLead = (() => {
     const coverageSentence =
       profile.counts.totalDatasets > 0
-        ? ` En el portal federado Datos Bolivia registra presencia en ${profile.counts.totalDatasets.toLocaleString("es-BO")} conjuntos de datos distribuidos en ${profile.counts.distinctBundles.toLocaleString("es-BO")} paquetes (${profile.counts.observedDatasets.toLocaleString("es-BO")} con cobertura observada verificada y ${profile.counts.declaredDatasets.toLocaleString("es-BO")} declarados en esquema)${profile.counts.totalOwidViews > 0 ? `, además de ${profile.counts.totalOwidViews.toLocaleString("es-BO")} gráficas interactivas precalculadas` : ""}.`
+        ? ` En el portal federado Datos Bolivia registra presencia en ${profile.counts.totalDatasets.toLocaleString("es-BO")} conjuntos de datos distribuidos en ${profile.counts.distinctBundles.toLocaleString("es-BO")} paquetes (${profile.counts.observedDatasets.toLocaleString("es-BO")} con cobertura observada verificada y ${profile.counts.declaredDatasets.toLocaleString("es-BO")} declarados en esquema)${profile.counts.totalChartViews > 0 ? `, además de ${profile.counts.totalChartViews.toLocaleString("es-BO")} gráficas interactivas precalculadas` : ""}.`
         : " Forma parte del padrón oficial de referencia para armonización e integración transversal entre paquetes del portal.";
 
     if (isDepartment) {
@@ -612,9 +612,9 @@ export function SharedEntityDetailPage({
 
       {/* Top 2-Column Encyclopedic Profile + Right-Rail Wikidata Entity Infobox */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-6 items-start min-w-0">
-        <article className="owid-paper-sheet p-5 sm:p-8 space-y-5 min-w-0">
+        <article className="editorial-sheet p-5 sm:p-8 space-y-5 min-w-0">
           <header className="space-y-2 pb-3.5 border-b border-[var(--dm-border)]">
-            <div className="owid-kicker inline-flex items-center gap-1.5">
+            <div className="editorial-kicker inline-flex items-center gap-1.5">
               {isInstitution ? (
                 <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
               ) : (
@@ -786,10 +786,10 @@ export function SharedEntityDetailPage({
         {/* Right-Rail Wikidata Shared Entity Infobox */}
         <aside
           aria-label="Ficha institucional de la entidad"
-          className="owid-paper-sheet @container p-4 sm:p-5 space-y-3 text-xs min-w-0"
+          className="editorial-sheet @container p-4 sm:p-5 space-y-3 text-xs min-w-0"
         >
           <div className="pb-2 border-b border-[var(--dm-border)] space-y-0.5">
-            <div className="owid-kicker">Ficha de entidad</div>
+            <div className="editorial-kicker">Ficha de entidad</div>
             <h2 className="font-editorial text-base font-semibold text-[var(--dm-primary)] m-0 break-words">
               {displayTitle}
             </h2>
@@ -959,7 +959,7 @@ export function SharedEntityDetailPage({
                 Gráficas asociadas
               </dt>
               <dd className="font-medium text-[var(--dm-text)] @[230px]:text-right m-0">
-                {profile.counts.totalOwidViews.toLocaleString("es-BO")} gráficas
+                {profile.counts.totalChartViews.toLocaleString("es-BO")} gráficas
               </dd>
             </div>
 
@@ -975,19 +975,19 @@ export function SharedEntityDetailPage({
 
       {/* Gallery of Precalculated OWID Charts Featuring This Entity */}
       <section
-        aria-labelledby="entity-owid-gallery-heading"
+        aria-labelledby="entity-charts-gallery-heading"
         className="space-y-4 min-w-0"
       >
         <div className="flex flex-wrap items-end justify-between gap-3 pb-1.5 border-b border-[var(--dm-border)]">
           <div>
-            <div className="owid-kicker">
+            <div className="editorial-kicker">
               Visualizaciones precalculadas donde participa esta entidad
             </div>
             <h2
-              id="entity-owid-gallery-heading"
+              id="entity-charts-gallery-heading"
               className="font-editorial text-xl font-semibold text-[var(--dm-primary)] mt-0.5 mb-0 tabular-nums"
             >
-              Gráficas interactivas asociadas ({profile.owidViews.length})
+              Gráficas interactivas asociadas ({profile.chartViews.length})
             </h2>
           </div>
           <Link
@@ -999,19 +999,19 @@ export function SharedEntityDetailPage({
           </Link>
         </div>
 
-        {profile.owidViews.length === 0 ? (
-          <div className="owid-paper-sheet p-5 text-xs text-[var(--dm-text-muted)]">
+        {profile.chartViews.length === 0 ? (
+          <div className="editorial-sheet p-5 text-xs text-[var(--dm-text-muted)]">
             No se registran gráficas precalculadas específicas para esta entidad
             en la versión actual del catálogo. Puedes consultar sus conjuntos de
             datos en la matriz inferior o cruzarlos en el Laboratorio SQL.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {profile.owidViews.map((view) => (
+            {profile.chartViews.map((view) => (
               <Link
                 key={view.node_key}
                 to={view.entity_deep_link}
-                className="group owid-grapher-frame hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between overflow-hidden min-w-0"
+                className="group editorial-chart-frame hover:border-[var(--dm-interactive)] transition-colors flex flex-col justify-between overflow-hidden min-w-0"
               >
                 <div className="p-4 sm:p-5 pb-3 space-y-1.5 min-w-0">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1053,11 +1053,11 @@ export function SharedEntityDetailPage({
       {/* Sortable Cross-Bundle Observed & Declared Dataset Coverage Matrix */}
       <section
         aria-labelledby="entity-coverage-matrix-heading"
-        className="owid-paper-sheet p-5 sm:p-6 space-y-4 min-w-0"
+        className="editorial-sheet p-5 sm:p-6 space-y-4 min-w-0"
       >
         <div className="flex flex-wrap items-end justify-between gap-3 pb-2 border-b border-[var(--dm-border)]">
           <div>
-            <div className="owid-kicker">
+            <div className="editorial-kicker">
               Cobertura transversal verificada entre paquetes
             </div>
             <h2

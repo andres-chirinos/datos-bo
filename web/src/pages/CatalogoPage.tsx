@@ -293,7 +293,7 @@ function MapaDeCrucesTab({ catalog }: { catalog: CoreCatalogData }) {
 
   if (loading) {
     return (
-      <div className="owid-paper-sheet p-6 text-sm text-[var(--dm-text-muted)]">
+      <div className="editorial-sheet p-6 text-sm text-[var(--dm-text-muted)]">
         Cargando mapa de cruces territoriales e institucionales...
       </div>
     );
@@ -302,10 +302,10 @@ function MapaDeCrucesTab({ catalog }: { catalog: CoreCatalogData }) {
   return (
     <div className="space-y-6">
       {entityClassifications.length > 0 && activeConcept && (
-        <section className="owid-paper-sheet p-4 sm:p-5 space-y-4">
+        <section className="editorial-sheet p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1 max-w-2xl">
-              <div className="owid-kicker">
+              <div className="editorial-kicker">
                 Cobertura transversal por departamento, municipio o institución
               </div>
               <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">
@@ -584,7 +584,7 @@ function MapaDeCrucesTab({ catalog }: { catalog: CoreCatalogData }) {
 
       <Suspense
         fallback={
-          <div className="owid-paper-sheet p-8 text-center text-sm text-[var(--dm-text-muted)]">
+          <div className="editorial-sheet p-8 text-center text-sm text-[var(--dm-text-muted)]">
             Cargando red visual de relaciones entre paquetes...
           </div>
         }
@@ -655,7 +655,7 @@ export function CatalogoPage({ catalog, searchEngine }: CatalogoPageProps) {
       <header className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-1">
-            <div className="owid-kicker">
+            <div className="editorial-kicker">
               Descubrimiento transversal de recursos públicos
             </div>
             <h1 className="font-editorial text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--dm-primary)]">

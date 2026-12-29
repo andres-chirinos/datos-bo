@@ -61,7 +61,7 @@ export function LeafletMap({ mapConfig, geojsonText, rows }: Props) {
             bounds.push(latlng);
             return L.circleMarker(latlng, {
               radius: 7,
-              fillColor: "#004ac6",
+              fillColor: "#1d4e6e",
               color: "#ffffff",
               weight: 2,
               opacity: 1,
@@ -93,7 +93,7 @@ export function LeafletMap({ mapConfig, geojsonText, rows }: Props) {
             bounds.push([lat, lon]);
             L.circleMarker([lat, lon], {
               radius: 6,
-              fillColor: "#004ac6",
+              fillColor: "#1d4e6e",
               color: "#ffffff",
               weight: 1.5,
               fillOpacity: 0.85,

@@ -6,41 +6,41 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as GraficasPageMod from "../pages/GraficasPage";
 import { GraficasPage } from "../pages/GraficasPage";
-import * as OwidViewDetailPageMod from "../pages/OwidViewDetailPage";
-import { OwidViewDetailPage } from "../pages/OwidViewDetailPage";
+import * as GraficaDetailPageMod from "../pages/GraficaDetailPage";
+import { GraficaDetailPage } from "../pages/GraficaDetailPage";
 import type { CoreCatalogData } from "../lib/catalogClient";
 import {
   buildDisambiguatedRows,
-  clampOwidTimeParam,
+  clampChartTimeParam,
   computeSafeCrossSectionalPctMap,
   computeSafeRelativeChangePct,
   extractOrderedTimeDomain,
-  formatOwidColumnLabelEs,
+  formatChartColumnLabelEs,
   formatSignedPctEs,
-  parseOwidEntitiesParam,
-  parseOwidModeParam,
-  parseOwidTabParam,
+  parseChartEntitiesParam,
+  parseChartModeParam,
+  parseChartTabParam,
   resolveCanonicalTerritoryCode,
-  serializeOwidEntitiesParam,
-  serializeOwidModeParam,
-  serializeOwidTabParam,
-  serializeOwidTimeParam,
-  type OwidEntityOption,
-} from "../lib/owidUrlState";
+  serializeChartEntitiesParam,
+  serializeChartModeParam,
+  serializeChartTabParam,
+  serializeChartTimeParam,
+  type ChartEntityOption,
+} from "../lib/chartUrlState";
 import {
   buildLayer1CleanReproducibleSnippets,
-  buildOwidCsv,
-  buildOwidMetadataJson,
+  buildChartCsv,
+  buildChartMetadataJson,
   buildStandaloneBakedSvg,
   encodeValidPngRgba,
   rasterizeSvgToPngBlob,
-} from "../lib/owidExport";
+} from "../lib/chartExport";
 import type {
   BoliviaDepartamentosGeo,
   BoliviaMunicipiosGeo,
   BundleSummaryRow,
   CatalogNodeRow,
-  FullOwidViewPayload,
+  FullPrecomputedViewPayload,
   OwidPrecomputedViewPack,
 } from "../types/catalog";
 
@@ -861,28 +861,28 @@ function currentProbeUrl(host: HTMLElement): string {
 
 describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Baseline Math", () => {
   it("parses bilingual inbound ?tab= and ?mode= aliases and serializes canonical Spanish outbound values", () => {
-    expect(parseOwidTabParam(null)).toBe("grafico");
-    expect(parseOwidTabParam("chart")).toBe("grafico");
-    expect(parseOwidTabParam("Gráfico")).toBe("grafico");
-    expect(parseOwidTabParam("map")).toBe("mapa");
-    expect(parseOwidTabParam("MAPA")).toBe("mapa");
-    expect(parseOwidTabParam("table")).toBe("tabla");
-    expect(parseOwidTabParam("sources")).toBe("fuentes");
-    expect(parseOwidTabParam("download")).toBe("descargar");
-    expect(parseOwidTabParam("bogus_tab_999")).toBe("grafico");
+    expect(parseChartTabParam(null)).toBe("grafico");
+    expect(parseChartTabParam("chart")).toBe("grafico");
+    expect(parseChartTabParam("Gráfico")).toBe("grafico");
+    expect(parseChartTabParam("map")).toBe("mapa");
+    expect(parseChartTabParam("MAPA")).toBe("mapa");
+    expect(parseChartTabParam("table")).toBe("tabla");
+    expect(parseChartTabParam("sources")).toBe("fuentes");
+    expect(parseChartTabParam("download")).toBe("descargar");
+    expect(parseChartTabParam("bogus_tab_999")).toBe("grafico");
 
-    expect(serializeOwidTabParam("grafico")).toBe("");
-    expect(serializeOwidTabParam("tabla")).toBe("tabla");
-    expect(serializeOwidTabParam("mapa")).toBe("mapa");
-    expect(serializeOwidTabParam("fuentes")).toBe("fuentes");
-    expect(serializeOwidTabParam("descargar")).toBe("descargar");
+    expect(serializeChartTabParam("grafico")).toBe("");
+    expect(serializeChartTabParam("tabla")).toBe("tabla");
+    expect(serializeChartTabParam("mapa")).toBe("mapa");
+    expect(serializeChartTabParam("fuentes")).toBe("fuentes");
+    expect(serializeChartTabParam("descargar")).toBe("descargar");
 
-    expect(parseOwidModeParam("relative")).toBe("relative");
-    expect(parseOwidModeParam("rel")).toBe("relative");
-    expect(parseOwidModeParam("porcentaje")).toBe("relative");
-    expect(parseOwidModeParam("unknown_mode")).toBe("absolute");
-    expect(serializeOwidModeParam("absolute")).toBe("");
-    expect(serializeOwidModeParam("relative")).toBe("relative");
+    expect(parseChartModeParam("relative")).toBe("relative");
+    expect(parseChartModeParam("rel")).toBe("relative");
+    expect(parseChartModeParam("porcentaje")).toBe("relative");
+    expect(parseChartModeParam("unknown_mode")).toBe("absolute");
+    expect(serializeChartModeParam("absolute")).toBe("");
+    expect(serializeChartModeParam("relative")).toBe("relative");
   });
 
   it("sorts temporal domains deterministically and clamps out-of-bounds or malformed ?time=1700..3050 without NaN", () => {
@@ -900,26 +900,26 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
       "2024-03-01",
     ]);
 
-    const clampedWide = clampOwidTimeParam("1700..3050", domain);
+    const clampedWide = clampChartTimeParam("1700..3050", domain);
     expect(clampedWide.startIdx).toBe(0);
     expect(clampedWide.endIdx).toBe(3);
     expect(clampedWide.startTime).toBe("2019-01-01");
     expect(clampedWide.endTime).toBe("2024-03-01");
 
-    const clampedMid = clampOwidTimeParam("2020..2022", domain);
+    const clampedMid = clampChartTimeParam("2020..2022", domain);
     expect(clampedMid.startTime).toBe("2020-12-01");
     expect(clampedMid.endTime).toBe("2022-06-01");
-    expect(serializeOwidTimeParam(clampedMid.startIdx, clampedMid.endIdx, domain)).toBe(
+    expect(serializeChartTimeParam(clampedMid.startIdx, clampedMid.endIdx, domain)).toBe(
       "2020-12-01..2022-06-01"
     );
 
-    const clampedBogus = clampOwidTimeParam("bogus..nan", domain);
+    const clampedBogus = clampChartTimeParam("bogus..nan", domain);
     expect(clampedBogus.startIdx).toBe(0);
     expect(clampedBogus.endIdx).toBe(3);
   });
 
   it("disambiguates composite entity rows (distrito x combustible) and parses comma/tilde ?entities= with invalid fallback", () => {
-    const ypfbPayload: FullOwidViewPayload = {
+    const ypfbPayload: FullPrecomputedViewPayload = {
       node_key: "oil-stations:views/despacho_mayorista_combustibles_ypfb",
       bundle_slug: "oil-stations",
       view_path: "views/despacho_mayorista_combustibles_ypfb",
@@ -956,7 +956,7 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
     expect(new Set(rows.map((r) => r.entityKey)).size).toBe(3);
 
     // Matching raw entity "Santa Cruz" selects both Gasolina and Diesel rows
-    const matchedSC = parseOwidEntitiesParam("Santa Cruz", entities);
+    const matchedSC = parseChartEntitiesParam("Santa Cruz", entities);
     expect(matchedSC).toEqual(["Santa Cruz · Gasolina", "Santa Cruz · Diesel"]);
 
     // Both `,` and `~` delimiters work, and completely invalid tokens fall back to `[]` (all active)
@@ -965,15 +965,15 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
       { key: "Potosí", label: "Potosí", rawEntity: "Potosí", rawCode: "05" },
       { key: "Santa Cruz", label: "Santa Cruz", rawEntity: "Santa Cruz", rawCode: "07" },
     ];
-    expect(parseOwidEntitiesParam("potosi~07", deptEntities)).toEqual([
+    expect(parseChartEntitiesParam("potosi~07", deptEntities)).toEqual([
       "Potosí",
       "Santa Cruz",
     ]);
-    expect(parseOwidEntitiesParam("La Paz,05", deptEntities)).toEqual([
+    expect(parseChartEntitiesParam("La Paz,05", deptEntities)).toEqual([
       "La Paz",
       "Potosí",
     ]);
-    expect(parseOwidEntitiesParam("INVALID_99", deptEntities)).toEqual([]);
+    expect(parseChartEntitiesParam("INVALID_99", deptEntities)).toEqual([]);
   });
 
   it("guards zero, negative, and null baselines against NaN% / Infinity% and resolves INE DPA codes accurately", () => {
@@ -1006,7 +1006,7 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
         REAL_MUNICIPIOS_GEO.features
       )
     ).toBe("020101");
-    expect(formatOwidColumnLabelEs({ name: "saldo_musd", label: "Saldo comercial musd" })).toBe(
+    expect(formatChartColumnLabelEs({ name: "saldo_musd", label: "Saldo comercial musd" })).toBe(
       "Saldo comercial (millones USD)"
     );
   });
@@ -1060,7 +1060,7 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
 
     // Verify CSV export also omits Object.prototype properties when a column is missing on a row
     expect(
-      buildOwidCsv([{ name: "constructor" }, { name: "valor" }], [{ valor: 42 }])
+      buildChartCsv([{ name: "constructor" }, { name: "valor" }], [{ valor: 42 }])
     ).toBe("constructor,valor\n,42");
 
     // Confirm genuine Bolivian department names still resolve cleanly via the Map lookup
@@ -1073,41 +1073,41 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
   });
 
   it("serializes ?entities= with ~ and round-trips comma-containing entity names alongside legacy comma-delimited URLs", () => {
-    const geoProtocolEntities: OwidEntityOption[] = [
+    const geoProtocolEntities: ChartEntityOption[] = [
       { key: "wfs", label: "wfs", rawEntity: "wfs", rawCode: "" },
       { key: "wms", label: "wms", rawEntity: "wms", rawCode: "" },
       { key: "wfs,wms", label: "wfs,wms", rawEntity: "wfs,wms", rawCode: "" },
     ];
 
     // Deselecting "wms" serializes with `~` and keeps both "wfs" and "wfs,wms" intact
-    const serNoWms = serializeOwidEntitiesParam(
+    const serNoWms = serializeChartEntitiesParam(
       ["wfs", "wfs,wms"],
       geoProtocolEntities
     );
     expect(serNoWms).toBe("wfs~wfs,wms");
-    expect(parseOwidEntitiesParam(serNoWms, geoProtocolEntities)).toEqual([
+    expect(parseChartEntitiesParam(serNoWms, geoProtocolEntities)).toEqual([
       "wfs",
       "wfs,wms",
     ]);
 
     // Selecting "wfs" and "wms" (excluding "wfs,wms") does NOT match "wfs,wms"
-    const serNoCombined = serializeOwidEntitiesParam(
+    const serNoCombined = serializeChartEntitiesParam(
       ["wfs", "wms"],
       geoProtocolEntities
     );
     expect(serNoCombined).toBe("wfs~wms");
-    expect(parseOwidEntitiesParam(serNoCombined, geoProtocolEntities)).toEqual([
+    expect(parseChartEntitiesParam(serNoCombined, geoProtocolEntities)).toEqual([
       "wfs",
       "wms",
     ]);
 
     // Selecting ONLY "wfs,wms" emits "wfs,wms" (no `~`) and round-trips back to ["wfs,wms"]!
-    const serOnlyCombined = serializeOwidEntitiesParam(
+    const serOnlyCombined = serializeChartEntitiesParam(
       ["wfs,wms"],
       geoProtocolEntities
     );
     expect(serOnlyCombined).toBe("wfs,wms");
-    expect(parseOwidEntitiesParam(serOnlyCombined, geoProtocolEntities)).toEqual([
+    expect(parseChartEntitiesParam(serOnlyCombined, geoProtocolEntities)).toEqual([
       "wfs,wms",
     ]);
 
@@ -1115,7 +1115,7 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
     const usfx =
       "Universidad Mayor, Real y Pontificia de San Francisco Xavier de Chuquisaca";
     const minTrabajo = "Ministerio de Trabajo, Empleo y Previsión Social";
-    const instEntities: OwidEntityOption[] = [
+    const instEntities: ChartEntityOption[] = [
       {
         key: "Universidad Mayor de San Andrés",
         label: "Universidad Mayor de San Andrés",
@@ -1132,31 +1132,31 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
       },
     ];
 
-    const serInst = serializeOwidEntitiesParam([usfx, minTrabajo], instEntities);
+    const serInst = serializeChartEntitiesParam([usfx, minTrabajo], instEntities);
     expect(serInst).toBe(`${usfx}~${minTrabajo}`);
-    expect(parseOwidEntitiesParam(serInst, instEntities)).toEqual([
+    expect(parseChartEntitiesParam(serInst, instEntities)).toEqual([
       usfx,
       minTrabajo,
     ]);
-    expect(parseOwidEntitiesParam(usfx, instEntities)).toEqual([usfx]);
+    expect(parseChartEntitiesParam(usfx, instEntities)).toEqual([usfx]);
     expect(
-      parseOwidEntitiesParam(
+      parseChartEntitiesParam(
         `Universidad Mayor de San Andrés,${usfx}`,
         instEntities
       )
     ).toEqual(["Universidad Mayor de San Andrés", usfx]);
 
     // Legacy comma-delimited department names & padded INE codes remain 100% backward compatible
-    const deptEntities: OwidEntityOption[] = [
+    const deptEntities: ChartEntityOption[] = [
       { key: "La Paz", label: "La Paz", rawEntity: "La Paz", rawCode: "02" },
       { key: "Cochabamba", label: "Cochabamba", rawEntity: "Cochabamba", rawCode: "03" },
       { key: "Santa Cruz", label: "Santa Cruz", rawEntity: "Santa Cruz", rawCode: "07" },
     ];
-    expect(parseOwidEntitiesParam("La Paz,Santa Cruz", deptEntities)).toEqual([
+    expect(parseChartEntitiesParam("La Paz,Santa Cruz", deptEntities)).toEqual([
       "La Paz",
       "Santa Cruz",
     ]);
-    expect(parseOwidEntitiesParam("02,07", deptEntities)).toEqual([
+    expect(parseChartEntitiesParam("02,07", deptEntities)).toEqual([
       "La Paz",
       "Santa Cruz",
     ]);
@@ -1181,7 +1181,7 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
       "SUCRE",
       "Sucre",
     ];
-    const collidingEntities: OwidEntityOption[] = collidingKeys.map((k) => ({
+    const collidingEntities: ChartEntityOption[] = collidingKeys.map((k) => ({
       key: k,
       label: k,
       rawEntity: k,
@@ -1193,8 +1193,8 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
     // 1. Every single-entity (1), pair (2), and deselect-one (N - 1) subset must round-trip 100% identically
     for (let i = 0; i < collidingKeys.length; i += 1) {
       const single = [collidingKeys[i]];
-      const singleParsed = parseOwidEntitiesParam(
-        serializeOwidEntitiesParam(single, collidingEntities),
+      const singleParsed = parseChartEntitiesParam(
+        serializeChartEntitiesParam(single, collidingEntities),
         collidingEntities
       );
       if (singleParsed.join("|") !== single.join("|")) {
@@ -1202,8 +1202,8 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
       }
 
       const deselectOne = collidingKeys.filter((_, idx) => idx !== i);
-      const deselectParsed = parseOwidEntitiesParam(
-        serializeOwidEntitiesParam(deselectOne, collidingEntities),
+      const deselectParsed = parseChartEntitiesParam(
+        serializeChartEntitiesParam(deselectOne, collidingEntities),
         collidingEntities
       );
       if (deselectParsed.join("|") !== deselectOne.join("|")) {
@@ -1214,8 +1214,8 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
 
       for (let j = i + 1; j < collidingKeys.length; j += 1) {
         const pair = [collidingKeys[i], collidingKeys[j]];
-        const pairParsed = parseOwidEntitiesParam(
-          serializeOwidEntitiesParam(pair, collidingEntities),
+        const pairParsed = parseChartEntitiesParam(
+          serializeChartEntitiesParam(pair, collidingEntities),
           collidingEntities
         );
         if (pairParsed.join("|") !== pair.join("|")) {
@@ -1228,14 +1228,14 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
     expect(roundTripFailures).toEqual([]);
 
     // 2. Folded and composite rawEntity fallbacks remain intact when 0 exact key/label matches exist
-    const accentOnlyEntities: OwidEntityOption[] = [
+    const accentOnlyEntities: ChartEntityOption[] = [
       { key: "La Paz", label: "La Paz", rawEntity: "La Paz", rawCode: "02" },
       { key: "Potosí", label: "Potosí", rawEntity: "Potosí", rawCode: "05" },
       { key: "Santa Cruz", label: "Santa Cruz", rawEntity: "Santa Cruz", rawCode: "07" },
     ];
-    expect(parseOwidEntitiesParam("potosi", accentOnlyEntities)).toEqual(["Potosí"]);
+    expect(parseChartEntitiesParam("potosi", accentOnlyEntities)).toEqual(["Potosí"]);
 
-    const compositeEntities: OwidEntityOption[] = [
+    const compositeEntities: ChartEntityOption[] = [
       {
         key: "Santa Cruz · Gasolina",
         label: "Santa Cruz · Gasolina",
@@ -1255,7 +1255,7 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
         rawCode: "",
       },
     ];
-    expect(parseOwidEntitiesParam("Santa Cruz", compositeEntities)).toEqual([
+    expect(parseChartEntitiesParam("Santa Cruz", compositeEntities)).toEqual([
       "Santa Cruz · Gasolina",
       "Santa Cruz · Diesel",
     ]);
@@ -1284,8 +1284,8 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
         const allKeys = entities.map((e) => e.key);
         for (let i = 0; i < allKeys.length; i += 1) {
           const single = [allKeys[i]];
-          const parsedSingle = parseOwidEntitiesParam(
-            serializeOwidEntitiesParam(single, entities),
+          const parsedSingle = parseChartEntitiesParam(
+            serializeChartEntitiesParam(single, entities),
             entities
           );
           totalCorpusRoundTrips += 1;
@@ -1294,8 +1294,8 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
           }
 
           const withoutOne = allKeys.filter((_, idx) => idx !== i);
-          const parsedWithoutOne = parseOwidEntitiesParam(
-            serializeOwidEntitiesParam(withoutOne, entities),
+          const parsedWithoutOne = parseChartEntitiesParam(
+            serializeChartEntitiesParam(withoutOne, entities),
             entities
           );
           totalCorpusRoundTrips += 1;
@@ -1314,7 +1314,7 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
     expect(corpusFailures).toEqual([]);
 
     // 4. Algorithmic O(|entities| + |uniqueTokens|) performance on 10,000+ char hostile query strings
-    const muni342: OwidEntityOption[] = REAL_MUNICIPIOS_GEO.features
+    const muni342: ChartEntityOption[] = REAL_MUNICIPIOS_GEO.features
       .slice(0, 342)
       .map((f) => ({
         key: f.nombre,
@@ -1330,13 +1330,13 @@ describe("M3 — owidUrlState.ts URL State, Clamping, Disambiguation & Zero-Base
     const uniqueComma38k = Array.from({ length: 5000 }, (_, i) => `tok${i}`).join(",");
 
     // Warm V8 JIT once before timing
-    parseOwidEntitiesParam("x~y", muni342);
+    parseChartEntitiesParam("x~y", muni342);
 
     const t0 = performance.now();
-    expect(parseOwidEntitiesParam(repeatedTilde10k, muni342)).toEqual([]);
-    expect(parseOwidEntitiesParam(uniqueTilde38k, muni342)).toEqual([]);
-    expect(parseOwidEntitiesParam(repeatedComma10k, muni342)).toEqual([]);
-    expect(parseOwidEntitiesParam(uniqueComma38k, muni342)).toEqual([]);
+    expect(parseChartEntitiesParam(repeatedTilde10k, muni342)).toEqual([]);
+    expect(parseChartEntitiesParam(uniqueTilde38k, muni342)).toEqual([]);
+    expect(parseChartEntitiesParam(repeatedComma10k, muni342)).toEqual([]);
+    expect(parseChartEntitiesParam(uniqueComma38k, muni342)).toEqual([]);
     const elapsedMs = performance.now() - t0;
     expect(elapsedMs).toBeLessThan(100);
   }, 20_000);
@@ -1349,8 +1349,8 @@ describe("M3 — owidExport.ts CSV, Metadata JSON, Baked Standalone SVG, RFC-208
     const bundle = catalog.bundles[0];
     const filteredSlice = payload.rows.slice(0, 24);
 
-    const fullCsv = buildOwidCsv(payload.columns, payload.rows);
-    const filtCsv = buildOwidCsv(payload.columns, filteredSlice);
+    const fullCsv = buildChartCsv(payload.columns, payload.rows);
+    const filtCsv = buildChartCsv(payload.columns, filteredSlice);
     const fullLines = fullCsv.split(/\r?\n/).filter(Boolean);
     const filtLines = filtCsv.split(/\r?\n/).filter(Boolean);
 
@@ -1360,7 +1360,7 @@ describe("M3 — owidExport.ts CSV, Metadata JSON, Baked Standalone SVG, RFC-208
     expect(fullLines.length).toBe(121);
     expect(filtLines.length).toBeLessThan(fullLines.length);
 
-    const metaRaw = buildOwidMetadataJson({
+    const metaRaw = buildChartMetadataJson({
       payload,
       bundle,
       canonicalPath: "/paquetes/bcb-semanal/views/evolucion_rin",
@@ -1493,7 +1493,7 @@ describe("M3 — GraficasPage (/graficas) Federated Bundles, Untruncated SVGs & 
 
     expect(host.querySelectorAll("h1").length).toBe(1);
     expect(host.querySelector("h1")?.textContent).toBe("Gráficas");
-    expect(host.querySelectorAll("article.owid-paper-sheet").length).toBe(6);
+    expect(host.querySelectorAll("article.editorial-sheet").length).toBe(6);
 
     // Anti-8-character truncation verification on SVG <text> nodes
     const allSvgText = Array.from(host.querySelectorAll("article svg text"))
@@ -1527,7 +1527,7 @@ describe("M3 — GraficasPage (/graficas) Federated Bundles, Untruncated SVGs & 
       pkgSelect.value = "obscd";
       pkgSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(host.querySelectorAll("article.owid-paper-sheet").length).toBe(1);
+    expect(host.querySelectorAll("article.editorial-sheet").length).toBe(1);
     expect(currentProbeUrl(host)).toContain("bundle=obscd");
 
     // Search with zero match shows Spanish empty state & `Limpiar filtros` restores all 6 cards
@@ -1543,7 +1543,7 @@ describe("M3 — GraficasPage (/graficas) Federated Bundles, Untruncated SVGs & 
       searchInput.dispatchEvent(new Event("input", { bubbles: true }));
       searchInput.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(host.querySelectorAll("article.owid-paper-sheet").length).toBe(0);
+    expect(host.querySelectorAll("article.editorial-sheet").length).toBe(0);
     expect(host.textContent).toMatch(/No se encontraron gráficas precalculadas/i);
 
     const resetBtn = Array.from(host.querySelectorAll("button")).find((b) =>
@@ -1553,11 +1553,11 @@ describe("M3 — GraficasPage (/graficas) Federated Bundles, Untruncated SVGs & 
     await act(async () => {
       resetBtn!.click();
     });
-    expect(host.querySelectorAll("article.owid-paper-sheet").length).toBe(6);
+    expect(host.querySelectorAll("article.editorial-sheet").length).toBe(6);
   }, 20_000);
 });
 
-describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, Choropleths, Table & Data Page", () => {
+describe("M3 — GraficaDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, Choropleths, Table & Data Page", () => {
   let requestedUrls: string[] = [];
 
   beforeEach(() => {
@@ -1601,9 +1601,9 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
     vi.restoreAllMocks();
   });
 
-  it("guards unknown view slugs BEFORE calling loadOwidView (0 404 fetches) and renders clean Spanish not-found view", async () => {
-    expect(OwidViewDetailPageMod.OwidViewDetailPage).toBe(OwidViewDetailPage);
-    expect(OwidViewDetailPageMod.default).toBe(OwidViewDetailPage);
+  it("guards unknown view slugs BEFORE calling loadPrecomputedView (0 404 fetches) and renders clean Spanish not-found view", async () => {
+    expect(GraficaDetailPageMod.GraficaDetailPage).toBe(GraficaDetailPage);
+    expect(GraficaDetailPageMod.default).toBe(GraficaDetailPage);
 
     const { catalog } = buildOwidTestFixtures();
     const host = await mountWithRouter(
@@ -1611,7 +1611,7 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
       <Routes>
         <Route
           path="/paquetes/:bundleSlug/views/*"
-          element={<OwidViewDetailPage catalog={catalog} />}
+          element={<GraficaDetailPage catalog={catalog} />}
         />
       </Routes>
     );
@@ -1631,7 +1631,7 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
       <Routes>
         <Route
           path="/paquetes/:bundleSlug/views/*"
-          element={<OwidViewDetailPage catalog={catalog} />}
+          element={<GraficaDetailPage catalog={catalog} />}
         />
       </Routes>
     );
@@ -1737,7 +1737,7 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
       <Routes>
         <Route
           path="/paquetes/:bundleSlug/views/*"
-          element={<OwidViewDetailPage catalog={catalog} />}
+          element={<GraficaDetailPage catalog={catalog} />}
         />
       </Routes>
     );
@@ -1810,7 +1810,7 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
       <Routes>
         <Route
           path="/paquetes/:bundleSlug/views/*"
-          element={<OwidViewDetailPage catalog={catalog} />}
+          element={<GraficaDetailPage catalog={catalog} />}
         />
       </Routes>
     );
@@ -1837,7 +1837,7 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
       <Routes>
         <Route
           path="/paquetes/:bundleSlug/views/*"
-          element={<OwidViewDetailPage catalog={catalog} />}
+          element={<GraficaDetailPage catalog={catalog} />}
         />
       </Routes>
     );
@@ -1985,7 +1985,7 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
       <Routes>
         <Route
           path="/paquetes/:bundleSlug/views/*"
-          element={<OwidViewDetailPage catalog={catalog} />}
+          element={<GraficaDetailPage catalog={catalog} />}
         />
       </Routes>
     );
@@ -2031,7 +2031,7 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
       <Routes>
         <Route
           path="/paquetes/:bundleSlug/views/*"
-          element={<OwidViewDetailPage catalog={catalog} />}
+          element={<GraficaDetailPage catalog={catalog} />}
         />
       </Routes>
     );
@@ -2112,7 +2112,7 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
         <Routes>
           <Route
             path="/paquetes/:bundleSlug/views/*"
-            element={<OwidViewDetailPage catalog={catalog} />}
+            element={<GraficaDetailPage catalog={catalog} />}
           />
         </Routes>
       );
@@ -2213,7 +2213,7 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
     }
   }, 20_000);
 
-  it("unchecks and re-checks case- and accent-colliding CNDC checkboxes (SANTA CRUZ, LA PAZ, Potosí) on OwidViewDetailPage without collateral deselection and narrows Filtered CSV", async () => {
+  it("unchecks and re-checks case- and accent-colliding CNDC checkboxes (SANTA CRUZ, LA PAZ, Potosí) on GraficaDetailPage without collateral deselection and narrows Filtered CSV", async () => {
     const { catalog, packsByBundle } = buildOwidTestFixtures();
 
     const realDespachoPack = JSON.parse(
@@ -2265,7 +2265,7 @@ describe("M3 — OwidViewDetailPage (/paquetes/:bundle/views/*) 5-Tab Grapher, C
       <Routes>
         <Route
           path="/paquetes/:bundleSlug/views/*"
-          element={<OwidViewDetailPage catalog={catalog} />}
+          element={<GraficaDetailPage catalog={catalog} />}
         />
       </Routes>
     );

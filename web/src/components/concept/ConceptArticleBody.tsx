@@ -13,12 +13,12 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { BookMarked, ExternalLink } from "lucide-react";
 import {
-  rewriteWikiMarkdownHref,
+  rewriteArticleMarkdownHref,
   scrubLayer1PreservingEdgesEs,
-  slugifyWikiHeadingId,
-  type PreparedWikiMarkdown,
-  type WikiLinkRewriteContext,
-} from "../../lib/markdownWiki";
+  slugifyArticleHeadingId,
+  type PreparedArticleMarkdown,
+  type ArticleLinkRewriteContext,
+} from "../../lib/markdownArticle";
 import { scrubLayer1TextEs } from "../../lib/humanLabels";
 import { FootnotePopoverCard, FootnotePopoverTrigger } from "./FootnotePopover";
 
@@ -59,19 +59,19 @@ function extractPlainHeadingText(node: ReactNode): string {
   return parts.join("").trim();
 }
 
-export interface WikipediaArticleBodyProps {
-  prepared: PreparedWikiMarkdown;
-  linkContext: WikiLinkRewriteContext;
+export interface ConceptArticleBodyProps {
+  prepared: PreparedArticleMarkdown;
+  linkContext: ArticleLinkRewriteContext;
   showBibliography?: boolean;
   emptyFallbackText?: string;
 }
 
-export function WikipediaArticleBody({
+export function ConceptArticleBody({
   prepared,
   linkContext,
   showBibliography = true,
   emptyFallbackText = "Este recurso forma parte del catálogo verificado del paquete y registra sus declaraciones técnicas en los cuadros inferiores.",
-}: WikipediaArticleBodyProps) {
+}: ConceptArticleBodyProps) {
   const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const [fallbackOpenPopoverId, setFallbackOpenPopoverId] = useState<string | null>(
     null
@@ -81,10 +81,10 @@ export function WikipediaArticleBody({
     setFallbackOpenPopoverId(null);
   }, [prepared.markdown]);
 
-  // Per-render slug deduplicator matching prepareWikiMarkdown's exact sequence
+  // Per-render slug deduplicator matching prepareArticleMarkdown's exact sequence
   const renderSeenSlugs = new Map<string, number>();
 
-  const enrichedLinkContext: WikiLinkRewriteContext = {
+  const enrichedLinkContext: ArticleLinkRewriteContext = {
     ...linkContext,
     knownHeadingIds: prepared.knownHeadingIds,
   };
@@ -102,7 +102,7 @@ export function WikipediaArticleBody({
               h1: ({ children }) => {
                 const clean =
                   scrubLayer1TextEs(extractPlainHeadingText(children)) || "Sección";
-                const id = slugifyWikiHeadingId(clean, renderSeenSlugs);
+                const id = slugifyArticleHeadingId(clean, renderSeenSlugs);
                 return (
                   <h2
                     id={id}
@@ -115,7 +115,7 @@ export function WikipediaArticleBody({
               h2: ({ children }) => {
                 const clean =
                   scrubLayer1TextEs(extractPlainHeadingText(children)) || "Sección";
-                const id = slugifyWikiHeadingId(clean, renderSeenSlugs);
+                const id = slugifyArticleHeadingId(clean, renderSeenSlugs);
                 return (
                   <h2
                     id={id}
@@ -128,7 +128,7 @@ export function WikipediaArticleBody({
               h3: ({ children }) => {
                 const clean =
                   scrubLayer1TextEs(extractPlainHeadingText(children)) || "Subsección";
-                const id = slugifyWikiHeadingId(clean, renderSeenSlugs);
+                const id = slugifyArticleHeadingId(clean, renderSeenSlugs);
                 return (
                   <h3
                     id={id}
@@ -211,7 +211,7 @@ export function WikipediaArticleBody({
                   <pre
                     data-layer="2"
                     tabIndex={0}
-                    className="my-3 p-3.5 rounded-[3px] border border-[#002147] bg-[#142030] text-[#f2f0e9] font-mono text-xs leading-relaxed overflow-x-auto max-w-full"
+                    className="my-3 p-3.5 rounded-[3px] border border-[#1d4e6e] bg-[#142030] text-[#f2f0e9] font-mono text-xs leading-relaxed overflow-x-auto max-w-full"
                   >
                     {children}
                   </pre>
@@ -248,7 +248,7 @@ export function WikipediaArticleBody({
                   }
                 }
 
-                const resolved = rewriteWikiMarkdownHref(href, enrichedLinkContext);
+                const resolved = rewriteArticleMarkdownHref(href, enrichedLinkContext);
                 if (resolved.isAnchor) {
                   return (
                     <a
@@ -293,7 +293,7 @@ export function WikipediaArticleBody({
                     </span>
                   );
                 }
-                const resolved = rewriteWikiMarkdownHref(src, enrichedLinkContext);
+                const resolved = rewriteArticleMarkdownHref(src, enrichedLinkContext);
                 if (resolved.isExternal) {
                   return (
                     <a

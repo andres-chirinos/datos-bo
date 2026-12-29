@@ -30,7 +30,7 @@ import {
 import {
   normalizeExternalHref,
   normalizeUrlDisplayText,
-} from "../../lib/markdownWiki";
+} from "../../lib/markdownArticle";
 import { buildCanonicalNodePathFromKey } from "../../lib/routing";
 import { foldSpanish } from "../../lib/searchEngine";
 import { isSafeHttpsUrl } from "../../lib/urlSafety";
@@ -43,11 +43,11 @@ import type {
   WikidataStatement,
 } from "../../types/catalog";
 
-export type WikidataBoxNumber = 1 | 2 | 3 | 4;
+export type MetadataBoxNumber = 1 | 2 | 3 | 4;
 
-const BOX_NUMBERS: readonly WikidataBoxNumber[] = [1, 2, 3, 4];
+const BOX_NUMBERS: readonly MetadataBoxNumber[] = [1, 2, 3, 4];
 
-export const WIKIDATA_BOX_TITLES: Readonly<Record<WikidataBoxNumber, string>> = {
+export const METADATA_BOX_TITLES: Readonly<Record<MetadataBoxNumber, string>> = {
   1: "1. Identificadores y equivalencias semánticas",
   2: "2. Descargas, distribuciones y verificación SHA-256",
   3: "3. Diccionario de variables y contratos",
@@ -59,10 +59,10 @@ const ES_BO_COLLATOR = new Intl.Collator("es-BO", {
   sensitivity: "base",
 });
 
-export function computeDefaultWikidataOpenBox(
+export function computeDefaultMetadataOpenBox(
   okfType: string | null | undefined,
   doc: DocItem | null
-): WikidataBoxNumber {
+): MetadataBoxNumber {
   const cleanType = (okfType || "").trim();
 
   const hasVars =
@@ -395,7 +395,7 @@ function WikidataStatementRows({ statements, nodesByKey }: StatementListProps) {
 type VariableSortColumn = "field_name" | "field_type" | "required" | "title";
 type VariableSortDir = "ascending" | "descending";
 
-export interface WikidataStatementBoxesProps {
+export interface StructuredMetadataBoxesProps {
   node: CatalogNodeRow;
   bundle: BundleSummaryRow;
   doc: DocItem | null;
@@ -403,22 +403,22 @@ export interface WikidataStatementBoxesProps {
   attributions?: readonly DeclaredAttribution[];
 }
 
-export function WikidataStatementBoxes({
+export function StructuredMetadataBoxes({
   node,
   bundle,
   doc,
   nodesByKey,
   attributions = [],
-}: WikidataStatementBoxesProps) {
+}: StructuredMetadataBoxesProps) {
   const baseId = useId();
   const userToggledRef = useRef(false);
   const lastNodeKeyRef = useRef(node.node_key);
 
-  const [openBoxes, setOpenBoxes] = useState<Set<WikidataBoxNumber>>(
-    () => new Set([computeDefaultWikidataOpenBox(node.okf_type, doc)])
+  const [openBoxes, setOpenBoxes] = useState<Set<MetadataBoxNumber>>(
+    () => new Set([computeDefaultMetadataOpenBox(node.okf_type, doc)])
   );
 
-  const panelRefs = useRef<Record<WikidataBoxNumber, HTMLDivElement | null>>({
+  const panelRefs = useRef<Record<MetadataBoxNumber, HTMLDivElement | null>>({
     1: null,
     2: null,
     3: null,
@@ -432,13 +432,13 @@ export function WikidataStatementBoxes({
       lastNodeKeyRef.current = node.node_key;
       userToggledRef.current = false;
       setOpenBoxes(
-        new Set([computeDefaultWikidataOpenBox(node.okf_type, doc)])
+        new Set([computeDefaultMetadataOpenBox(node.okf_type, doc)])
       );
       return;
     }
     if (!userToggledRef.current && doc) {
       setOpenBoxes(
-        new Set([computeDefaultWikidataOpenBox(node.okf_type, doc)])
+        new Set([computeDefaultMetadataOpenBox(node.okf_type, doc)])
       );
     }
   }, [doc, node.node_key, node.okf_type]);
@@ -471,7 +471,7 @@ export function WikidataStatementBoxes({
     };
   }, [openBoxes]);
 
-  const toggleBox = (boxNum: WikidataBoxNumber) => {
+  const toggleBox = (boxNum: MetadataBoxNumber) => {
     userToggledRef.current = true;
     setOpenBoxes((prev) => {
       const next = new Set(prev);
@@ -632,7 +632,7 @@ export function WikidataStatementBoxes({
     return items;
   }, [doc?.distributions, doc?.observed_profile?.distributions]);
 
-  const boxCounts: Record<WikidataBoxNumber, string> = {
+  const boxCounts: Record<MetadataBoxNumber, string> = {
     1: `${
       semanticStatements.length +
       (doc?.inline_crosswalk_warnings?.length ?? 0) +
@@ -671,7 +671,7 @@ export function WikidataStatementBoxes({
     >
       <div className="flex flex-wrap items-end justify-between gap-2 pb-1.5 border-b border-[var(--dm-border)]">
         <div>
-          <div className="owid-kicker">
+          <div className="editorial-kicker">
             Capa técnica verificable · Declaraciones estructuradas
           </div>
           <h2
@@ -690,14 +690,14 @@ export function WikidataStatementBoxes({
         const isOpen = openBoxes.has(boxNum);
         const btnId = `${baseId}-wikidata-btn-${boxNum}`;
         const panelId = `${baseId}-wikidata-panel-${boxNum}`;
-        const boxTitle = WIKIDATA_BOX_TITLES[boxNum];
+        const boxTitle = METADATA_BOX_TITLES[boxNum];
 
         return (
           <section
             key={boxNum}
             data-layer="2"
             data-wikidata-box={String(boxNum)}
-            className="owid-paper-sheet overflow-hidden min-w-0"
+            className="editorial-sheet overflow-hidden min-w-0"
           >
             <h2 className="m-0 text-sm sm:text-base font-semibold text-[var(--dm-primary)]">
               <button

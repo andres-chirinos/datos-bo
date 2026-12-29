@@ -3,22 +3,22 @@ import { foldSpanish } from "./searchEngine";
 import type {
   BoliviaDepartmentFeature,
   BoliviaMunicipalityFeature,
-  FullOwidViewPayload,
+  FullPrecomputedViewPayload,
   OwidMapLevel,
-  OwidViewColumn,
+  PrecomputedViewColumn,
 } from "../types/catalog";
 
-export type OwidTabKey =
+export type ChartTabKey =
   | "grafico"
   | "mapa"
   | "tabla"
   | "fuentes"
   | "descargar";
 
-export type OwidValueMode = "absolute" | "relative";
+export type ChartValueMode = "absolute" | "relative";
 
-export const OWID_TABS: ReadonlyArray<{
-  key: OwidTabKey;
+export const CHART_TABS: ReadonlyArray<{
+  key: ChartTabKey;
   label: string;
 }> = [
   { key: "grafico", label: "Gráfico" },
@@ -38,7 +38,7 @@ export interface SortableTimeKey {
   granularity: "year" | "month" | "day" | "numeric";
 }
 
-export interface ClampedOwidTimeState {
+export interface ClampedChartTimeState {
   startIdx: number;
   endIdx: number;
   startTime: string | null;
@@ -47,7 +47,7 @@ export interface ClampedOwidTimeState {
   mapPeriod: string | null;
 }
 
-export interface OwidEntityOption {
+export interface ChartEntityOption {
   /** Disambiguated display label (e.g. "Santa Cruz" or "Santa Cruz · Gasolina") */
   key: string;
   label: string;
@@ -55,7 +55,7 @@ export interface OwidEntityOption {
   rawCode: string;
 }
 
-export interface DisambiguatedOwidRow {
+export interface DisambiguatedChartRow {
   row: Record<string, string | number | null>;
   rowIndex: number;
   entityKey: string;
@@ -77,7 +77,7 @@ function getOwnRowValue(
  * Parses inbound `?tab=` supporting both Spanish canonical names and English aliases.
  * Any unknown or malformed value safely clamps to `"grafico"`.
  */
-export function parseOwidTabParam(rawTab: string | null | undefined): OwidTabKey {
+export function parseChartTabParam(rawTab: string | null | undefined): ChartTabKey {
   const folded = foldSpanish(String(rawTab ?? "").trim());
   switch (folded) {
     case "grafico":
@@ -109,7 +109,7 @@ export function parseOwidTabParam(rawTab: string | null | undefined): OwidTabKey
 /**
  * Serializes outbound `?tab=` to Spanish canonical values (`""` when default `"grafico"`).
  */
-export function serializeOwidTabParam(tab: OwidTabKey): string {
+export function serializeChartTabParam(tab: ChartTabKey): string {
   return tab === "grafico" ? "" : tab;
 }
 
@@ -117,7 +117,7 @@ export function serializeOwidTabParam(tab: OwidTabKey): string {
  * Parses inbound `?mode=` supporting Spanish & English aliases.
  * Unknown values clamp safely to `"absolute"`.
  */
-export function parseOwidModeParam(rawMode: string | null | undefined): OwidValueMode {
+export function parseChartModeParam(rawMode: string | null | undefined): ChartValueMode {
   const folded = foldSpanish(String(rawMode ?? "").trim());
   switch (folded) {
     case "relative":
@@ -140,7 +140,7 @@ export function parseOwidModeParam(rawMode: string | null | undefined): OwidValu
 /**
  * Serializes outbound `?mode=` (`"relative"` when active, `""` when default `"absolute"`).
  */
-export function serializeOwidModeParam(mode: OwidValueMode): string {
+export function serializeChartModeParam(mode: ChartValueMode): string {
   return mode === "relative" ? "relative" : "";
 }
 
@@ -321,10 +321,10 @@ function clampEndTokenToIndex(
  * Clamps arbitrary or malformed `?time=` values (e.g. `1700..3050`, `2015..2020`, `2020`, `bogus`)
  * onto `[0, timeDomain.length - 1]` with zero NaN or empty-domain errors.
  */
-export function clampOwidTimeParam(
+export function clampChartTimeParam(
   rawTimeParam: string | null | undefined,
   timeDomain: ReadonlyArray<string>
-): ClampedOwidTimeState {
+): ClampedChartTimeState {
   const n = timeDomain.length;
   if (n === 0) {
     return {
@@ -421,7 +421,7 @@ export function clampOwidTimeParam(
   };
 }
 
-export function serializeOwidTimeParam(
+export function serializeChartTimeParam(
   startIdx: number,
   endIdx: number,
   timeDomain: ReadonlyArray<string>
@@ -440,10 +440,10 @@ export function serializeOwidTimeParam(
  * preventing duplicate React keys while preserving primary entity & INE code matching.
  */
 export function buildDisambiguatedRows(
-  payload: FullOwidViewPayload | null
+  payload: FullPrecomputedViewPayload | null
 ): {
-  rows: DisambiguatedOwidRow[];
-  entities: OwidEntityOption[];
+  rows: DisambiguatedChartRow[];
+  entities: ChartEntityOption[];
 } {
   if (!payload || !Array.isArray(payload.rows)) {
     return { rows: [], entities: [] };
@@ -502,8 +502,8 @@ export function buildDisambiguatedRows(
     }
   }
 
-  const entityMap = new Map<string, OwidEntityOption>();
-  const disambiguated: DisambiguatedOwidRow[] = payload.rows.map((row, rowIndex) => {
+  const entityMap = new Map<string, ChartEntityOption>();
+  const disambiguated: DisambiguatedChartRow[] = payload.rows.map((row, rowIndex) => {
     const rawEntity = entityField
       ? scrubLayer1TextEs(String(getOwnRowValue(row, entityField) ?? "").trim())
       : "";
@@ -570,7 +570,7 @@ function normalizeCommaFoldedToken(raw: string): string {
 }
 
 interface EntityLookupTables {
-  uniqueEntities: OwidEntityOption[];
+  uniqueEntities: ChartEntityOption[];
   strictExactMap: Map<string, string[]>;
   commaSpacedExactMap: Map<string, string[]>;
   foldedMap: Map<string, string[]>;
@@ -594,9 +594,9 @@ function pushEntityBucketHit(
 }
 
 function buildEntityLookupTables(
-  availableEntities: ReadonlyArray<OwidEntityOption>
+  availableEntities: ReadonlyArray<ChartEntityOption>
 ): EntityLookupTables {
-  const uniqueEntities: OwidEntityOption[] = [];
+  const uniqueEntities: ChartEntityOption[] = [];
   const strictExactMap = new Map<string, string[]>();
   const commaSpacedExactMap = new Map<string, string[]>();
   const foldedMap = new Map<string, string[]>();
@@ -758,9 +758,9 @@ function resolveRawTokensToEntityKeys(
  * accent-folded/composite/INE-code queries, and legacy comma-delimited URLs.
  * Falls back to `[]` (all active) when `0` tokens match or all available entities match.
  */
-export function parseOwidEntitiesParam(
+export function parseChartEntitiesParam(
   rawEntitiesParam: string | null | undefined,
-  availableEntities: ReadonlyArray<OwidEntityOption>
+  availableEntities: ReadonlyArray<ChartEntityOption>
 ): string[] {
   const trimmed = String(rawEntitiesParam ?? "").trim();
   if (!trimmed || availableEntities.length === 0) return [];
@@ -938,9 +938,9 @@ export function parseOwidEntitiesParam(
   return matchedKeys;
 }
 
-export function serializeOwidEntitiesParam(
+export function serializeChartEntitiesParam(
   selectedKeys: ReadonlyArray<string>,
-  availableEntities: ReadonlyArray<OwidEntityOption>
+  availableEntities: ReadonlyArray<ChartEntityOption>
 ): string {
   if (
     selectedKeys.length === 0 ||
@@ -1037,7 +1037,7 @@ export function formatSharePctEs(pct: number | null | undefined): string {
   })}%`;
 }
 
-export function formatOwidNumberEs(
+export function formatChartNumberEs(
   val: number | string | null | undefined,
   compact = false
 ): string {
@@ -1073,7 +1073,7 @@ export function formatOwidNumberEs(
   });
 }
 
-export function formatOwidColumnLabelEs(col: Pick<OwidViewColumn, "name" | "label">): string {
+export function formatChartColumnLabelEs(col: Pick<PrecomputedViewColumn, "name" | "label">): string {
   let clean = scrubLayer1TextEs(col.label || col.name);
   if (!clean) clean = col.name;
 

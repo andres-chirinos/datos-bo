@@ -610,7 +610,7 @@ export interface DepartmentChildMunicipality {
 export interface CrossBundleEntityProfile {
   resolvedCode: string;
   datasets: SharedEntityMatrixRow[];
-  owidViews: SharedEntityOwidViewCard[];
+  chartViews: SharedEntityOwidViewCard[];
   childMunicipalities: DepartmentChildMunicipality[];
   publishedBundles: BundleSummaryRow[];
   counts: {
@@ -619,7 +619,7 @@ export interface CrossBundleEntityProfile {
     totalDatasets: number;
     totalObservedRows: number;
     distinctBundles: number;
-    totalOwidViews: number;
+    totalChartViews: number;
   };
 }
 
@@ -996,7 +996,7 @@ export function buildCrossBundleEntityProfile(
     }
   }
 
-  const owidViews: SharedEntityOwidViewCard[] = [];
+  const chartViews: SharedEntityOwidViewCard[] = [];
   for (const vk of candidateViewKeys) {
     const viewNode = nodesByKey.get(vk);
     const preview = Object.hasOwn(previewMap, vk) ? previewMap[vk] : undefined;
@@ -1029,7 +1029,7 @@ export function buildCrossBundleEntityProfile(
         vk.includes("cruce_")
     );
 
-    owidViews.push({
+    chartViews.push({
       node_key: vk,
       bundle_slug: viewBundleSlug,
       bundle_title: scrubLayer1TextEs(viewBundle?.title) || viewBundleSlug,
@@ -1044,7 +1044,7 @@ export function buildCrossBundleEntityProfile(
     });
   }
 
-  owidViews.sort((a, b) => {
+  chartViews.sort((a, b) => {
     if (a.is_exact_level_match !== b.is_exact_level_match) {
       return a.is_exact_level_match ? -1 : 1;
     }
@@ -1072,7 +1072,7 @@ export function buildCrossBundleEntityProfile(
   return {
     resolvedCode,
     datasets,
-    owidViews,
+    chartViews,
     childMunicipalities,
     publishedBundles,
     counts: {
@@ -1081,7 +1081,7 @@ export function buildCrossBundleEntityProfile(
       totalDatasets: datasets.length,
       totalObservedRows,
       distinctBundles,
-      totalOwidViews: owidViews.length,
+      totalChartViews: chartViews.length,
     },
   };
 }

@@ -1388,8 +1388,8 @@ describe("F13 — Omnibox ⌘K (<dialog closedby='any'>), Shared Entities & FORC
     const openSection = drawerEl.querySelector('section[data-citation="true"]')!;
     expect(openSection).not.toBeNull();
     expect(openSection.getAttribute("aria-label")).toContain("Citar este recurso");
-    // Inside the single outer .owid-paper-sheet div, there are ZERO nested inner divs
-    const drawerSheet = openSection.querySelector(":scope > div.owid-paper-sheet")!;
+    // Inside the single outer .editorial-sheet div, there are ZERO nested inner divs
+    const drawerSheet = openSection.querySelector(":scope > div.editorial-sheet")!;
     expect(drawerSheet).not.toBeNull();
     expect(drawerSheet.querySelectorAll("div").length).toBe(0);
 
@@ -1596,7 +1596,7 @@ describe("F13 — Omnibox ⌘K (<dialog closedby='any'>), Shared Entities & FORC
     );
     expect(docContainer.textContent).toContain("Copiar MCP");
     expect(docContainer.textContent).toContain("4. Conectores MCP e IA");
-    expect(docContainer.querySelectorAll("section article.owid-paper-sheet").length).toBeGreaterThanOrEqual(3);
+    expect(docContainer.querySelectorAll("section article.editorial-sheet").length).toBeGreaterThanOrEqual(3);
 
     // 4. VariablesPage marks physical variable schema container with data-layer="2"
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
@@ -1708,9 +1708,9 @@ describe("F13 — Omnibox ⌘K (<dialog closedby='any'>), Shared Entities & FORC
     const appContainer = mountElement(<App />);
     const bootHeader = appContainer.querySelector("header");
     expect(bootHeader).not.toBeNull();
-    expect(bootHeader?.className).toContain("bg-[var(--dm-primary)]");
-    expect(bootHeader?.className).toContain("border-b-2");
-    expect(bootHeader?.className).toContain("border-[var(--dm-accent)]");
+    expect(bootHeader?.className).toContain("bg-[#fafaf8]/95");
+    expect(bootHeader?.className).toContain("border-b");
+    expect(bootHeader?.className).toContain("border-[var(--dm-border)]");
 
     const bootNavLinks = Array.from(appContainer.querySelectorAll("header nav a")).map((a) =>
       a.textContent?.trim()
@@ -1719,7 +1719,7 @@ describe("F13 — Omnibox ⌘K (<dialog closedby='any'>), Shared Entities & FORC
     expect(appContainer.querySelectorAll("h1").length).toBe(1);
     expect(appContainer.querySelector("h1")?.textContent?.trim()).toBe("Datos Bolivia");
     expect(appContainer.querySelectorAll("main section").length).toBe(4);
-    expect(appContainer.querySelectorAll("main article.owid-paper-sheet").length).toBe(4);
+    expect(appContainer.querySelectorAll("main article.editorial-sheet").length).toBe(4);
     expect(appContainer.textContent || "").not.toMatch(FORBIDDEN_LAYER1_REGEX);
 
     // Release pending catalog fetch and verify seamless transition to hydrated HomePage
@@ -1741,7 +1741,7 @@ describe("F13 — Omnibox ⌘K (<dialog closedby='any'>), Shared Entities & FORC
       </MemoryRouter>
     );
     expect(tablerosBoot.querySelector("h1")?.textContent?.trim()).toBe("Tableros del entorno");
-    expect(tablerosBoot.querySelectorAll("main article.owid-paper-sheet").length).toBe(1);
+    expect(tablerosBoot.querySelectorAll("main article.editorial-sheet").length).toBe(1);
   });
 
   it("renders semantic <article> surface cards across all 4 tabs of DocumentacionPage", () => {
@@ -1772,12 +1772,12 @@ describe("F13 — Omnibox ⌘K (<dialog closedby='any'>), Shared Entities & FORC
           <DocumentacionPage catalog={catalog} />
         </MemoryRouter>
       );
-      expect(container.querySelector("header.owid-paper-sheet h1")?.textContent?.trim()).toBe(
+      expect(container.querySelector("header.editorial-sheet h1")?.textContent?.trim()).toBe(
         "Documentación"
       );
       const articles = container.querySelectorAll("section article");
       expect(articles.length).toBeGreaterThanOrEqual(item.minArticles);
-      expect(container.querySelectorAll("section article.owid-paper-sheet").length).toBeGreaterThanOrEqual(1);
+      expect(container.querySelectorAll("section article.editorial-sheet").length).toBeGreaterThanOrEqual(1);
       expect(container.textContent).toContain(item.expectedText);
     }
   });

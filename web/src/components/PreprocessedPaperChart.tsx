@@ -1,13 +1,13 @@
 import { useId, useState } from "react";
 import type { ViewPreviewChartKind, ViewPreviewItem } from "../types/catalog";
 
-const OWID_PALETTE = [
-  "#004ac6", // Cobalt interactive
-  "#b13507", // Terracotta accent
+const CHART_PALETTE = [
+  "#1d4e6e", // Cobalt interactive
+  "#b84a39", // Terracotta accent
   "#2c8465", // Deep emerald
   "#c88a04", // Ochre gold
   "#6d3e91", // Plum ink
-  "#002147", // Navy primary
+  "#1d4e6e", // Navy primary
 ];
 
 // Simplified geodetic outline of Bolivia [lon, lat] (clockwise from NW Bolpebra)
@@ -182,7 +182,7 @@ function TimeSeriesChart({
       name: s.name,
       y: yAt(lastPt.y),
       val: lastPt.y,
-      color: filledArea ? "#b13507" : OWID_PALETTE[sIdx % OWID_PALETTE.length],
+      color: filledArea ? "#b84a39" : CHART_PALETTE[sIdx % CHART_PALETTE.length],
     };
   });
   const sortedLabels = [...rawEndLabels].sort((a, b) => a.y - b.y);
@@ -224,7 +224,7 @@ function TimeSeriesChart({
                   name: s.name,
                   y: match.y,
                   pos: xIndex.get(match.x) ?? hoverIdx!,
-                  color: filledArea ? "#b13507" : OWID_PALETTE[sIdx % OWID_PALETTE.length],
+                  color: filledArea ? "#b84a39" : CHART_PALETTE[sIdx % CHART_PALETTE.length],
                 }
               : null;
           })
@@ -260,8 +260,8 @@ function TimeSeriesChart({
         {filledArea && (
           <defs>
             <linearGradient id={`area-grad-${gradId}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#b13507" stopOpacity="0.26" />
-              <stop offset="100%" stopColor="#b13507" stopOpacity="0.02" />
+              <stop offset="0%" stopColor="#b84a39" stopOpacity="0.26" />
+              <stop offset="100%" stopColor="#b84a39" stopOpacity="0.02" />
             </linearGradient>
           </defs>
         )}
@@ -305,7 +305,7 @@ function TimeSeriesChart({
 
         {/* Series curves */}
         {nonEmptySeries.map((s, sIdx) => {
-          const color = filledArea ? "#b13507" : OWID_PALETTE[sIdx % OWID_PALETTE.length];
+          const color = filledArea ? "#b84a39" : CHART_PALETTE[sIdx % CHART_PALETTE.length];
           const pts = s.points.map((p) => {
             const pos = xIndex.get(p.x) ?? 0;
             return { x: xAt(pos), y: yAt(p.y) };
@@ -362,7 +362,7 @@ function TimeSeriesChart({
           const lastPt = nonEmptySeries[0].points[nonEmptySeries[0].points.length - 1];
           const lx = xAt(xIndex.get(lastPt.x) ?? xDenom);
           const ly = yAt(lastPt.y);
-          const color = filledArea ? "#b13507" : OWID_PALETTE[0];
+          const color = filledArea ? "#b84a39" : CHART_PALETTE[0];
           return (
             <text
               x={lx + 5}
@@ -388,7 +388,7 @@ function TimeSeriesChart({
               y1={padT}
               x2={xAt(hoverIdx)}
               y2={padT + plotH}
-              stroke="#002147"
+              stroke="#1d4e6e"
               strokeWidth="0.9"
               strokeDasharray="2 2"
               opacity="0.55"
@@ -442,7 +442,7 @@ function TimeSeriesChart({
                 <span key={s.name} className="inline-flex items-center gap-1 truncate">
                   <span
                     className="inline-block w-2.5 h-0.5"
-                    style={{ backgroundColor: filledArea ? "#b13507" : OWID_PALETTE[idx % OWID_PALETTE.length] }}
+                    style={{ backgroundColor: filledArea ? "#b84a39" : CHART_PALETTE[idx % CHART_PALETTE.length] }}
                   />
                   <span className="truncate">{s.name}</span>
                 </span>
@@ -508,7 +508,7 @@ function BoliviaBubbleMapChart({
           const norm = Math.sqrt(Math.max(pt.value, 0) / maxVal);
           const r = compact ? 2.5 + norm * 6.5 : 3.5 + norm * 11.5;
           const isActive = hoveredIdx === idx;
-          const fill = idx === 0 ? "#b13507" : idx <= 2 ? "#004ac6" : "#4c6a9c";
+          const fill = idx === 0 ? "#b84a39" : idx <= 2 ? "#1d4e6e" : "#4c6a9c";
           return (
             <circle
               key={pt.label}
@@ -517,7 +517,7 @@ function BoliviaBubbleMapChart({
               r={isActive ? r + 1.5 : r}
               fill={fill}
               fillOpacity={isActive ? 0.92 : 0.72}
-              stroke={isActive ? "#002147" : "#fbfaf6"}
+              stroke={isActive ? "#1d4e6e" : "#fbfaf6"}
               strokeWidth={isActive ? "1.6" : "1"}
               className="cursor-pointer"
               onMouseEnter={() => setHoveredIdx(idx)}
@@ -543,7 +543,7 @@ function BoliviaBubbleMapChart({
                 textAnchor={placeRight ? "start" : "middle"}
                 fontSize="8"
                 fontWeight="700"
-                fill="#002147"
+                fill="#1d4e6e"
                 paintOrder="stroke"
                 stroke="#fbfaf6"
                 strokeWidth="2.6"
@@ -564,7 +564,7 @@ function BoliviaBubbleMapChart({
           {topList.map((pt, i) => {
             const yPos = (compact ? 6 : 16) + i * (compact ? 19 : 23);
             const isSel = hoveredIdx === i;
-            const dotColor = i === 0 ? "#b13507" : i <= 2 ? "#004ac6" : "#4c6a9c";
+            const dotColor = i === 0 ? "#b84a39" : i <= 2 ? "#1d4e6e" : "#4c6a9c";
             return (
               <g
                 key={pt.label}
@@ -577,7 +577,7 @@ function BoliviaBubbleMapChart({
                   y={yPos}
                   fontSize={compact ? "8.2" : "9"}
                   fontWeight={isSel ? "700" : "600"}
-                  fill={isSel ? "#004ac6" : "#1c242b"}
+                  fill={isSel ? "#1d4e6e" : "#1c242b"}
                 >
                   {pt.label.length > 11 ? `${pt.label.slice(0, 10)}…` : pt.label}
                 </text>
@@ -587,7 +587,7 @@ function BoliviaBubbleMapChart({
                   textAnchor="end"
                   fontSize={compact ? "8.2" : "9"}
                   fontWeight="700"
-                  fill="#002147"
+                  fill="#1d4e6e"
                 >
                   {formatCompactEs(pt.value)}
                 </text>
@@ -714,7 +714,7 @@ function BubbleScatterChart({
             ? 2.8 + Math.sqrt(Math.max(rawS, 0) / maxSize) * 4.5
             : 4.5 + Math.sqrt(Math.max(rawS, 0) / maxSize) * 8.5;
           const isActive = hoveredIdx === idx;
-          const color = idx === 0 ? "#b13507" : idx <= 2 ? "#004ac6" : "#2c8465";
+          const color = idx === 0 ? "#b84a39" : idx <= 2 ? "#1d4e6e" : "#2c8465";
           const labelLeft = cx > padL + plotW * 0.68;
           return (
             <g
@@ -728,7 +728,7 @@ function BubbleScatterChart({
                 r={isActive ? r + 1.5 : r}
                 fill={color}
                 fillOpacity={isActive ? 0.9 : 0.65}
-                stroke={isActive ? "#002147" : "#fbfaf6"}
+                stroke={isActive ? "#1d4e6e" : "#fbfaf6"}
                 strokeWidth={isActive ? "1.6" : "1"}
               />
               {!compact && (idx < 3 || isActive) && (
@@ -738,7 +738,7 @@ function BubbleScatterChart({
                   textAnchor={labelLeft ? "end" : "start"}
                   fontSize="8.2"
                   fontWeight="700"
-                  fill="#002147"
+                  fill="#1d4e6e"
                 >
                   {pt.label}
                 </text>
@@ -796,7 +796,7 @@ function DonutShareChart({
       ...s,
       start,
       end: cursor,
-      color: OWID_PALETTE[idx % OWID_PALETTE.length],
+      color: CHART_PALETTE[idx % CHART_PALETTE.length],
     };
   });
 
@@ -839,7 +839,7 @@ function DonutShareChart({
           textAnchor="middle"
           fontSize={compact ? "9.5" : "14"}
           fontWeight="700"
-          fill="#002147"
+          fill="#1d4e6e"
         >
           {active ? `${active.pct.toFixed(1)}%` : formatCompactEs(total)}
         </text>
@@ -870,7 +870,7 @@ function DonutShareChart({
                   y={yPos}
                   fontSize={compact ? "8.5" : "9.5"}
                   fontWeight={isSel ? "700" : "600"}
-                  fill={isSel ? "#004ac6" : "#1c242b"}
+                  fill={isSel ? "#1d4e6e" : "#1c242b"}
                 >
                   {arc.label.length > 13 ? `${arc.label.slice(0, 12)}…` : arc.label}
                 </text>
@@ -880,7 +880,7 @@ function DonutShareChart({
                   textAnchor="end"
                   fontSize={compact ? "8.5" : "9.5"}
                   fontWeight="700"
-                  fill="#002147"
+                  fill="#1d4e6e"
                 >
                   {arc.pct.toFixed(1)}%
                 </text>
@@ -964,7 +964,7 @@ function VerticalColumnChart({
           const x = padL + idx * slotW + (slotW - barW) / 2;
           const y = padT + plotH - bh;
           const isSel = hoveredIdx === idx;
-          const fill = isSel ? "#b13507" : idx === 0 ? "#002147" : "#004ac6";
+          const fill = isSel ? "#b84a39" : idx === 0 ? "#1d4e6e" : "#1d4e6e";
           return (
             <g
               key={bar.label}
@@ -1054,11 +1054,11 @@ function HorizontalBarChart({
                   style={{
                     width: `${pct}%`,
                     backgroundColor: isSel
-                      ? "#b13507"
+                      ? "#b84a39"
                       : i === 0
-                        ? "#002147"
+                        ? "#1d4e6e"
                         : i === 1
-                          ? "#004ac6"
+                          ? "#1d4e6e"
                           : "#4c6a9c",
                   }}
                 />

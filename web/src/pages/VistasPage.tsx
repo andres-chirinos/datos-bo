@@ -1047,7 +1047,7 @@ export default function VistasPage({ catalog }: Props) {
     <div className="space-y-6 min-w-0 max-w-full overflow-x-hidden">
       <div className="flex flex-wrap items-end justify-between gap-4 pb-3 border-b border-[var(--dm-border)] min-w-0">
         <div className="min-w-0">
-          <div className="owid-kicker">Motor analítico opcional bajo demanda en navegador</div>
+          <div className="editorial-kicker">Motor analítico opcional bajo demanda en navegador</div>
           <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--dm-primary)] mt-0.5">
             Laboratorio SQL
           </h1>
@@ -1096,7 +1096,7 @@ export default function VistasPage({ catalog }: Props) {
       </div>
 
       {/* Unified Discovery & Entity Filter Bar */}
-      <div className="owid-paper-sheet px-3.5 sm:px-4 py-3 space-y-2.5 text-xs min-w-0 max-w-full overflow-x-hidden">
+      <div className="editorial-sheet px-3.5 sm:px-4 py-3 space-y-2.5 text-xs min-w-0 max-w-full overflow-x-hidden">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           {mode === "gallery" && (
             <div className="inline-flex flex-wrap max-w-full rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] p-0.5 font-bold">
@@ -1316,7 +1316,7 @@ export default function VistasPage({ catalog }: Props) {
 
       {mode === "gallery" && (
         viewNodes.length === 0 ? (
-          <div className="owid-paper-sheet border-dashed p-8 text-center space-y-3 text-sm text-[var(--dm-text-muted)]">
+          <div className="editorial-sheet border-dashed p-8 text-center space-y-3 text-sm text-[var(--dm-text-muted)]">
             <p>No hay vistas curadas que coincidan con los filtros activos.</p>
             {galleryConceptSituation && (
               <button
@@ -1349,7 +1349,7 @@ export default function VistasPage({ catalog }: Props) {
                     if (entityConceptFilter) next.set("concept", entityConceptFilter);
                     setParams(next, { replace: true });
                   }}
-                  className={`text-left owid-paper-sheet p-4 transition-all cursor-pointer min-w-0 max-w-full ${
+                  className={`text-left editorial-sheet p-4 transition-all cursor-pointer min-w-0 max-w-full ${
                     active
                       ? "border-[var(--dm-primary)] border-t-2 border-t-[var(--dm-accent)] bg-white"
                       : "bg-[#fcfbf8] hover:bg-white hover:border-[var(--dm-primary)]"
@@ -1389,7 +1389,7 @@ export default function VistasPage({ catalog }: Props) {
       )}
 
       {mode === "builder" && (
-        <section className="owid-paper-sheet p-4 sm:p-5 space-y-4 min-w-0 max-w-full overflow-x-hidden">
+        <section className="editorial-sheet p-4 sm:p-5 space-y-4 min-w-0 max-w-full overflow-x-hidden">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
             <label className="block space-y-1 text-xs min-w-0">
               <span className="font-semibold text-[var(--dm-primary)]">Título de la consulta</span>
@@ -1443,7 +1443,7 @@ export default function VistasPage({ catalog }: Props) {
                 value={spec.sql}
                 onChange={(e) => setSpec((p) => ({ ...p, sql: e.target.value }))}
                 aria-label="Consulta SQL"
-                className="w-full max-w-full min-w-0 p-3 rounded-[3px] border border-[#002147] font-mono text-xs bg-[#142030] text-[#f2f0e9]"
+                className="w-full max-w-full min-w-0 p-3 rounded-[3px] border border-[#1d4e6e] font-mono text-xs bg-[#142030] text-[#f2f0e9]"
               />
             </label>
 
@@ -1456,7 +1456,7 @@ export default function VistasPage({ catalog }: Props) {
                 value={spec.vegaLite}
                 onChange={(e) => setSpec((p) => ({ ...p, vegaLite: e.target.value }))}
                 placeholder='{"mark": "bar", "encoding": {"x": {"field": "col1", "type": "nominal"}, "y": {"field": "col2", "type": "quantitative"}}}'
-                className="w-full max-w-full min-w-0 p-3 rounded-[3px] border border-[#002147] font-mono text-xs bg-[#142030] text-[#f2f0e9]"
+                className="w-full max-w-full min-w-0 p-3 rounded-[3px] border border-[#1d4e6e] font-mono text-xs bg-[#142030] text-[#f2f0e9]"
               />
             </label>
           </div>
@@ -1797,7 +1797,7 @@ export default function VistasPage({ catalog }: Props) {
 
       {/* Publication paper frame */}
       {!(mode === "gallery" && viewNodes.length === 0) && (
-      <section className="owid-grapher-frame overflow-hidden min-w-0 max-w-full">
+      <section className="editorial-chart-frame overflow-hidden min-w-0 max-w-full">
         {/* Paper Header */}
         <div className="px-4 sm:px-7 pt-6 pb-4 border-b border-[var(--dm-border-subtle)] flex items-start justify-between gap-4 min-w-0">
           <div className="space-y-1 min-w-0">

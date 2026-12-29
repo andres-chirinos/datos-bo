@@ -1,25 +1,25 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { scrubLayer1TextEs } from "../../lib/humanLabels";
-import { OWID_CHOROPLETH_RAMP } from "../../lib/owidExport";
+import { OWID_CHOROPLETH_RAMP } from "../../lib/chartExport";
 import {
-  formatOwidColumnLabelEs,
-  formatOwidNumberEs,
+  formatChartColumnLabelEs,
+  formatChartNumberEs,
   resolveCanonicalTerritoryCode,
-  type OwidTabKey,
-} from "../../lib/owidUrlState";
+  type ChartTabKey,
+} from "../../lib/chartUrlState";
 import { buildSharedEntityPath } from "../../lib/routing";
 import type {
   BoliviaDepartamentosGeo,
   BoliviaDepartmentFeature,
   BoliviaMunicipalityFeature,
   BoliviaMunicipiosGeo,
-  FullOwidViewPayload,
+  FullPrecomputedViewPayload,
   OwidMapLevel,
 } from "../../types/catalog";
 
 export interface BoliviaChoroplethMapProps {
-  payload: FullOwidViewPayload | null;
+  payload: FullPrecomputedViewPayload | null;
   mapLevel: OwidMapLevel | null;
   title: string;
   departamentosGeo: BoliviaDepartamentosGeo | null;
@@ -29,7 +29,7 @@ export interface BoliviaChoroplethMapProps {
   onSelectPeriod: (period: string) => void;
   activeMetric: string;
   onSelectMetric: (metric: string) => void;
-  onSelectTab: (tab: OwidTabKey) => void;
+  onSelectTab: (tab: ChartTabKey) => void;
 }
 
 interface AggregatedTerritoryStat {
@@ -60,7 +60,7 @@ export function BoliviaChoroplethMap({
   const metricLabel = useMemo(
     () =>
       metricCol
-        ? formatOwidColumnLabelEs(metricCol)
+        ? formatChartColumnLabelEs(metricCol)
         : scrubLayer1TextEs(payload?.unit || activeMetric) || "Valor",
     [activeMetric, metricCol, payload?.unit]
   );
@@ -178,7 +178,7 @@ export function BoliviaChoroplethMap({
   if (!mapLevel) {
     return (
       <div className="p-4 sm:p-6 rounded-[3px] border border-[var(--dm-border)] bg-[#fbfaf6] space-y-3 min-w-0 max-w-full">
-        <div className="owid-kicker">Cobertura territorial agregada</div>
+        <div className="editorial-kicker">Cobertura territorial agregada</div>
         <h3 className="font-editorial text-lg font-semibold text-[var(--dm-primary)] m-0">
           Indicador nacional sin desagregación coroplética departamental o municipal
         </h3>
@@ -212,7 +212,7 @@ export function BoliviaChoroplethMap({
     if (val === undefined || !Number.isFinite(val)) return "#eae7df";
     const ratio = Math.max(0, Math.min(0.9999, (val - minVal) / span));
     const idx = Math.floor(ratio * OWID_CHOROPLETH_RAMP.length);
-    return OWID_CHOROPLETH_RAMP[idx] || "#004ac6";
+    return OWID_CHOROPLETH_RAMP[idx] || "#1d4e6e";
   };
 
   const activeStat = activeFeature ? statsByCode.get(activeFeature.codigo) : undefined;
@@ -248,7 +248,7 @@ export function BoliviaChoroplethMap({
               >
                 {payload.value_fields.map((vf) => {
                   const col = payload.columns.find((c) => c.name === vf);
-                  const lbl = col ? formatOwidColumnLabelEs(col) : vf;
+                  const lbl = col ? formatChartColumnLabelEs(col) : vf;
                   return (
                     <option key={vf} value={vf}>
                       {lbl}
@@ -315,7 +315,7 @@ export function BoliviaChoroplethMap({
                   const isSelected = activeFeature?.codigo === feat.codigo;
                   const territoryName = scrubLayer1TextEs(feat.nombre);
                   const valDesc = st
-                    ? `${formatOwidNumberEs(st.value)}${cleanUnit ? ` ${cleanUnit}` : ""}`
+                    ? `${formatChartNumberEs(st.value)}${cleanUnit ? ` ${cleanUnit}` : ""}`
                     : "Sin registro en este corte";
 
                   return (
@@ -329,7 +329,7 @@ export function BoliviaChoroplethMap({
                       fill={fill}
                       stroke={
                         isSelected
-                          ? "#b13507"
+                          ? "#b84a39"
                           : mapLevel === "municipio"
                             ? "#ffffff"
                             : "#ffffff"
@@ -363,7 +363,7 @@ export function BoliviaChoroplethMap({
                         key={`mesh-${dept.codigo}`}
                         d={dept.svg_path || dept.path}
                         fill="none"
-                        stroke="#002147"
+                        stroke="#1d4e6e"
                         strokeWidth="0.95"
                         strokeOpacity="0.65"
                       />
@@ -450,7 +450,7 @@ export function BoliviaChoroplethMap({
                   {effectivePeriod ? ` (${effectivePeriod})` : ""}
                 </div>
                 <div className="text-xl font-bold text-[var(--dm-primary)]">
-                  {activeStat ? formatOwidNumberEs(activeStat.value) : "Sin datos"}
+                  {activeStat ? formatChartNumberEs(activeStat.value) : "Sin datos"}
                   {activeStat && cleanUnit && cleanUnit !== metricLabel && (
                     <span className="text-xs font-normal text-[var(--dm-text-muted)] ml-1.5">
                       {cleanUnit}
@@ -495,8 +495,8 @@ export function BoliviaChoroplethMap({
               ))}
             </div>
             <div className="flex items-center justify-between text-[11px] text-[var(--dm-text-muted)]">
-              <span>Mín: {formatOwidNumberEs(minVal, true)}</span>
-              <span>Máx: {formatOwidNumberEs(maxVal, true)}</span>
+              <span>Mín: {formatChartNumberEs(minVal, true)}</span>
+              <span>Máx: {formatChartNumberEs(maxVal, true)}</span>
             </div>
             <div className="flex items-center gap-2 pt-1 border-t border-[var(--dm-border-subtle)] text-[11px] text-[var(--dm-text-muted)]">
               <span
