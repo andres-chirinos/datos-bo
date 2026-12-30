@@ -362,8 +362,52 @@ def test_generate_static_shells_against_compiled_public_catalog(tmp_path: Path) 
     assert 'toolname="buscar_catalogo_datos_bo"' in root_html
     assert '<link rel="ard" href="/datos-bo/.well-known/ard.json" />' in root_html
 
-    # 404.html stays lightweight (empty #root, noindex)
+    # OG 1200x630 social card copied and referenced across shells + defer spa-restore.js
+    og_png = dist / "logos" / "og-datos-bolivia.png"
+    assert og_png.is_file(), "Missing dist/logos/og-datos-bolivia.png"
+    assert '<meta property="og:image" content="https://www.andreschirinos.com/datos-bo/logos/og-datos-bolivia.png" />' in root_html
+    assert '<meta property="og:image:width" content="1200" />' in root_html
+    assert '<meta property="og:image:height" content="630" />' in root_html
+    assert '<meta property="og:image:alt"' in root_html
+    assert '<meta name="twitter:image" content="https://www.andreschirinos.com/datos-bo/logos/og-datos-bolivia.png" />' in root_html
+    assert '<script defer src="/datos-bo/spa-restore.js"></script>' in root_html
+
+    # Universal Academic & Agent Citability meta tags + robots index/follow on sampled diverse shells
+    for sp in sample_shells:
+        txt = sp.read_text(encoding="utf-8")
+        assert '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />' in txt
+        assert 'content="noindex"' not in txt
+        for meta_name in (
+            "citation_title",
+            "citation_author",
+            "citation_publication_date",
+            "citation_online_date",
+            "citation_publisher",
+            "citation_language",
+            "citation_public_url",
+            "citation_doi",
+            "DC.title",
+            "DC.creator",
+            "DC.publisher",
+            "DC.language",
+            "DC.rights",
+            "DC.identifier",
+        ):
+            assert f'name="{meta_name}"' in txt, f"Missing meta {meta_name} in {sp}"
+
+    # Every single .md mirror contains standardized APA + BibTeX + provenance citation section
+    md_files = sorted(dist.rglob("*.md"))
+    assert len(md_files) == summary["markdown_mirrors_written"] == summary["shells_written"]
+    for md_p in md_files:
+        md_txt = md_p.read_text(encoding="utf-8")
+        assert "## Cómo citar / Citation" in md_txt, f"Missing citation heading in {md_p}"
+        assert "**APA:**" in md_txt, f"Missing APA line in {md_p}"
+        assert "@misc{" in md_txt, f"Missing BibTeX entry in {md_p}"
+        assert "**Licencia y procedencia:**" in md_txt, f"Missing provenance block in {md_p}"
+
+    # 404.html stays lightweight (empty #root, noindex, synchronous spa-redirect.js)
     html_404 = (dist / "404.html").read_text(encoding="utf-8")
     assert '<div id="root"></div>' in html_404
     assert 'name="robots" content="noindex"' in html_404
+    assert '<script src="/datos-bo/spa-redirect.js"></script>' in html_404
 

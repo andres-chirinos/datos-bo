@@ -41,6 +41,7 @@ function StripChip({
             ? `${item.name} — ${item.subtitle}`
             : item.name
         }
+        width={84}
         height={28}
         onLoad={onImageLoad}
         className="h-6 sm:h-7 w-auto max-w-[112px] object-contain rounded-[2px] bg-[#ffffff] px-1 py-0.5"

@@ -4,11 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#eef1f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e141b" media="(prefers-color-scheme: dark)" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https: blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'self';"
     />
     <title>Datos Bolivia</title>
+    <link rel="icon" href="%BASE_URL%favicon.ico" sizes="any" />
     <meta
       name="description"
       content="Portal público de datos abiertos verificados sobre Bolivia: gráficas precalculadas, tableros del entorno, paquetes de datos y fichas enciclopédicas."
@@ -17,8 +20,6 @@
     <link rel="preload" href="%BASE_URL%portal.config.json" as="fetch" crossorigin />
     <link rel="preload" href="%BASE_URL%catalog_manifest.json" as="fetch" crossorigin />
     <link rel="preload" href="%BASE_URL%tables/bundle_summaries_lite.ndjson" as="fetch" crossorigin />
-    <link rel="preload" href="%BASE_URL%tables/catalog_nodes.ndjson" as="fetch" crossorigin />
-    <link rel="stylesheet" href="%BASE_URL%theme.css" />
   </head>
   <body class="bg-[var(--dm-bg)] text-[var(--dm-text)] antialiased">
     <div id="root"></div>

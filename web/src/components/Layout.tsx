@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { ArrowUp, ExternalLink, Moon, Search, Sun } from "lucide-react";
@@ -25,8 +25,11 @@ import {
 } from "../lib/theme";
 import { useHashAnchorScroll } from "../lib/useHashAnchorScroll";
 import { AiQuickConnectBar } from "./AiQuickConnectBar";
-import { CommandPaletteModal } from "./CommandPaletteModal";
 import { mergeEnvironmentDashboards } from "./DashboardCard";
+
+const LazyCommandPaletteModal = lazy(() =>
+  import("./CommandPaletteModal").then((m) => ({ default: m.CommandPaletteModal }))
+);
 
 export interface LayoutOutletContext {
   openCommandPalette: () => void;
@@ -42,7 +45,8 @@ export const PRIMARY_NAV_ITEMS = [
 
 interface LayoutProps {
   catalog: CoreCatalogData;
-  searchEngine: CatalogSearchEngine;
+  searchEngine?: CatalogSearchEngine | null;
+  ensureSearchEngine?: () => Promise<CatalogSearchEngine>;
 }
 
 function formatCompiledDateEs(isoRaw: string | undefined): string {
@@ -126,8 +130,12 @@ interface WebMcpSubmitEvent extends SubmitEvent {
   respondWith?: (result: Promise<unknown>) => void;
 }
 
-export function Layout({ catalog, searchEngine }: LayoutProps) {
+export function Layout({ catalog, searchEngine = null, ensureSearchEngine }: LayoutProps) {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [localSearchEngine, setLocalSearchEngine] = useState<CatalogSearchEngine | null>(
+    searchEngine
+  );
+  const activeSearchEngine = searchEngine ?? localSearchEngine;
   const [footerSearchQ, setFooterSearchQ] = useState("");
   const [hydrationTick, setHydrationTick] = useState(0);
   const hydratedCatalogRef = useRef<CoreCatalogData | null>(null);
@@ -142,6 +150,24 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
   const prevScrollPathnameRef = useRef<string>(location.pathname);
 
   useHashAnchorScroll();
+
+  const resolveSearchEngineAsync = useCallback(async (): Promise<CatalogSearchEngine> => {
+    if (activeSearchEngine) return activeSearchEngine;
+    if (ensureSearchEngine) {
+      const eng = await ensureSearchEngine();
+      if (mountedRef.current) setLocalSearchEngine(eng);
+      return eng;
+    }
+    const { CatalogSearchEngine } = await import("../lib/searchEngine");
+    const eng = new CatalogSearchEngine(
+      catalog.bundles,
+      catalog.nodes,
+      catalog.federation?.preflight_summary,
+      catalog.attributionsIndex
+    );
+    if (mountedRef.current) setLocalSearchEngine(eng);
+    return eng;
+  }, [activeSearchEngine, catalog, ensureSearchEngine]);
 
   const handleFooterWebMcpSearchSubmit = useCallback(
     (e: React.FormEvent<HTMLFormElement>) => {
@@ -160,26 +186,28 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
 
       const native = e.nativeEvent as WebMcpSubmitEvent | undefined;
       if (native?.agentInvoked && typeof native.respondWith === "function") {
-        const res = searchEngine.search(cleanQ);
         native.respondWith(
-          Promise.resolve({
-            query: cleanQ,
-            total: res.total,
-            items: res.hits.slice(0, 20).map((hit) => ({
-              id: hit.id,
-              kind: hit.kind,
-              entity_type: hit.entity_type,
-              bundle_slug: hit.bundle_slug,
-              bundle_title: scrubLayer1TextEs(hit.bundle_title),
-              title: scrubLayer1TextEs(hit.title),
-              summary: scrubLayer1TextEs(hit.summary),
-              route: hit.route,
-            })),
+          resolveSearchEngineAsync().then((engine) => {
+            const res = engine.search(cleanQ);
+            return {
+              query: cleanQ,
+              total: res.total,
+              items: res.hits.slice(0, 20).map((hit) => ({
+                id: hit.id,
+                kind: hit.kind,
+                entity_type: hit.entity_type,
+                bundle_slug: hit.bundle_slug,
+                bundle_title: scrubLayer1TextEs(hit.bundle_title),
+                title: scrubLayer1TextEs(hit.title),
+                summary: scrubLayer1TextEs(hit.summary),
+                route: hit.route,
+              })),
+            };
           })
         );
       }
     },
-    [footerSearchQ, navigate, searchEngine]
+    [footerSearchQ, navigate, resolveSearchEngineAsync]
   );
 
   useEffect(() => {
@@ -289,11 +317,12 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
     [location.hash, location.pathname, location.search, navigate]
   );
 
-  // Synchronously index environment dashboards without triggering any network fetch on page mount
+  // Index environment dashboards once searchEngine is initialized (zero cost on HomePage boot)
   useEffect(() => {
+    if (!activeSearchEngine) return;
     const mergedDashboards = mergeEnvironmentDashboards(catalog.config, catalog.bundles);
-    searchEngine.setEnvironmentDashboards(mergedDashboards);
-  }, [catalog, searchEngine]);
+    activeSearchEngine.setEnvironmentDashboards(mergedDashboards);
+  }, [activeSearchEngine, catalog]);
 
   const scheduleThrottledHydrationTick = useCallback(() => {
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -322,13 +351,21 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
   }, []);
 
   const ensureOmniboxHydrated = useCallback(() => {
-    if (hydratedCatalogRef.current === catalog) return;
-    hydratedCatalogRef.current = catalog;
-
     void (async () => {
+      let engine: CatalogSearchEngine;
       try {
+        engine = await resolveSearchEngineAsync();
+      } catch {
+        return;
+      }
+      if (hydratedCatalogRef.current === catalog) return;
+      hydratedCatalogRef.current = catalog;
+
+      try {
+        const mergedDashboards = mergeEnvironmentDashboards(catalog.config, catalog.bundles);
+        engine.setEnvironmentDashboards(mergedDashboards);
         const entities = await loadSharedEntitiesBootstrap(catalog);
-        searchEngine.setSharedEntities(entities);
+        engine.setSharedEntities(entities);
         if (mountedRef.current) {
           lastTickAtRef.current =
             typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -342,7 +379,7 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
         const allAliases = await loadDocLabelsIndex(
           catalog.manifest,
           (batchAliases) => {
-            searchEngine.hydrateNodeAliases(batchAliases, {
+            engine.hydrateNodeAliases(batchAliases, {
               rebuildMiniSearch: false,
             });
             scheduleThrottledHydrationTick();
@@ -352,7 +389,7 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
           clearTimeout(batchTickTimerRef.current);
           batchTickTimerRef.current = null;
         }
-        searchEngine.hydrateNodeAliases(allAliases, {
+        engine.hydrateNodeAliases(allAliases, {
           rebuildMiniSearch: true,
         });
         if (mountedRef.current) {
@@ -362,7 +399,7 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
         // Non-fatal in partial test environments
       }
     })();
-  }, [catalog, scheduleThrottledHydrationTick, searchEngine]);
+  }, [catalog, resolveSearchEngineAsync, scheduleThrottledHydrationTick]);
 
   useEffect(() => {
     if (paletteOpen) {
@@ -424,9 +461,14 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
   };
 
   const compiledDateEs = formatCompiledDateEs(catalog.manifest.generated_at);
+  const catalogCount =
+    catalog.nodes.length || catalog.manifest.tables?.catalog_nodes?.rows || 0;
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--dm-bg)] text-[var(--dm-text)]">
+      <a href="#main-content" className="skip-link">
+        Saltar al contenido principal
+      </a>
       {/* Clean sticky translucent institutional navbar with subtle Bolivian tricolor top rule */}
       <header className="sticky top-0 z-40 bg-[var(--dm-surface)]/95 backdrop-blur-sm text-[var(--dm-text)] border-b border-[var(--dm-border)]">
         <div className="bolivia-tricolor-bar" aria-hidden="true" />
@@ -452,7 +494,7 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
           {/* Strict 5-entry primary navigation bar (0 horizontal overflow at 1440x900 and 390x844) */}
           <nav
             aria-label="Secciones principales"
-            className="order-3 md:order-2 w-full md:w-auto border-t border-[var(--dm-border)] md:border-t-0 md:border-l md:pl-6 pt-1.5 md:pt-0 flex items-center justify-between sm:justify-start gap-2 sm:gap-5"
+            className="order-3 md:order-2 w-full md:w-auto border-t border-[var(--dm-border)] md:border-t-0 md:border-l md:pl-6 pt-1 md:pt-0 flex items-center justify-between sm:justify-start gap-2 sm:gap-5"
           >
             {PRIMARY_NAV_ITEMS.map((item) => (
               <NavLink
@@ -461,7 +503,7 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
                 end={item.end}
                 onClick={(e) => handleSyncNavClick(e, item.to)}
                 className={({ isActive }) =>
-                  `py-1 text-[13px] sm:text-sm transition-colors whitespace-nowrap border-b-2 ${
+                  `min-h-[44px] md:min-h-[36px] inline-flex items-center py-1 text-[13px] sm:text-sm transition-colors whitespace-nowrap border-b-2 ${
                     isActive
                       ? "text-[var(--dm-primary)] font-semibold border-[var(--dm-primary)]"
                       : "text-[var(--dm-text-muted)] border-transparent hover:text-[var(--dm-primary)] hover:border-[var(--dm-border-strong)]"
@@ -478,12 +520,15 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
             <button
               type="button"
               onClick={openCommandPalette}
-              aria-label="Abrir búsqueda rápida (⌘K)"
-              className="inline-flex items-center gap-2 bg-[var(--dm-surface)] hover:bg-[var(--dm-neutral)] border border-[var(--dm-border)] hover:border-[var(--dm-primary)] px-2.5 sm:px-3 py-1.5 rounded-[4px] transition-colors text-xs text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] shrink-0 cursor-pointer"
+              aria-label="Buscar — búsqueda rápida (⌘K)"
+              className="inline-flex items-center gap-2 min-h-[44px] md:min-h-[36px] bg-[var(--dm-surface)] hover:bg-[var(--dm-neutral)] border border-[var(--dm-border)] hover:border-[var(--dm-primary)] px-2.5 sm:px-3 py-1.5 rounded-[4px] transition-colors text-xs text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] shrink-0 cursor-pointer"
             >
               <Search className="w-3.5 h-3.5 text-[var(--dm-text-subtle)]" aria-hidden="true" />
               <span>Buscar</span>
-              <kbd className="px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-neutral)] border border-[var(--dm-border)] text-[10px] font-mono text-[var(--dm-text-muted)]">
+              <kbd
+                aria-hidden="true"
+                className="px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-neutral)] border border-[var(--dm-border)] text-[10px] font-mono text-[var(--dm-text-muted)]"
+              >
                 ⌘K
               </kbd>
             </button>
@@ -494,8 +539,9 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
               aria-label={
                 colorScheme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"
               }
+              aria-pressed={colorScheme === "dark"}
               title={colorScheme === "dark" ? "Tema claro" : "Tema oscuro"}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-[4px] bg-[var(--dm-surface)] hover:bg-[var(--dm-neutral)] border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] rounded-[4px] bg-[var(--dm-surface)] hover:bg-[var(--dm-neutral)] border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] transition-colors cursor-pointer shrink-0"
             >
               {colorScheme === "dark" ? (
                 <Sun className="w-4 h-4" aria-hidden="true" />
@@ -507,7 +553,11 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
         </div>
       </header>
 
-      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-7 min-w-0">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 min-h-[85vh] w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-7 min-w-0 focus:outline-none"
+      >
         <Outlet context={{ openCommandPalette } satisfies LayoutOutletContext} />
       </main>
 
@@ -534,22 +584,22 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium">
-              <Link to="/catalogo" className="text-[var(--dm-primary)] hover:underline tabular-nums">
-                Catálogo ({catalog.nodes.length})
+              <Link to="/catalogo" className="text-[var(--dm-primary)] hover:underline tabular-nums py-1">
+                Catálogo ({catalogCount})
               </Link>
-              <Link to="/graficas" className="text-[var(--dm-primary)] hover:underline">
+              <Link to="/graficas" className="text-[var(--dm-primary)] hover:underline py-1">
                 Gráficas
               </Link>
-              <Link to="/tableros" className="text-[var(--dm-primary)] hover:underline">
+              <Link to="/tableros" className="text-[var(--dm-primary)] hover:underline py-1">
                 Tableros
               </Link>
-              <Link to="/laboratorio" className="text-[var(--dm-primary)] hover:underline">
+              <Link to="/laboratorio" className="text-[var(--dm-primary)] hover:underline py-1">
                 Laboratorio SQL
               </Link>
-              <Link to="/documentacion" className="text-[var(--dm-primary)] hover:underline">
+              <Link to="/documentacion" className="text-[var(--dm-primary)] hover:underline py-1">
                 Documentación
               </Link>
-              <Link to="/acerca" className="text-[var(--dm-primary)] hover:underline">
+              <Link to="/acerca" className="text-[var(--dm-primary)] hover:underline py-1">
                 Acerca
               </Link>
             </div>
@@ -581,11 +631,11 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
                 onChange={(e) => setFooterSearchQ(e.target.value)}
                 placeholder="Ej. reservas, censo 2024, inflación, municipios..."
                 toolparamdescription="Texto o término de búsqueda en español (por ejemplo: reservas, censo 2024, inflación, municipios)."
-                className="w-full min-w-0 px-2.5 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-[var(--dm-bg)] text-xs text-[var(--dm-text)] placeholder:text-[var(--dm-text-subtle)] focus:outline-none focus:border-[var(--dm-primary)]"
+                className="w-full min-w-0 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-[var(--dm-bg)] text-xs text-[var(--dm-text)] placeholder:text-[var(--dm-text-subtle)] focus:outline-none focus:border-[var(--dm-primary)]"
               />
               <button
                 type="submit"
-                className="px-3 py-1.5 rounded-[3px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-[var(--dm-on-primary)] text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+                className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-[3px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-[var(--dm-on-primary)] text-xs font-semibold transition-colors shrink-0 cursor-pointer"
               >
                 Buscar
               </button>
@@ -633,19 +683,23 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
           onClick={handleScrollToTop}
           aria-label="Volver arriba"
           title="Volver arriba"
-          className="fixed bottom-6 right-6 z-30 inline-flex items-center gap-1.5 px-3 py-2 rounded-[4px] bg-[var(--dm-surface)] hover:bg-[var(--dm-neutral)] border border-[var(--dm-border-strong)] hover:border-[var(--dm-primary)] text-xs font-semibold text-[var(--dm-primary)] shadow-sm transition-colors cursor-pointer"
+          className="fixed bottom-6 right-6 z-30 inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-3 py-2 rounded-[4px] bg-[var(--dm-surface)] hover:bg-[var(--dm-neutral)] border border-[var(--dm-border-strong)] hover:border-[var(--dm-primary)] text-xs font-semibold text-[var(--dm-primary)] shadow-sm transition-colors cursor-pointer"
         >
           <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">Volver arriba</span>
         </button>
       )}
 
-      <CommandPaletteModal
-        isOpen={paletteOpen}
-        onClose={closeCommandPalette}
-        searchEngine={searchEngine}
-        hydrationVersion={hydrationTick}
-      />
+      {(paletteOpen || Boolean(searchEngine)) && activeSearchEngine && (
+        <Suspense fallback={null}>
+          <LazyCommandPaletteModal
+            isOpen={paletteOpen}
+            onClose={closeCommandPalette}
+            searchEngine={activeSearchEngine}
+            hydrationVersion={hydrationTick}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

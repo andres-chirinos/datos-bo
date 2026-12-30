@@ -61,6 +61,7 @@ export interface CoreCatalogData {
   attributionsIndex: AttributionsIndex | null;
   usageMetrics?: UsageMetricsData | null;
   volumeQuality?: VolumeQualityIndex | null;
+  nodesLoaded?: boolean;
 }
 
 const docPackCache = new Map<string, Promise<DocPack>>();
@@ -71,6 +72,9 @@ let edgesCache: Promise<CatalogEdgeRow[]> | null = null;
 let joinGraphCache: Promise<JoinGraph | null> | null = null;
 let departamentosGeoCache: Promise<BoliviaDepartamentosGeo> | null = null;
 let municipiosGeoCache: Promise<BoliviaMunicipiosGeo> | null = null;
+let nodesCache: Promise<CatalogNodeRow[]> | null = null;
+let federationCache: Promise<FederationStatus | null> | null = null;
+let attributionsCache: Promise<AttributionsIndex | null> | null = null;
 interface DocLabelsIndexState {
   promise: Promise<Record<string, string[]>>;
   hydrated: Record<string, string[]>;
@@ -81,6 +85,12 @@ const sharedEntitiesBootstrapCache = new WeakMap<
   CoreCatalogData,
   Promise<SharedEntityRecord[]>
 >();
+let fastCoreCache: Promise<CoreCatalogData> | null = null;
+let secondaryDataCache: Promise<{
+  viewPreviews: ViewPreviewBundle | null;
+  usageMetrics: UsageMetricsData | null;
+  volumeQuality: VolumeQualityIndex | null;
+}> | null = null;
 let coreCache: Promise<CoreCatalogData> | null = null;
 
 async function fetchJson<T>(url: string, label: string): Promise<T> {
@@ -103,25 +113,47 @@ async function fetchText(url: string, label: string): Promise<string> {
   return await res.text();
 }
 
-export function loadCoreCatalog(): Promise<CoreCatalogData> {
+function loadSecondaryData() {
+  if (secondaryDataCache) return secondaryDataCache;
+  secondaryDataCache = Promise.all([
+    fetchJson<ViewPreviewBundle>(assetUrl("view_previews.json"), "view_previews.json").catch(
+      () => null
+    ),
+    fetchJson<UsageMetricsData>(assetUrl("usage_metrics.json"), "usage_metrics.json").catch(
+      () => null
+    ),
+    fetchJson<VolumeQualityIndex>(
+      assetUrl("volume_quality_index.json"),
+      "volume_quality_index.json"
+    ).catch(() => null),
+  ]).then(([viewPreviews, usageMetrics, volumeQuality]) => ({
+    viewPreviews,
+    usageMetrics,
+    volumeQuality,
+  }));
+  return secondaryDataCache;
+}
+
+/**
+ * Ultra-lightweight critical-path boot loader: awaits ONLY the 3 `<link rel="preload">` core files
+ * (`portal.config.json`, `catalog_manifest.json`, `tables/bundle_summaries_lite.ndjson` — ~30 KB gzip)
+ * so Home and Catalogo render their LCP Hero/Header immediately on Mobile Slow 4G.
+ */
+export function loadFastCoreCatalog(): Promise<CoreCatalogData> {
   if (coreCache) return coreCache;
-  coreCache = (async () => {
+  if (fastCoreCache) return fastCoreCache;
+  fastCoreCache = (async () => {
     const manifestPromise = fetchJson<CatalogManifest>(
       assetUrl("catalog_manifest.json"),
       "catalog_manifest.json"
     );
 
-    // Kick off boot NDJSON table fetches in parallel with catalog_manifest.json to eliminate the 2-hop waterfall
     const parallelLiteBundlesPromise = fetchText(
       assetUrl("tables/bundle_summaries_lite.ndjson"),
       "bundle_summaries_lite.ndjson"
     ).catch(() => null);
-    const parallelNodesPromise = fetchText(
-      assetUrl("tables/catalog_nodes.ndjson"),
-      "catalog_nodes.ndjson"
-    ).catch(() => null);
 
-    const tablesPromise = manifestPromise.then(async (manifest) => {
+    const bundlesTablePromise = manifestPromise.then(async (manifest) => {
       const major = String(manifest.catalog_format_version || "").split(".")[0];
       if (major !== EXPECTED_MAJOR) {
         throw new Error(
@@ -129,21 +161,17 @@ export function loadCoreCatalog(): Promise<CoreCatalogData> {
         );
       }
 
-      const [parallelLiteRaw, parallelNodesRaw] = await Promise.all([
-        parallelLiteBundlesPromise,
-        parallelNodesPromise,
-      ]);
-
+      const parallelLiteRaw = await parallelLiteBundlesPromise;
       const liteEntry = manifest.tables.bundle_summaries_lite;
       const useParallelLite =
         Boolean(liteEntry) &&
         parallelLiteRaw !== null &&
         liteEntry?.ndjson === "tables/bundle_summaries_lite.ndjson";
 
-      const bundlesRawPromise = useParallelLite
-        ? Promise.resolve(parallelLiteRaw)
+      const bundlesRaw = useParallelLite
+        ? parallelLiteRaw!
         : liteEntry
-          ? fetchText(
+          ? await fetchText(
               assetUrl(liteEntry.ndjson, liteEntry.sha256),
               "bundle_summaries_lite.ndjson"
             ).catch(() =>
@@ -155,7 +183,7 @@ export function loadCoreCatalog(): Promise<CoreCatalogData> {
                 "bundle_summaries.ndjson"
               )
             )
-          : fetchText(
+          : await fetchText(
               assetUrl(
                 manifest.tables.bundle_summaries.ndjson,
                 manifest.tables.bundle_summaries.sha256
@@ -163,72 +191,162 @@ export function loadCoreCatalog(): Promise<CoreCatalogData> {
               "bundle_summaries.ndjson"
             );
 
-      const useParallelNodes =
-        parallelNodesRaw !== null &&
-        manifest.tables.catalog_nodes.ndjson === "tables/catalog_nodes.ndjson";
-
-      const nodesRawPromise = useParallelNodes
-        ? Promise.resolve(parallelNodesRaw)
-        : fetchText(
-            assetUrl(
-              manifest.tables.catalog_nodes.ndjson,
-              manifest.tables.catalog_nodes.sha256
-            ),
-            "catalog_nodes.ndjson"
-          );
-
-      const [bundlesRaw, nodesRaw] = await Promise.all([
-        bundlesRawPromise,
-        nodesRawPromise,
-      ]);
-
       return {
         manifest,
         bundles: parseNdjson<BundleSummaryRow>(bundlesRaw),
-        nodes: parseNdjson<CatalogNodeRow>(nodesRaw),
       };
     });
 
-    const [
-      config,
-      tables,
-      federation,
-      viewPreviews,
-      attributionsIndex,
-      usageMetrics,
-      volumeQuality,
-    ] = await Promise.all([
+    const [config, tables] = await Promise.all([
       fetchJson<PortalConfig>(assetUrl("portal.config.json"), "portal.config.json"),
-      tablesPromise,
-      fetchJson<FederationStatus>(assetUrl("federation_status.json"), "federation_status.json").catch(
-        () => null
-      ),
-      fetchJson<ViewPreviewBundle>(assetUrl("view_previews.json"), "view_previews.json").catch(
-        () => null
-      ),
-      fetchJson<AttributionsIndex>(
-        assetUrl("attributions_index.json"),
-        "attributions_index.json"
-      ).catch(() => null),
-      fetchJson<UsageMetricsData>(assetUrl("usage_metrics.json"), "usage_metrics.json").catch(
-        () => null
-      ),
-      fetchJson<VolumeQualityIndex>(
-        assetUrl("volume_quality_index.json"),
-        "volume_quality_index.json"
-      ).catch(() => null),
+      bundlesTablePromise,
     ]);
 
     return {
       config,
       manifest: tables.manifest,
       bundles: tables.bundles,
-      nodes: tables.nodes,
-      federation,
-      viewPreviews,
-      attributionsIndex,
-      usageMetrics,
-      volumeQuality,
+      nodes: [],
+      federation: null,
+      viewPreviews: null,
+      attributionsIndex: null,
+      usageMetrics: null,
+      volumeQuality: null,
+      nodesLoaded: false,
+    };
+  })().catch((err) => {
+    fastCoreCache = null;
+    throw err;
+  });
+  return fastCoreCache;
+}
+
+/**
+ * Streams secondary Home metrics (`view_previews.json`, `usage_metrics.json`, `volume_quality_index.json`)
+ * right after first paint without blocking LCP.
+ */
+export async function hydrateSecondaryCatalogData(
+  base: CoreCatalogData
+): Promise<CoreCatalogData> {
+  if (base.viewPreviews && base.usageMetrics && base.volumeQuality) {
+    return base;
+  }
+  const sec = await loadSecondaryData();
+  return {
+    ...base,
+    viewPreviews: base.viewPreviews ?? sec.viewPreviews,
+    usageMetrics: base.usageMetrics ?? sec.usageMetrics,
+    volumeQuality: base.volumeQuality ?? sec.volumeQuality,
+  };
+}
+
+export function loadCatalogNodes(manifest: CatalogManifest): Promise<CatalogNodeRow[]> {
+  if (nodesCache) return nodesCache;
+  nodesCache = fetchText(
+    assetUrl(manifest.tables.catalog_nodes.ndjson, manifest.tables.catalog_nodes.sha256),
+    "catalog_nodes.ndjson"
+  )
+    .then((raw) => parseNdjson<CatalogNodeRow>(raw))
+    .catch((err) => {
+      nodesCache = null;
+      throw err;
+    });
+  return nodesCache;
+}
+
+function loadFederationStatus(): Promise<FederationStatus | null> {
+  if (federationCache) return federationCache;
+  federationCache = fetchJson<FederationStatus>(
+    assetUrl("federation_status.json"),
+    "federation_status.json"
+  ).catch(() => null);
+  return federationCache;
+}
+
+function loadAttributionsIndex(): Promise<AttributionsIndex | null> {
+  if (attributionsCache) return attributionsCache;
+  attributionsCache = fetchJson<AttributionsIndex>(
+    assetUrl("attributions_index.json"),
+    "attributions_index.json"
+  ).catch(() => null);
+  return attributionsCache;
+}
+
+/**
+ * Hydrates a fast catalog with `tables/catalog_nodes.ndjson`, `federation_status.json`,
+ * `attributions_index.json`, and secondary metrics on-demand (cached singleton).
+ */
+export function hydrateFullCatalog(base: CoreCatalogData): Promise<CoreCatalogData> {
+  if (base.nodesLoaded || base.nodes.length > 0) {
+    return Promise.resolve(base);
+  }
+  if (coreCache) return coreCache;
+  coreCache = (async () => {
+    const [nodes, federation, attributionsIndex, sec] = await Promise.all([
+      loadCatalogNodes(base.manifest),
+      loadFederationStatus(),
+      loadAttributionsIndex(),
+      loadSecondaryData(),
+    ]);
+    return {
+      ...base,
+      nodes,
+      federation: base.federation ?? federation,
+      attributionsIndex: base.attributionsIndex ?? attributionsIndex,
+      viewPreviews: base.viewPreviews ?? sec.viewPreviews,
+      usageMetrics: base.usageMetrics ?? sec.usageMetrics,
+      volumeQuality: base.volumeQuality ?? sec.volumeQuality,
+      nodesLoaded: true,
+    };
+  })().catch((err) => {
+    coreCache = null;
+    throw err;
+  });
+  return coreCache;
+}
+
+export function loadCoreCatalog(): Promise<CoreCatalogData> {
+  if (coreCache) return coreCache;
+  coreCache = (async () => {
+    const parallelNodesPromise =
+      !fastCoreCache && !nodesCache
+        ? fetchText(assetUrl("tables/catalog_nodes.ndjson"), "catalog_nodes.ndjson").catch(
+            () => null
+          )
+        : Promise.resolve(null);
+    const federationPromise = loadFederationStatus();
+    const attributionsPromise = loadAttributionsIndex();
+    const secondaryPromise = loadSecondaryData();
+
+    const fast = await loadFastCoreCatalog();
+    const parallelNodesRaw = await parallelNodesPromise;
+
+    let nodes: CatalogNodeRow[];
+    if (
+      parallelNodesRaw !== null &&
+      fast.manifest.tables.catalog_nodes.ndjson === "tables/catalog_nodes.ndjson"
+    ) {
+      nodes = parseNdjson<CatalogNodeRow>(parallelNodesRaw);
+      nodesCache = Promise.resolve(nodes);
+    } else {
+      nodes = await loadCatalogNodes(fast.manifest);
+    }
+
+    const [federation, attributionsIndex, sec] = await Promise.all([
+      federationPromise,
+      attributionsPromise,
+      secondaryPromise,
+    ]);
+
+    return {
+      ...fast,
+      nodes,
+      federation: fast.federation ?? federation,
+      attributionsIndex: fast.attributionsIndex ?? attributionsIndex,
+      viewPreviews: fast.viewPreviews ?? sec.viewPreviews,
+      usageMetrics: fast.usageMetrics ?? sec.usageMetrics,
+      volumeQuality: fast.volumeQuality ?? sec.volumeQuality,
+      nodesLoaded: true,
     };
   })().catch((err) => {
     coreCache = null;

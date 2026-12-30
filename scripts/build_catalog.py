@@ -2911,6 +2911,8 @@ def rewrite_llms_txt(
             )
         return dict(doc_pack_cache[pack_path].get("items", {}).get(str(node["node_key"]), {}))
 
+    doi_url = str(portal_config.get("doi_url") or "https://doi.org/10.5281/zenodo.22986311").strip()
+    repo_url_raw = str(portal_config.get("repository_url") or "https://github.com/andres-chirinos/datos-bo").strip().rstrip("/")
     short_lines = [
         f"# {site_title}",
         "",
@@ -2928,9 +2930,11 @@ def rewrite_llms_txt(
         "## Descubrimiento e Interfaces para Agentes",
         "",
         f"- [Capacidades para Agentes (`/.well-known/agent-skills.json`)]({base_url}/.well-known/agent-skills.json)",
+        f"- [Descubrimiento de Recursos (`/.well-known/ard.json`)]({base_url}/.well-known/ard.json)",
         f"- [Manifiesto de Federación (`/.well-known/odkn.json`)]({base_url}/.well-known/odkn.json)",
         f"- [API Estática — Índice (`/api/index.json`)]({base_url}/api/index.json)",
         f"- [API Estática — Paquetes (`/api/bundles.json`)]({base_url}/api/bundles.json)",
+        f"- [API Estática — Gráficas Precalculadas (`/api/charts.json`)]({base_url}/api/charts.json)",
         f"- [API Estática — Estadísticas (`/api/stats.json`)]({base_url}/api/stats.json)",
         f"- [Manifiesto del Catálogo (`catalog_manifest.json`)]({base_url}/catalog_manifest.json)",
         f"- [Grafo de Cruces Semánticos (`join_graph.json`)]({base_url}/join_graph.json)",
@@ -2941,6 +2945,15 @@ def rewrite_llms_txt(
         short_lines.append(f"- [Servidor MCP Remoto (Streamable HTTP)]({mcp_url})")
     short_lines.extend(
         [
+            "",
+            "## Herramientas WebMCP Offline (9)",
+            "",
+            "- `catalog_search`, `catalog_get_concept`, `catalog_discover_variables`, `catalog_joinable`, `catalog_join_sql`, `catalog_get_preview`, `list_charts`, `get_chart_data`, `get_citation` (vía `document.modelContext` + formulario declarativo `buscar_catalogo_datos_bo`).",
+            "",
+            "## Citación Universal y Procedencia",
+            "",
+            f"- Metadatos académicos (`citation_*` y Dublin Core `DC.*`) en todas las páginas HTML; bloques APA y BibTeX en cada espejo `.md`.",
+            f"- DOI del portal: {doi_url} · `CITATION.cff`: {repo_url_raw}/blob/main/CITATION.cff · Licencia: CC-BY-4.0.",
             "",
             f"## Paquetes de Datos ({len(allowed_bundles)})",
             "",
@@ -3037,6 +3050,82 @@ def rewrite_llms_txt(
         )
 
 
+def _license_url_for_code_api(raw_lic: str | None) -> str:
+    up = str(raw_lic or "CC-BY-4.0").strip().upper()
+    if up in ("CC0-1.0", "CC0"):
+        return "https://creativecommons.org/publicdomain/zero/1.0/"
+    if up in ("CC-BY-SA-4.0", "CC BY-SA 4.0"):
+        return "https://creativecommons.org/licenses/by-sa/4.0/"
+    if "MIT" in up:
+        return "https://opensource.org/licenses/MIT"
+    return "https://creativecommons.org/licenses/by/4.0/"
+
+
+def _extract_bare_doi_api(raw_doi: str | None) -> str | None:
+    val = str(raw_doi or "").strip()
+    if not val:
+        return None
+    val = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", val, flags=re.IGNORECASE)
+    val = re.sub(r"^doi:\s*", "", val, flags=re.IGNORECASE).strip()
+    return val if val.startswith("10.") else None
+
+
+def _build_structured_citation(
+    *,
+    title: str,
+    authors: list[str],
+    publisher: str,
+    url: str,
+    snapshot_date: str,
+    license_code: str,
+    doi: str | None,
+    key_hint: str,
+) -> dict[str, Any]:
+    clean_title = scrub_layer1_text_es(title).strip() or publisher
+    clean_authors = [a for a in (scrub_layer1_text_es(x).strip() for x in authors) if a] or [publisher]
+    year = snapshot_date[:4] if len(snapshot_date) >= 4 else "2026"
+    lic_code = str(license_code or "CC-BY-4.0").strip() or "CC-BY-4.0"
+    lic_url = _license_url_for_code_api(lic_code)
+    bare_doi = _extract_bare_doi_api(doi)
+    doi_url = f"https://doi.org/{bare_doi}" if bare_doi else None
+
+    author_apa = ", ".join(clean_authors)
+    apa = f"{author_apa} ({year}). {clean_title}. {publisher}. {url}" + (f" {doi_url}" if doi_url else "")
+
+    slug_key = re.sub(r"[^a-z0-9]+", "_", str(key_hint or "portal").lower()).strip("_")[:48] or "portal"
+    bib_key = f"datos_bo_{slug_key}_{year}"
+    esc = lambda s: " ".join(str(s or "").split()).replace("{", "(").replace("}", ")")
+    author_bib = " and ".join(f"{{{esc(a)}}}" for a in clean_authors)
+    bib_lines = [
+        f"@misc{{{bib_key},",
+        f"  author       = {{{author_bib}}},",
+        f"  title        = {{{{{esc(clean_title)}}}}},",
+        f"  year         = {{{year}}},",
+        f"  publisher    = {{{esc(publisher)}}},",
+        f"  howpublished = {{\\url{{{url}}}}},",
+        f"  url          = {{{url}}},",
+    ]
+    if bare_doi:
+        bib_lines.append(f"  doi          = {{{bare_doi}}},")
+    bib_lines.append(f"  note         = {{Licencia: {esc(lic_code)} ({lic_url}); captura: {snapshot_date}}}")
+    bib_lines.append("}")
+
+    return {
+        "title": clean_title,
+        "authors": clean_authors,
+        "publisher": publisher,
+        "year": year,
+        "date": snapshot_date,
+        "url": url,
+        "doi": bare_doi,
+        "doi_url": doi_url,
+        "license": lic_code,
+        "license_url": lic_url,
+        "apa": apa,
+        "bibtex": "\n".join(bib_lines),
+    }
+
+
 def generate_agent_discovery_artifacts(
     export_dir: Path,
     public_dir: Path,
@@ -3045,7 +3134,7 @@ def generate_agent_discovery_artifacts(
     attributions_index: dict[str, Any] | None = None,
     clock: str | None = None,
 ) -> dict[str, Any]:
-    """Generate /.well-known/agent-skills.json, static /api/*.json endpoints, and robots.txt."""
+    """Generate /.well-known/agent-skills.json, /.well-known/ard.json, static /api/*.json endpoints, and robots.txt."""
     base_url = normalize_catalog_url(str(portal_config.get("catalog_url") or DEFAULT_CATALOG_URL))
     site_title = scrub_layer1_text_es(str(portal_config.get("site_title") or "Datos Bolivia")).strip() or "Datos Bolivia"
     site_subtitle = scrub_layer1_text_es(
@@ -3056,12 +3145,16 @@ def generate_agent_discovery_artifacts(
     )
     mcp_url_raw = str(portal_config.get("mcp_url") or "").strip()
     mcp_url = mcp_url_raw if _is_safe_https_url(mcp_url_raw) else None
+    doi_url = str(portal_config.get("doi_url") or "https://doi.org/10.5281/zenodo.22986311").strip()
+    portal_doi = _extract_bare_doi_api(doi_url)
+    repo_url_raw = str(portal_config.get("repository_url") or "https://github.com/andres-chirinos/datos-bo").strip().rstrip("/")
 
     manifest_path = public_dir / "catalog_manifest.json"
     if not manifest_path.is_file():
         manifest_path = export_dir / "catalog_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
     generated_at = str(clock or manifest.get("generated_at") or "")
+    snapshot_date = generated_at[:10] if len(generated_at) >= 10 else "2026-12-30"
 
     bundles = _read_ndjson(export_dir / "tables" / "bundle_summaries.ndjson")
     nodes = _read_ndjson(export_dir / "tables" / "catalog_nodes.ndjson")
@@ -3071,6 +3164,7 @@ def generate_agent_discovery_artifacts(
         attr_path = public_dir / "attributions_index.json"
         attributions_index = json.loads(attr_path.read_text(encoding="utf-8")) if attr_path.is_file() else {}
     attrs_by_bundle = attributions_index.get("by_bundle") if isinstance(attributions_index, dict) else {}
+    attrs_by_node = attributions_index.get("by_node") if isinstance(attributions_index, dict) else {}
 
     usage_path = public_dir / "usage_metrics.json"
     usage_metrics = json.loads(usage_path.read_text(encoding="utf-8")) if usage_path.is_file() else None
@@ -3078,8 +3172,21 @@ def generate_agent_discovery_artifacts(
     volume_quality = json.loads(vq_path.read_text(encoding="utf-8")) if vq_path.is_file() else None
     vq_by_bundle = (volume_quality or {}).get("by_bundle") if isinstance(volume_quality, dict) else {}
 
+    vp_path = public_dir / "view_previews.json"
+    if not vp_path.is_file():
+        vp_path = export_dir / "view_previews.json"
+    view_previews_raw = json.loads(vp_path.read_text(encoding="utf-8")) if vp_path.is_file() else {}
+    view_previews_items = (
+        view_previews_raw.get("items") if isinstance(view_previews_raw.get("items"), dict) else {}
+    )
+
     counts_by_type: dict[str, int] = {}
     nodes_by_bundle: dict[str, list[dict[str, Any]]] = {}
+    bundles_by_slug: dict[str, dict[str, Any]] = {}
+    for b in bundles:
+        bslug = str(b.get("bundle_slug") or "").strip()
+        if bslug:
+            bundles_by_slug[bslug] = b
     for n in nodes:
         t = str(n.get("okf_type") or "Concept")
         counts_by_type[t] = counts_by_type.get(t, 0) + 1
@@ -3110,23 +3217,111 @@ def generate_agent_discovery_artifacts(
             if isinstance(a, dict) and a.get("name")
         ]
         b_vq = vq_by_bundle.get(slug) if isinstance(vq_by_bundle, dict) else None
+        b_title = scrub_layer1_text_es(str(b.get("title") or slug)) or slug
+        b_lic = str(b.get("license") or "CC-BY-4.0")
+        b_url = f"{base_url}/paquetes/{enc_slug}"
+        b_authors = [a["name"] for a in b_attrs if a.get("name")] or [site_title]
+        b_citation = _build_structured_citation(
+            title=b_title,
+            authors=b_authors,
+            publisher=site_title,
+            url=b_url,
+            snapshot_date=snapshot_date,
+            license_code=b_lic,
+            doi=str(b.get("doi") or "").strip() or portal_doi,
+            key_hint=slug,
+        )
         api_bundles_items.append(
             {
                 "bundle_slug": slug,
-                "title": scrub_layer1_text_es(str(b.get("title") or slug)) or slug,
+                "title": b_title,
                 "description": scrub_layer1_text_es(str(b.get("description") or "")),
-                "license": str(b.get("license") or "CC-BY-4.0"),
+                "license": b_lic,
                 "concept_count": int(b.get("concept_count") or len(b_nodes)),
                 "variable_count": int(b.get("variable_count") or 0),
                 "counts_by_type": dict(sorted(b_type_counts.items())),
-                "url": f"{base_url}/paquetes/{enc_slug}",
+                "url": b_url,
                 "markdown_url": f"{base_url}/paquetes/{enc_slug}.md",
                 "repo_url": b.get("repo_url") or None,
                 "dashboard_url": b.get("dashboard_url") or None,
                 "attributions": b_attrs,
                 "volume_quality": b_vq,
+                "citation": b_citation,
             }
         )
+
+    # 1b. Precomputed editorial charts index (/api/charts.json)
+    api_charts_items: list[dict[str, Any]] = []
+    for vn in sorted(
+        (n for n in nodes if str(n.get("okf_type") or "") == "View"),
+        key=lambda x: str(x.get("node_key") or ""),
+    ):
+        nk = str(vn.get("node_key") or "").strip()
+        bslug = str(vn.get("bundle_slug") or "").strip()
+        if not nk or not bslug:
+            continue
+        b_row = bundles_by_slug.get(bslug) or {}
+        b_title = scrub_layer1_text_es(str(b_row.get("title") or bslug)) or bslug
+        b_lic = str(b_row.get("license") or "CC-BY-4.0")
+        c_title = scrub_layer1_text_es(str(vn.get("title") or nk)) or nk
+        c_summary = scrub_layer1_text_es(str(vn.get("summary") or ""))
+        c_route = canonical_node_route_path(vn)
+        c_url = f"{base_url}{c_route}"
+        c_md_url = f"{c_url}.md"
+        raw_tags = [t.strip() for t in str(vn.get("tags_pipe") or "").split("|") if t.strip()]
+        clean_tags = [scrub_layer1_text_es(t) for t in raw_tags if scrub_layer1_text_es(t)]
+        topic = clean_tags[0] if clean_tags else b_title
+        vp_entry = view_previews_items.get(nk) if isinstance(view_previews_items.get(nk), dict) else {}
+        data_file = f"packs/views-{bslug}.json"
+        node_attrs = (attrs_by_node.get(nk) or {}).get("attributions") or attrs_by_bundle.get(bslug) or []
+        c_authors = [
+            scrub_layer1_text_es(str(a.get("name") or ""))
+            for a in node_attrs
+            if isinstance(a, dict) and a.get("name")
+        ] or [site_title]
+        c_citation = _build_structured_citation(
+            title=c_title,
+            authors=c_authors,
+            publisher=site_title,
+            url=c_url,
+            snapshot_date=snapshot_date,
+            license_code=b_lic,
+            doi=str(b_row.get("doi") or "").strip() or portal_doi,
+            key_hint=nk,
+        )
+        concept_id = str(vn.get("concept_id") or "").strip("/")
+        api_charts_items.append(
+            {
+                "id": nk,
+                "slug": f"{bslug}/{concept_id}" if concept_id else nk,
+                "title": c_title,
+                "summary": c_summary,
+                "bundle_slug": bslug,
+                "bundle_title": b_title,
+                "topic": topic,
+                "tags": clean_tags,
+                "chart_kind": vp_entry.get("chart_kind") or None,
+                "unit": vp_entry.get("unit") or None,
+                "map_level": vp_entry.get("map_level") or None,
+                "status": vp_entry.get("status") or "ready",
+                "url": c_url,
+                "markdown_url": c_md_url,
+                "data_file": data_file,
+                "data_url": f"{base_url}/{data_file}",
+                "citation": c_citation,
+            }
+        )
+
+    portal_citation = _build_structured_citation(
+        title=site_title,
+        authors=[site_title],
+        publisher=site_title,
+        url=f"{base_url}/",
+        snapshot_date=snapshot_date,
+        license_code="CC-BY-4.0",
+        doi=portal_doi,
+        key_hint="portal",
+    )
 
     api_index_payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -3134,16 +3329,19 @@ def generate_agent_discovery_artifacts(
         "description": site_subtitle,
         "catalog_url": base_url,
         "generated_at": generated_at,
+        "citation": portal_citation,
         "counts": {
             "bundles": len(api_bundles_items),
             "nodes": len(nodes),
             "views": counts_by_type.get("View", 0),
+            "charts": len(api_charts_items),
             "datasets": counts_by_type.get("Dataset", 0),
             "variables": len(variables),
         },
         "endpoints": {
             "index": f"{base_url}/api/index.json",
             "bundles": f"{base_url}/api/bundles.json",
+            "charts": f"{base_url}/api/charts.json",
             "stats": f"{base_url}/api/stats.json",
             "catalog_manifest": f"{base_url}/catalog_manifest.json",
             "join_graph": f"{base_url}/join_graph.json",
@@ -3152,6 +3350,7 @@ def generate_agent_discovery_artifacts(
             "llms_full_txt": f"{base_url}/llms-full.txt",
             "odkn_manifest": f"{base_url}/.well-known/odkn.json",
             "agent_skills": f"{base_url}/.well-known/agent-skills.json",
+            "ard": f"{base_url}/.well-known/ard.json",
             "sitemap_index": f"{base_url}/sitemap_index.xml",
             **({"mcp_server": mcp_url} if mcp_url else {}),
         },
@@ -3165,6 +3364,14 @@ def generate_agent_discovery_artifacts(
         "bundles": api_bundles_items,
     }
 
+    api_charts_payload: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "catalog_url": base_url,
+        "generated_at": generated_at,
+        "total": len(api_charts_items),
+        "charts": api_charts_items,
+    }
+
     api_stats_payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "catalog_url": base_url,
@@ -3172,6 +3379,7 @@ def generate_agent_discovery_artifacts(
         "catalog": {
             "bundles": len(api_bundles_items),
             "nodes": len(nodes),
+            "charts": len(api_charts_items),
             "variables": len(variables),
             "counts_by_type": dict(sorted(counts_by_type.items())),
         },
@@ -3186,6 +3394,10 @@ def generate_agent_discovery_artifacts(
     )
     (api_dir / "bundles.json").write_text(
         json.dumps(api_bundles_payload, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    (api_dir / "charts.json").write_text(
+        json.dumps(api_charts_payload, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     (api_dir / "stats.json").write_text(
@@ -3207,6 +3419,15 @@ def generate_agent_discovery_artifacts(
             "search": True,
             "ai_input": True,
         },
+        "citations": {
+            "doi": portal_doi,
+            "doi_url": doi_url,
+            "citation_cff": f"{repo_url_raw}/blob/main/CITATION.cff",
+            "html_meta_standards": ["Highwire Press (citation_*)", "Dublin Core (DC.*)"],
+            "markdown_formats": ["APA", "BibTeX"],
+            "license": "CC-BY-4.0",
+            "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        },
         "discovery": {
             "llms_txt": f"{base_url}/llms.txt",
             "llms_full_txt": f"{base_url}/llms-full.txt",
@@ -3221,6 +3442,7 @@ def generate_agent_discovery_artifacts(
             "enabled": True,
             "media_type": "text/markdown",
             "link_relation": "alternate",
+            "includes_citation_block": True,
             "routes": {
                 "home": f"{base_url}/index.md",
                 "sections": [
@@ -3237,31 +3459,58 @@ def generate_agent_discovery_artifacts(
         "api_endpoints": {
             "index": f"{base_url}/api/index.json",
             "bundles": f"{base_url}/api/bundles.json",
+            "charts": f"{base_url}/api/charts.json",
             "stats": f"{base_url}/api/stats.json",
         },
         "webmcp": {
             "api": "document.modelContext",
+            "offline_capable": True,
             "declarative_forms": ["buscar_catalogo_datos_bo"],
             "tools": [
                 {
-                    "name": "search_catalog",
-                    "description": "Search packages, datasets, charts, variables, and concepts in Datos Bolivia.",
-                    "parameters": ["query", "type", "limit"],
+                    "name": "catalog_search",
+                    "description": "Search packages, datasets, charts, variables, and concepts in Datos Bolivia offline.",
+                    "parameters": ["query", "type", "bundle_slug", "limit"],
                 },
                 {
-                    "name": "list_bundles",
-                    "description": "List public data packages filtered by domain keyword or minimum quality score.",
-                    "parameters": ["domain", "min_quality", "limit"],
+                    "name": "catalog_get_concept",
+                    "description": "Retrieve detailed structured metadata, distributions, and provenance for a concept node_key.",
+                    "parameters": ["node_key"],
                 },
                 {
-                    "name": "get_bundle_summary",
-                    "description": "Retrieve detailed structured summary and sample resources for a package slug.",
-                    "parameters": ["slug"],
+                    "name": "catalog_discover_variables",
+                    "description": "Search statistical variables and schema fields across all federated public data packages.",
+                    "parameters": ["query", "bundle_slug", "limit"],
                 },
                 {
-                    "name": "get_usage_stats",
-                    "description": "Retrieve aggregate catalog counts, quality coverage, and adoption statistics.",
-                    "parameters": [],
+                    "name": "catalog_joinable",
+                    "description": "Discover datasets joinable via official Bolivian territorial or institutional classifications.",
+                    "parameters": ["bundle_slug", "classification", "limit"],
+                },
+                {
+                    "name": "catalog_join_sql",
+                    "description": "Generate a deterministic SQL join template linking two catalog datasets across a shared classification.",
+                    "parameters": ["left_node_key", "right_node_key", "classification"],
+                },
+                {
+                    "name": "catalog_get_preview",
+                    "description": "Retrieve a compact tabular preview (columns and sample rows) for an open dataset.",
+                    "parameters": ["node_key", "limit"],
+                },
+                {
+                    "name": "list_charts",
+                    "description": "List precomputed editorial charts and maps with topic, bundle, canonical URL, and data file path.",
+                    "parameters": ["query", "bundle_slug", "chart_kind", "limit"],
+                },
+                {
+                    "name": "get_chart_data",
+                    "description": "Retrieve precomputed chart series, bars, or map points directly from static JSON packs.",
+                    "parameters": ["view_key"],
+                },
+                {
+                    "name": "get_citation",
+                    "description": "Generate APA, BibTeX, and provenance citation metadata for the portal, a package, a chart, or a concept.",
+                    "parameters": ["target", "format"],
                 },
             ],
         },
@@ -3269,14 +3518,26 @@ def generate_agent_discovery_artifacts(
             {
                 "id": "catalog-search",
                 "name": "Búsqueda en el catálogo público de Bolivia",
-                "description": "Consultar paquetes, conjuntos de datos, gráficas y conceptos mediante la API estática o WebMCP.",
+                "description": "Consultar paquetes, conjuntos de datos, gráficas y conceptos mediante la API estática o WebMCP offline.",
                 "entrypoint": f"{base_url}/api/bundles.json",
+            },
+            {
+                "id": "precomputed-charts",
+                "name": "Gráficas y mapas precalculados",
+                "description": "Listar y consumir series históricas, rankings y mapas territoriales precalculados en formato JSON.",
+                "entrypoint": f"{base_url}/api/charts.json",
             },
             {
                 "id": "markdown-navigation",
                 "name": "Navegación Markdown sin HTML",
-                "description": "Leer espejos Markdown limpios de cada sección, paquete y concepto a través de llms.txt o enlaces rel=alternate.",
+                "description": "Leer espejos Markdown limpios con bloques de citación APA y BibTeX a través de llms.txt o rel=alternate.",
                 "entrypoint": f"{base_url}/llms.txt",
+            },
+            {
+                "id": "academic-citations",
+                "name": "Citación académica y procedencia verificada",
+                "description": "Extraer citas APA, BibTeX, DOI y licencias CC-BY-4.0 desde API estática, espejos .md o metadatos citation_*.",
+                "entrypoint": f"{base_url}/api/index.json",
             },
             {
                 "id": "catalog-statistics",
@@ -3308,6 +3569,12 @@ def generate_agent_discovery_artifacts(
                 "url": f"{base_url}/catalogo",
             },
             {
+                "identifier": "urn:air:andreschirinos.com:datos-bo:charts",
+                "displayName": f"Gráficas Precalculadas — {site_title}",
+                "type": "collection",
+                "url": f"{base_url}/graficas",
+            },
+            {
                 "identifier": "urn:air:andreschirinos.com:datos-bo:llms-txt",
                 "displayName": f"Índice compacto para agentes (llms.txt) — {site_title}",
                 "type": "llms-txt",
@@ -3315,7 +3582,7 @@ def generate_agent_discovery_artifacts(
             },
             {
                 "identifier": "urn:air:andreschirinos.com:datos-bo:agent-skills",
-                "displayName": f"Capacidades y herramientas WebMCP — {site_title}",
+                "displayName": f"Capacidades y herramientas WebMCP (9 offline) — {site_title}",
                 "type": "agent-skills",
                 "url": f"{base_url}/.well-known/agent-skills.json",
             },
@@ -3324,6 +3591,12 @@ def generate_agent_discovery_artifacts(
                 "displayName": f"API estática JSON — {site_title}",
                 "type": "api",
                 "url": f"{base_url}/api/index.json",
+            },
+            {
+                "identifier": "urn:air:andreschirinos.com:datos-bo:api-charts",
+                "displayName": f"API estática de gráficas precalculadas — {site_title}",
+                "type": "api",
+                "url": f"{base_url}/api/charts.json",
             },
         ],
     }
@@ -3337,6 +3610,7 @@ def generate_agent_discovery_artifacts(
 
     return {
         "bundles": len(api_bundles_items),
+        "charts": len(api_charts_items),
         "nodes": len(nodes),
         "agent_skills": str(well_known_dir / "agent-skills.json"),
         "ard": str(well_known_dir / "ard.json"),

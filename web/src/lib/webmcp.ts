@@ -1,18 +1,43 @@
 import type { CoreCatalogData } from "./catalogClient";
 import { scrubLayer1TextEs } from "./humanLabels";
+import {
+  boundToolPayload,
+  dispatchOfflineMcpTool,
+  getOrCreateOfflineMcpStore,
+  InvalidParamsError,
+  MAX_BODY_BYTES,
+  MAX_PAYLOAD_BYTES,
+  OfflineMcpStore,
+  serializeBoundedJson,
+  ToolDomainError,
+  type OfflineMcpStoreOptions,
+} from "./offlineMcpEngine";
 import { buildBundlePath } from "./routing";
 import type { CatalogSearchEngine } from "./searchEngine";
 
+export {
+  dispatchOfflineMcpTool,
+  InvalidParamsError,
+  MAX_BODY_BYTES,
+  MAX_PAYLOAD_BYTES,
+  OfflineMcpStore,
+  serializeBoundedJson,
+  ToolDomainError,
+  type OfflineMcpStoreOptions,
+};
+
+export interface WebMcpJsonSchemaProperty {
+  type: string;
+  description?: string;
+  enum?: string[];
+  minimum?: number;
+  maximum?: number;
+  default?: unknown;
+}
+
 export interface WebMcpJsonSchema {
   type: "object";
-  properties: Record<
-    string,
-    {
-      type: string;
-      description: string;
-      enum?: string[];
-    }
-  >;
+  properties: Record<string, WebMcpJsonSchemaProperty>;
   required?: string[];
   additionalProperties?: boolean;
 }
@@ -76,6 +101,25 @@ export interface WebMcpCatalogBundle {
   searchEngine: CatalogSearchEngine;
 }
 
+export const CANONICAL_OFFLINE_MCP_TOOL_NAMES = [
+  "catalog_search",
+  "catalog_get_concept",
+  "catalog_discover_variables",
+  "catalog_joinable",
+  "catalog_join_sql",
+  "catalog_get_preview",
+  "list_charts",
+  "get_chart_data",
+  "get_citation",
+] as const;
+
+export const LEGACY_ALIAS_MCP_TOOL_NAMES = [
+  "search_catalog",
+  "list_bundles",
+  "get_bundle_summary",
+  "get_usage_stats",
+] as const;
+
 const READ_ONLY_ANNOTATIONS: WebMcpToolAnnotations = {
   readOnlyHint: true,
   untrustedContentHint: false,
@@ -129,7 +173,7 @@ function executeSearchCatalog(
     rawType ? { entityType: rawType } : {}
   );
 
-  return {
+  return boundToolPayload({
     query,
     type_filter: rawType || null,
     total: result.total,
@@ -146,7 +190,7 @@ function executeSearchCatalog(
       url: `${baseUrl}${hit.route}`,
       markdown_url: `${baseUrl}${hit.route}.md`,
     })),
-  };
+  });
 }
 
 function executeListBundles(
@@ -213,12 +257,12 @@ function executeListBundles(
     return true;
   });
 
-  return {
+  return boundToolPayload({
     domain_filter: domainNeedle || null,
     min_quality_filter: hasMinQuality ? minQualityRaw : null,
     total: filtered.length,
     items: filtered.slice(0, limit),
-  };
+  });
 }
 
 function executeGetBundleSummary(
@@ -253,7 +297,7 @@ function executeGetBundleSummary(
   const volumeQuality =
     catalog.volumeQuality?.by_bundle?.[bundle.bundle_slug] ?? null;
 
-  return {
+  return boundToolPayload({
     found: true,
     bundle_slug: bundle.bundle_slug,
     title: scrubLayer1TextEs(bundle.title) || bundle.bundle_slug,
@@ -279,7 +323,7 @@ function executeGetBundleSummary(
       type: n.okf_type,
       summary: scrubLayer1TextEs(n.summary || ""),
     })),
-  };
+  });
 }
 
 function executeGetUsageStats(catalog: CoreCatalogData) {
@@ -290,7 +334,7 @@ function executeGetUsageStats(catalog: CoreCatalogData) {
     countsByType[t] = (countsByType[t] || 0) + 1;
   }
 
-  return {
+  return boundToolPayload({
     site_title:
       scrubLayer1TextEs(catalog.config?.site_title || "Datos Bolivia") ||
       "Datos Bolivia",
@@ -318,10 +362,316 @@ function executeGetUsageStats(catalog: CoreCatalogData) {
       agent_skills: `${baseUrl}/.well-known/agent-skills.json`,
       ard: `${baseUrl}/.well-known/ard.json`,
     },
-  };
+  });
 }
 
-function createToolSpecs(
+function createCanonicalOfflineTools(
+  resolveBundle: () => Promise<WebMcpCatalogBundle> | WebMcpCatalogBundle,
+  storeOptions?: OfflineMcpStoreOptions
+): WebMcpToolDefinition[] {
+  const customStoreByCatalog = storeOptions
+    ? new WeakMap<CoreCatalogData, OfflineMcpStore>()
+    : null;
+
+  const runOffline = async (
+    toolName: string,
+    input: Record<string, unknown>,
+    ctx?: WebMcpExecuteContext
+  ) => {
+    throwIfAborted(ctx);
+    const { catalog } = await resolveBundle();
+    throwIfAborted(ctx);
+    let store: OfflineMcpStore;
+    if (customStoreByCatalog && storeOptions) {
+      const existing = customStoreByCatalog.get(catalog);
+      if (existing) {
+        store = existing;
+      } else {
+        store = new OfflineMcpStore(catalog, storeOptions);
+        customStoreByCatalog.set(catalog, store);
+      }
+    } else {
+      store = getOrCreateOfflineMcpStore(catalog);
+    }
+    return dispatchOfflineMcpTool(store, toolName, input ?? {});
+  };
+
+  return [
+    {
+      name: "catalog_search",
+      description:
+        "Busca datasets, vistas, clasificaciones, crosswalks, variables y bundles públicos en Datos Bolivia (insensible a acentos).",
+      annotations: { ...READ_ONLY_ANNOTATIONS },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          query: {
+            type: "string",
+            description: "Texto de búsqueda en español (opcional).",
+          },
+          entity_type: {
+            type: "string",
+            description:
+              "Tipo ODKN opcional (Bundle, Dataset, View, Classification, Crosswalk, Concept, Variable).",
+          },
+          bundle_slug: {
+            type: "string",
+            description: "Filtrar por bundle_slug específico.",
+          },
+          limit: {
+            type: "integer",
+            description: "Número máximo de resultados (1 a 25, predeterminado: 10).",
+            minimum: 1,
+            maximum: 25,
+            default: 10,
+          },
+        },
+      },
+      execute: (input, ctx) => runOffline("catalog_search", input, ctx),
+    },
+    {
+      name: "catalog_get_concept",
+      description:
+        "Obtiene metadatos, distribuciones públicas (L0/L1), cobertura temporal/espacial, perfil observado y documentación opcional de un concepto.",
+      annotations: { ...READ_ONLY_ANNOTATIONS },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["node_key"],
+        properties: {
+          node_key: {
+            type: "string",
+            description: "Identificador node_key o slug de bundle.",
+          },
+          include_body: {
+            type: "boolean",
+            description: "Incluir cuerpo Markdown del concepto (limitado a 4 KiB).",
+            default: false,
+          },
+        },
+      },
+      execute: (input, ctx) => runOffline("catalog_get_concept", input, ctx),
+    },
+    {
+      name: "catalog_discover_variables",
+      description:
+        "Descubre variables transversales del catálogo y lista conceptos compartidos cuando se filtra por clasificación.",
+      annotations: { ...READ_ONLY_ANNOTATIONS },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          query: {
+            type: "string",
+            description: "Subcadena a buscar en nombre o descripción.",
+          },
+          bundle_slug: {
+            type: "string",
+            description: "Filtrar por bundle_slug específico.",
+          },
+          classification: {
+            type: "string",
+            description: "Clasificación ODKN (ej. ine-dpa:departamentos).",
+          },
+          limit: {
+            type: "integer",
+            description: "Número máximo de variables (1 a 50, predeterminado: 25).",
+            minimum: 1,
+            maximum: 50,
+            default: 25,
+          },
+        },
+      },
+      execute: (input, ctx) => runOffline("catalog_discover_variables", input, ctx),
+    },
+    {
+      name: "catalog_joinable",
+      description:
+        "Lista datasets semánticamente cruzables con node_key vía clasificaciones compartidas y Crosswalks verificados.",
+      annotations: { ...READ_ONLY_ANNOTATIONS },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["node_key"],
+        properties: {
+          node_key: {
+            type: "string",
+            description: "Identificador node_key o slug de bundle origen.",
+          },
+          classification: {
+            type: "string",
+            description: "Clasificación compartida opcional para filtrar cruces.",
+          },
+          strict_only: {
+            type: "boolean",
+            description: "Restringir a cruces exactos o con Crosswalk verificado.",
+            default: true,
+          },
+        },
+      },
+      execute: (input, ctx) => runOffline("catalog_joinable", input, ctx),
+    },
+    {
+      name: "catalog_join_sql",
+      description:
+        "Genera SQL DuckDB reproducible (CTE pre-agregado WITH left_ctx, right_ctx por defecto) resolviendo conceptos humanos vía Crosswalks.",
+      annotations: { ...READ_ONLY_ANNOTATIONS },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["left", "right", "on"],
+        properties: {
+          left: {
+            type: "string",
+            description: "Dataset o concepto izquierdo (node_key o slug).",
+          },
+          right: {
+            type: "string",
+            description: "Dataset o concepto derecho (node_key o slug).",
+          },
+          on: {
+            type: "string",
+            description: "Clasificación compartida (ej. ine-dpa:departamentos).",
+          },
+          concept: {
+            type: "string",
+            description: "Nombre humano o código (ej. 'Departamento de La Paz').",
+          },
+          strategy: {
+            type: "string",
+            description: "Estrategia SQL: 'aggregated' (CTE) o 'raw'.",
+            enum: ["aggregated", "raw"],
+            default: "aggregated",
+          },
+          allow_close_match: {
+            type: "boolean",
+            description: "Permitir cruces aproximados sin Crosswalk verificado.",
+            default: false,
+          },
+        },
+      },
+      execute: (input, ctx) => runOffline("catalog_join_sql", input, ctx),
+    },
+    {
+      name: "catalog_get_preview",
+      description:
+        "Devuelve métricas precalculadas (Views), filas de vista previa compilada o estado remote_deferred con URL L0 directa.",
+      annotations: { ...READ_ONLY_ANNOTATIONS },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["node_key"],
+        properties: {
+          node_key: {
+            type: "string",
+            description: "Identificador node_key o slug del recurso.",
+          },
+          limit: {
+            type: "integer",
+            description: "Número máximo de filas (1 a 50, predeterminado: 20).",
+            minimum: 1,
+            maximum: 50,
+            default: 20,
+          },
+        },
+      },
+      execute: (input, ctx) => runOffline("catalog_get_preview", input, ctx),
+    },
+    {
+      name: "list_charts",
+      description:
+        "Lista gráficas y vistas editoriales precalculadas del catálogo estático con títulos, paquetes, temas, cobertura temporal y URLs canónicas.",
+      annotations: { ...READ_ONLY_ANNOTATIONS },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          query: {
+            type: "string",
+            description: "Texto de búsqueda opcional sobre título, resumen o tema.",
+          },
+          bundle_slug: {
+            type: "string",
+            description: "Filtrar gráficas por paquete (bundle_slug).",
+          },
+          topic: {
+            type: "string",
+            description: "Filtrar por tema o etiqueta (ej. economia, salud, energia).",
+          },
+          chart_kind: {
+            type: "string",
+            description: "Tipo de gráfica opcional (line, bar, hbar, area, scatter, donut, map).",
+          },
+          limit: {
+            type: "integer",
+            description: "Número máximo de gráficas (1 a 50, predeterminado: 25).",
+            minimum: 1,
+            maximum: 50,
+            default: 25,
+          },
+        },
+      },
+      execute: (input, ctx) => runOffline("list_charts", input, ctx),
+    },
+    {
+      name: "get_chart_data",
+      description:
+        "Devuelve datos precalculados de una gráfica (filas, series, puntos, unidades, fuentes y citación canónica) directamente desde artefactos JSON estáticos.",
+      annotations: { ...READ_ONLY_ANNOTATIONS },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["node_key"],
+        properties: {
+          node_key: {
+            type: "string",
+            description: "Identificador node_key de la gráfica (ej. bcb-semanal:views/evolucion_rin).",
+          },
+          entity: {
+            type: "string",
+            description: "Filtro opcional por entidad, serie o departamento.",
+          },
+          limit: {
+            type: "integer",
+            description: "Número máximo de filas o puntos (1 a 200, predeterminado: 100).",
+            minimum: 1,
+            maximum: 200,
+            default: 100,
+          },
+        },
+      },
+      execute: (input, ctx) => runOffline("get_chart_data", input, ctx),
+    },
+    {
+      name: "get_citation",
+      description:
+        "Genera citaciones estructuradas universales en APA, BibTeX y CSL-JSON con URL canónica, DOI, licencia CC-BY-4.0 y fecha de compilación para cualquier paquete, concepto o gráfica.",
+      annotations: { ...READ_ONLY_ANNOTATIONS },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          target: {
+            type: "string",
+            description: "Identificador node_key o bundle_slug del recurso a citar.",
+          },
+          node_key: {
+            type: "string",
+            description: "Alias opcional para citar un concepto o gráfica específica.",
+          },
+          bundle_slug: {
+            type: "string",
+            description: "Alias opcional para citar un paquete completo.",
+          },
+        },
+      },
+      execute: (input, ctx) => runOffline("get_citation", input, ctx),
+    },
+  ];
+}
+
+function createLegacyAliasTools(
   resolveBundle: () => Promise<WebMcpCatalogBundle> | WebMcpCatalogBundle
 ): WebMcpToolDefinition[] {
   const searchCatalogTool: WebMcpToolDefinition = {
@@ -444,17 +794,29 @@ function createToolSpecs(
   ];
 }
 
+function createToolSpecs(
+  resolveBundle: () => Promise<WebMcpCatalogBundle> | WebMcpCatalogBundle,
+  storeOptions?: OfflineMcpStoreOptions
+): WebMcpToolDefinition[] {
+  return [
+    ...createCanonicalOfflineTools(resolveBundle, storeOptions),
+    ...createLegacyAliasTools(resolveBundle),
+  ];
+}
+
 export function buildWebMcpTools(
   catalog: CoreCatalogData,
-  searchEngine: CatalogSearchEngine
+  searchEngine: CatalogSearchEngine,
+  storeOptions?: OfflineMcpStoreOptions
 ): WebMcpToolDefinition[] {
-  return createToolSpecs(() => ({ catalog, searchEngine }));
+  return createToolSpecs(() => ({ catalog, searchEngine }), storeOptions);
 }
 
 export function buildLazyWebMcpTools(
-  getCatalogAndEngine: () => Promise<WebMcpCatalogBundle>
+  getCatalogAndEngine: () => Promise<WebMcpCatalogBundle>,
+  storeOptions?: OfflineMcpStoreOptions
 ): WebMcpToolDefinition[] {
-  return createToolSpecs(getCatalogAndEngine);
+  return createToolSpecs(getCatalogAndEngine, storeOptions);
 }
 
 function registerToolsOnContext(tools: WebMcpToolDefinition[]): () => void {
@@ -573,11 +935,15 @@ function registerToolsOnContext(tools: WebMcpToolDefinition[]): () => void {
  * promise when invoked. Gracefully falls back to legacy `navigator.modelContext`.
  */
 export function registerWebMcpToolsEarly(
-  getCatalogAndEngine: () => Promise<WebMcpCatalogBundle>
+  getCatalogAndEngine: () => Promise<WebMcpCatalogBundle>,
+  storeOptions?: OfflineMcpStoreOptions
 ): () => void {
-  const tools = buildLazyWebMcpTools(getCatalogAndEngine);
+  const tools = buildLazyWebMcpTools(getCatalogAndEngine, storeOptions);
   return registerToolsOnContext(tools);
 }
+
+/** Alias preserving compatibility with callers referencing `registerEarlyWebMcpTools`. */
+export const registerEarlyWebMcpTools = registerWebMcpToolsEarly;
 
 /**
  * Registers Datos Bolivia structured tools on `document.modelContext` (WebMCP)
@@ -586,8 +952,9 @@ export function registerWebMcpToolsEarly(
  */
 export function registerWebMcpTools(
   catalog: CoreCatalogData,
-  searchEngine: CatalogSearchEngine
+  searchEngine: CatalogSearchEngine,
+  storeOptions?: OfflineMcpStoreOptions
 ): () => void {
-  const tools = buildWebMcpTools(catalog, searchEngine);
+  const tools = buildWebMcpTools(catalog, searchEngine, storeOptions);
   return registerToolsOnContext(tools);
 }

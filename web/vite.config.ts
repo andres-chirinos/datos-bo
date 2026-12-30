@@ -11,6 +11,11 @@ const HEAVY_LAZY_CHUNKS = [
   "explorador",
   "knowledgegraph",
   "markdown",
+  "minisearch",
+  "searchengine",
+  "commandpalette",
+  "webmcp",
+  "offlinemcpengine",
 ];
 
 const PRIMARY_FONT_PRELOAD_MATCHERS = [
@@ -82,11 +87,14 @@ export default defineConfig({
             id.includes("preload-helper") ||
             id.includes("modulepreload-polyfill") ||
             id.includes("dynamic-import-helper") ||
-            /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run|lucide-react|minisearch)[\\/]/.test(
+            /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run)[\\/]/.test(
               id
             )
           ) {
             return "vendor-core";
+          }
+          if (/[\\/]node_modules[\\/]minisearch[\\/]/.test(id)) {
+            return "lazy-minisearch";
           }
           if (
             /[\\/]node_modules[\\/](react-markdown|remark-[a-z0-9-]+|rehype-[a-z0-9-]+|micromark[a-z0-9-]*|mdast-[a-z0-9-]+|hast-[a-z0-9-]+|unist-[a-z0-9-]+|unified|vfile[a-z0-9-]*|property-information|comma-separated-tokens|space-separated-tokens|decode-named-character-reference|character-entities[a-z0-9-]*|ccount|escape-string-regexp|markdown-table|longest-streak|trim-lines|bail|trough|is-plain-obj|devlop|html-url-attributes|estree-[a-z0-9-]+)[\\/]/.test(

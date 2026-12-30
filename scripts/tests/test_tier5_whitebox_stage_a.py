@@ -138,6 +138,12 @@ def test_t5_static_shells_full_exhaustive_jsonld_defined_term_and_sitemap_parity
         c_m = re.search(r'<link rel="canonical" href="([^"]+)"', txt)
         ld_m = re.findall(r'<script type="application/ld\+json">(.*?)</script>', txt, re.DOTALL)
         assert t_m and c_m and len(ld_m) == 1, f"Malformed head tags in {rel}"
+        assert 'name="citation_title"' in txt, f"Missing citation_title in {rel}"
+        assert 'name="DC.title"' in txt, f"Missing DC.title in {rel}"
+        assert 'property="og:image:width" content="1200"' in txt, f"Missing og:image:width in {rel}"
+        assert 'property="og:image:height" content="630"' in txt, f"Missing og:image:height in {rel}"
+        assert 'name="robots" content="index, follow, max-image-preview:large, max-snippet:-1"' in txt, f"Missing robots index/follow in {rel}"
+        assert 'content="noindex"' not in txt, f"Unexpected noindex in {rel}"
         titles.add(t_m.group(1))
         canonicals.add(c_m.group(1))
         ld = json.loads(ld_m[0])

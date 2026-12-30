@@ -34,7 +34,18 @@ import {
 
 interface Props {
   catalog: CoreCatalogData;
-  searchEngine: CatalogSearchEngine;
+  searchEngine?: CatalogSearchEngine | null;
+}
+
+function humanizeSlugSegmentEs(raw: string): string {
+  const clean = raw
+    .replace(/^views\//i, "")
+    .replace(/\.md$/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return "Indicador público";
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
 const FLAGSHIP_BUNDLE_SLUGS = ["ine-dpa", "bcb-data", "obscd", "censo-2024"];
@@ -120,12 +131,32 @@ export function HomePage({ catalog }: Props) {
   );
 
   const resolvedViews = useMemo(() => {
-    const featured = (catalog.config.featured_view_keys || [])
-      .map((k) => nodesByKey.get(k))
+    const featuredKeys = catalog.config.featured_view_keys || [];
+    const featured = featuredKeys
+      .map((k) => {
+        const node = nodesByKey.get(k);
+        if (node) return node;
+        const preview = catalog.viewPreviews?.items?.[k];
+        const colonIdx = k.indexOf(":");
+        if (!preview && colonIdx <= 0) return undefined;
+        const bundleSlug = preview?.bundle_slug || (colonIdx > 0 ? k.slice(0, colonIdx) : "");
+        const conceptId = colonIdx > 0 ? k.slice(colonIdx + 1) : k;
+        const relPath = conceptId.startsWith("views/") ? `${conceptId}.md` : `views/${conceptId}.md`;
+        const bundle = bundlesBySlug.get(bundleSlug);
+        return {
+          node_key: k,
+          bundle_slug: bundleSlug,
+          concept_id: conceptId,
+          rel_path: relPath,
+          title: preview?.y_title || humanizeSlugSegmentEs(conceptId),
+          summary: bundle?.description || "Serie histórica y visualización precalculada.",
+          okf_type: "View",
+        };
+      })
       .filter((n): n is NonNullable<typeof n> => n !== undefined);
     if (featured.length > 0) return featured;
     return catalog.nodes.filter((n) => n.okf_type === "View").slice(0, 6);
-  }, [catalog.config.featured_view_keys, catalog.nodes, nodesByKey]);
+  }, [bundlesBySlug, catalog.config.featured_view_keys, catalog.nodes, catalog.viewPreviews, nodesByKey]);
 
   const featuredDashboards = useMemo(() => {
     const all = mergeEnvironmentDashboards(catalog.config, catalog.bundles);
@@ -154,17 +185,42 @@ export function HomePage({ catalog }: Props) {
   }, [bundlesBySlug, catalog.bundles]);
 
   const resolvedConcepts = useMemo(() => {
-    const featured = (catalog.config.featured_concept_keys || [])
-      .map((k) => nodesByKey.get(k))
-      .filter((n): n is NonNullable<typeof n> => n !== undefined && n.okf_type !== "View");
+    const featuredKeys = catalog.config.featured_concept_keys || [];
+    const featured = featuredKeys
+      .map((k) => {
+        const node = nodesByKey.get(k);
+        if (node) return node.okf_type !== "View" ? node : undefined;
+        const colonIdx = k.indexOf(":");
+        if (colonIdx <= 0) return undefined;
+        const bundleSlug = k.slice(0, colonIdx);
+        const conceptId = k.slice(colonIdx + 1);
+        const bundle = bundlesBySlug.get(bundleSlug);
+        if (!bundle) return undefined;
+        const isClassifier = conceptId !== "dataset";
+        return {
+          node_key: k,
+          bundle_slug: bundleSlug,
+          concept_id: conceptId,
+          rel_path: `${conceptId}.md`,
+          title: isClassifier ? humanizeSlugSegmentEs(conceptId) : bundle.title,
+          summary: bundle.description || "Conjunto de datos públicos verificados.",
+          okf_type: isClassifier ? "Classification" : "Dataset",
+        };
+      })
+      .filter((n): n is NonNullable<typeof n> => n !== undefined);
     if (featured.length > 0) return featured;
     return catalog.nodes.filter((n) => n.okf_type === "Dataset").slice(0, 6);
-  }, [catalog.config.featured_concept_keys, catalog.nodes, nodesByKey]);
+  }, [bundlesBySlug, catalog.config.featured_concept_keys, catalog.nodes, nodesByKey]);
 
-  const totalViews = useMemo(
-    () => catalog.nodes.filter((n) => n.okf_type === "View").length,
-    [catalog.nodes]
-  );
+  const totalViews = useMemo(() => {
+    if (catalog.nodes.length > 0) {
+      return catalog.nodes.filter((n) => n.okf_type === "View").length;
+    }
+    return Object.keys(catalog.viewPreviews?.items || {}).length;
+  }, [catalog.nodes, catalog.viewPreviews]);
+
+  const totalConceptsCount =
+    catalog.nodes.length || catalog.manifest.tables?.catalog_nodes?.rows || 0;
 
   const volumeTotals = catalog.volumeQuality?.totals;
   const totalRowsLabel = formatCompactNumberEs(volumeTotals?.effective_rows);
@@ -230,8 +286,8 @@ export function HomePage({ catalog }: Props) {
             <button
               type="button"
               onClick={handleHeroSearchClick}
-              aria-label="Buscar en el portal de Datos Bolivia (⌘K)"
-              className="flex-1 min-w-0 flex items-center justify-between gap-3 px-4 py-3 rounded-[4px] border border-[var(--dm-border-strong)] bg-[var(--dm-surface-low)] hover:bg-[var(--dm-surface)] hover:border-[var(--dm-primary)] text-left text-sm text-[var(--dm-text-muted)] transition-colors cursor-pointer"
+              aria-label="Buscar conceptos, paquetes, indicadores o municipios..."
+              className="flex-1 min-w-0 min-h-[44px] flex items-center justify-between gap-3 px-4 py-3 rounded-[4px] border border-[var(--dm-border-strong)] bg-[var(--dm-surface-low)] hover:bg-[var(--dm-surface)] hover:border-[var(--dm-primary)] text-left text-sm text-[var(--dm-text-muted)] transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2.5 min-w-0 truncate">
                 <Search
@@ -242,14 +298,17 @@ export function HomePage({ catalog }: Props) {
                   Buscar conceptos, paquetes, indicadores o municipios...
                 </span>
               </span>
-              <kbd className="px-2 py-0.5 rounded-[3px] bg-[var(--dm-surface)] border border-[var(--dm-border)] text-[11px] font-mono text-[var(--dm-text-muted)] shrink-0">
+              <kbd
+                aria-hidden="true"
+                className="px-2 py-0.5 rounded-[3px] bg-[var(--dm-surface)] border border-[var(--dm-border)] text-[11px] font-mono text-[var(--dm-text-muted)] shrink-0"
+              >
                 ⌘K
               </kbd>
             </button>
 
             <Link
               to="/acerca#conectar-ia"
-              className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-[4px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-[var(--dm-on-primary)] text-sm font-semibold transition-colors shrink-0"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-3 rounded-[4px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-[var(--dm-on-primary)] text-sm font-semibold transition-colors shrink-0"
             >
               <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Conectar con IA</span>
@@ -297,7 +356,7 @@ export function HomePage({ catalog }: Props) {
                         <a
                           key={tag.label}
                           href={tag.to}
-                          className="px-2 py-0.5 rounded-[3px] bg-white border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-[11px] text-[var(--dm-primary)] transition-colors"
+                          className="px-2.5 py-1.5 sm:py-1 rounded-[3px] bg-white border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-xs text-[var(--dm-primary)] transition-colors"
                         >
                           {tag.label}
                         </a>
@@ -305,7 +364,7 @@ export function HomePage({ catalog }: Props) {
                         <Link
                           key={tag.label}
                           to={tag.to}
-                          className="px-2 py-0.5 rounded-[3px] bg-white border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-[11px] text-[var(--dm-primary)] transition-colors"
+                          className="px-2.5 py-1.5 sm:py-1 rounded-[3px] bg-white border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-xs text-[var(--dm-primary)] transition-colors"
                         >
                           {tag.label}
                         </Link>
@@ -353,7 +412,7 @@ export function HomePage({ catalog }: Props) {
           <div className="px-5 py-4 flex flex-col-reverse">
             <dt className="text-xs text-[var(--dm-text-muted)] mt-1">Conceptos</dt>
             <dd className="text-2xl sm:text-3xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
-              {catalog.nodes.length.toLocaleString("es-BO")}
+              {totalConceptsCount.toLocaleString("es-BO")}
             </dd>
           </div>
           <div className="px-5 py-4 flex flex-col-reverse">

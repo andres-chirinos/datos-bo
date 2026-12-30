@@ -501,10 +501,10 @@ def normalize_template_asset_urls(raw_html: str, clean_base: str) -> str:
 
 
 def _strip_managed_head_tags(raw_html: str) -> str:
-    """Idempotently strip previously injected SEO/JSON-LD/ARD/SPA-helper tags before re-injecting."""
+    """Idempotently strip previously injected SEO/JSON-LD/ARD/citation/SPA-helper tags before re-injecting."""
     cleaned = re.sub(r"[ \t]*<title\b[^>]*>.*?</title>[ \t]*\r?\n?", "", raw_html, flags=re.IGNORECASE | re.DOTALL)
     cleaned = re.sub(
-        r'[ \t]*<meta\b[^>]*\bname=("|\')(?:description|robots|twitter:[^"\']+)\1[^>]*/?>[ \t]*\r?\n?',
+        r'[ \t]*<meta\b[^>]*\bname=("|\')(?:description|robots|twitter:[^"\']+|citation_[^"\']+|DC\.[^"\']+)\1[^>]*/?>[ \t]*\r?\n?',
         "",
         cleaned,
         flags=re.IGNORECASE,
@@ -553,6 +553,85 @@ def _strip_managed_root_body(raw_html: str) -> str:
     return cleaned
 
 
+def _extract_bare_doi(raw_doi: str | None) -> str | None:
+    """Normalize a DOI URL or string into bare identifier form (e.g. 10.5281/zenodo.22986311)."""
+    val = str(raw_doi or "").strip()
+    if not val:
+        return None
+    val = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", val, flags=re.IGNORECASE)
+    val = re.sub(r"^doi:\s*", "", val, flags=re.IGNORECASE).strip()
+    return val if val.startswith("10.") else None
+
+
+def _bibtex_escape(value: str) -> str:
+    cleaned = " ".join(str(value or "").split())
+    return cleaned.replace("{", "(").replace("}", ")")
+
+
+def _build_bibtex_key(key_hint: str, year: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", str(key_hint or "portal").lower()).strip("_")
+    slug = slug[:48] or "portal"
+    yr = re.sub(r"[^0-9]", "", str(year or "2026"))[:4] or "2026"
+    return f"datos_bo_{slug}_{yr}"
+
+
+def _build_citation_markdown(
+    *,
+    title: str,
+    authors: list[str],
+    publisher: str,
+    canonical_url: str,
+    snapshot_date: str,
+    license_code: str,
+    license_url: str,
+    doi: str | None = None,
+    key_hint: str = "portal",
+) -> str:
+    """Build a standardized Spanish/English academic & agent citation section for Markdown mirrors."""
+    clean_title = _scrub_shell_copy(title) or publisher
+    clean_authors = [a for a in (_scrub_shell_copy(x) for x in authors) if a] or [publisher]
+    author_apa = ", ".join(clean_authors)
+    author_bib = " and ".join(f"{{{_bibtex_escape(a)}}}" for a in clean_authors)
+    year = snapshot_date[:4] if len(snapshot_date) >= 4 else "2026"
+    doi_suffix = f" https://doi.org/{doi}" if doi else ""
+    apa_line = f"{author_apa} ({year}). *{clean_title}*. {publisher}. {canonical_url}{doi_suffix}"
+
+    bib_key = _build_bibtex_key(key_hint, year)
+    bib_lines = [
+        f"@misc{{{bib_key},",
+        f"  author       = {{{author_bib}}},",
+        f"  title        = {{{{{_bibtex_escape(clean_title)}}}}},",
+        f"  year         = {{{year}}},",
+        f"  publisher    = {{{_bibtex_escape(publisher)}}},",
+        f"  howpublished = {{\\url{{{canonical_url}}}}},",
+        f"  url          = {{{canonical_url}}},",
+    ]
+    if doi:
+        bib_lines.append(f"  doi          = {{{doi}}},")
+    bib_lines.append(f"  note         = {{Licencia: {_bibtex_escape(license_code)} ({license_url}); captura: {snapshot_date}}}")
+    bib_lines.append("}")
+
+    lines = [
+        "",
+        "## Cómo citar / Citation",
+        "",
+        f"**APA:** {apa_line}",
+        "",
+        "**BibTeX:**",
+        "```bibtex",
+        *bib_lines,
+        "```",
+        "",
+        "**Licencia y procedencia:**",
+        f"- Licencia: `{license_code}` ({license_url})",
+        f"- URL canónica: {canonical_url}",
+        f"- Fecha de captura: {snapshot_date}",
+    ]
+    if doi:
+        lines.append(f"- DOI: https://doi.org/{doi}")
+    return "\n".join(lines)
+
+
 def render_shell_html(
     base_template: str,
     *,
@@ -563,13 +642,21 @@ def render_shell_html(
     canonical_url: str | None,
     og_type: str = "website",
     og_image: str | None = None,
+    og_image_width: int = 1200,
+    og_image_height: int = 630,
+    og_image_alt: str | None = None,
     markdown_alternate_url: str | None = None,
     jsonld: Mapping[str, Any] | None = None,
     spa_helper_js: str | None = "spa-restore.js",
     noindex: bool = False,
     body_html: str = "",
+    citation_title: str | None = None,
+    citation_authors: list[str] | None = None,
+    citation_date: str | None = None,
+    citation_doi: str | None = None,
+    citation_license: str | None = None,
 ) -> str:
-    """Render a complete static HTML shell with exactly 1 <title>, 1 canonical, 1 JSON-LD block, and optional static #root HTML."""
+    """Render a complete static HTML shell with 1 <title>, 1 canonical, 1 JSON-LD, academic meta tags, and static #root HTML."""
     doc = _strip_managed_root_body(_strip_managed_head_tags(base_template))
     esc_site = html.escape(site_title, quote=True)
     esc_title = html.escape(title, quote=True)
@@ -583,6 +670,8 @@ def render_shell_html(
     ]
     if noindex:
         head_lines.append('    <meta name="robots" content="noindex" />')
+    else:
+        head_lines.append('    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />')
     if canonical_url:
         esc_canon = html.escape(canonical_url, quote=True)
         head_lines.append(f'    <link rel="canonical" href="{esc_canon}" />')
@@ -601,7 +690,15 @@ def render_shell_html(
         )
         if og_image:
             esc_img = html.escape(og_image, quote=True)
-            head_lines.append(f'    <meta property="og:image" content="{esc_img}" />')
+            esc_alt = html.escape(og_image_alt or title, quote=True)
+            head_lines.extend(
+                [
+                    f'    <meta property="og:image" content="{esc_img}" />',
+                    f'    <meta property="og:image:width" content="{int(og_image_width)}" />',
+                    f'    <meta property="og:image:height" content="{int(og_image_height)}" />',
+                    f'    <meta property="og:image:alt" content="{esc_alt}" />',
+                ]
+            )
         head_lines.extend(
             [
                 '    <meta name="twitter:card" content="summary_large_image" />',
@@ -611,7 +708,47 @@ def render_shell_html(
         )
         if og_image:
             esc_img = html.escape(og_image, quote=True)
-            head_lines.append(f'    <meta name="twitter:image" content="{esc_img}" />')
+            esc_alt = html.escape(og_image_alt or title, quote=True)
+            head_lines.extend(
+                [
+                    f'    <meta name="twitter:image" content="{esc_img}" />',
+                    f'    <meta name="twitter:image:alt" content="{esc_alt}" />',
+                ]
+            )
+        if not noindex:
+            c_title = html.escape(citation_title or title, quote=True)
+            c_authors = [a.strip() for a in (citation_authors or []) if str(a).strip()] or [site_title]
+            c_date = html.escape(citation_date or "2026-12-30", quote=True)
+            c_lic = html.escape(citation_license or "https://creativecommons.org/licenses/by/4.0/", quote=True)
+            c_doi = _extract_bare_doi(citation_doi)
+            # Highwire Press / Google Scholar / Zotero meta tags
+            head_lines.append(f'    <meta name="citation_title" content="{c_title}" />')
+            for auth in c_authors:
+                head_lines.append(f'    <meta name="citation_author" content="{html.escape(auth, quote=True)}" />')
+            head_lines.extend(
+                [
+                    f'    <meta name="citation_publication_date" content="{c_date}" />',
+                    f'    <meta name="citation_online_date" content="{c_date}" />',
+                    f'    <meta name="citation_publisher" content="{esc_site}" />',
+                    '    <meta name="citation_language" content="es" />',
+                    f'    <meta name="citation_public_url" content="{esc_canon}" />',
+                ]
+            )
+            if c_doi:
+                head_lines.append(f'    <meta name="citation_doi" content="{html.escape(c_doi, quote=True)}" />')
+            # Dublin Core meta tags
+            head_lines.append(f'    <meta name="DC.title" content="{c_title}" />')
+            for auth in c_authors:
+                head_lines.append(f'    <meta name="DC.creator" content="{html.escape(auth, quote=True)}" />')
+            head_lines.extend(
+                [
+                    f'    <meta name="DC.publisher" content="{esc_site}" />',
+                    '    <meta name="DC.language" content="es" />',
+                    f'    <meta name="DC.rights" content="{c_lic}" />',
+                    f'    <meta name="DC.date" content="{c_date}" />',
+                    f'    <meta name="DC.identifier" content="{esc_canon}" />',
+                ]
+            )
     if jsonld is not None:
         safe_ld = serialize_jsonld_for_html(jsonld)
         head_lines.append(f'    <script type="application/ld+json">{safe_ld}</script>')
@@ -637,7 +774,8 @@ def render_shell_html(
         )
 
     if spa_helper_js:
-        helper_tag = f'<script src="{clean_base}/{spa_helper_js}"></script>'
+        defer_attr = " defer" if spa_helper_js == "spa-restore.js" else ""
+        helper_tag = f'<script{defer_attr} src="{clean_base}/{spa_helper_js}"></script>'
         if re.search(r'<script\b[^>]*\btype=("|\')module\1', doc, flags=re.IGNORECASE):
             doc = re.sub(
                 r'([ \t]*)(<script\b[^>]*\btype=("|\')module\3)',
@@ -813,7 +951,8 @@ def generate_static_shells(
     resolved_catalog_url = _normalize_catalog_url(catalog_url or portal_cfg.get("catalog_url"))
     site_title = _scrub_shell_copy(str(portal_cfg.get("site_title") or "Datos Bolivia")) or "Datos Bolivia"
     doi_url = str(portal_cfg.get("doi_url") or "https://doi.org/10.5281/zenodo.22986311").strip()
-    default_og_image = f"{resolved_catalog_url}/logos/datos-bolivia.jpg"
+    portal_doi = _extract_bare_doi(doi_url)
+    default_og_image = f"{resolved_catalog_url}/logos/og-datos-bolivia.png"
 
     manifest_path = public_dir / "catalog_manifest.json"
     manifest_data: dict[str, Any] = (
@@ -821,6 +960,7 @@ def generate_static_shells(
     )
     sitemap_lastmod_raw = str(manifest_data.get("generated_at") or "").strip()
     sitemap_lastmod = sitemap_lastmod_raw[:10] if len(sitemap_lastmod_raw) >= 10 else None
+    snapshot_date = sitemap_lastmod or "2026-12-30"
 
     # Read raw Vite template before mutating dist_dir/index.html
     dist_index_path = dist_dir / "index.html"
@@ -851,6 +991,12 @@ def generate_static_shells(
             shutil.copy2(src_f, dst_f)
     _sync_tree_files(public_dir / ".well-known", dist_dir / ".well-known")
     _sync_tree_files(public_dir / "api", dist_dir / "api")
+    _sync_tree_files(public_dir / "logos", dist_dir / "logos")
+    og_src = REPO_ROOT / "config" / "logos" / "og-datos-bolivia.png"
+    og_dst = dist_dir / "logos" / "og-datos-bolivia.png"
+    if og_src.is_file() and not og_dst.is_file():
+        og_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(og_src, og_dst)
 
     # Emit CSP-safe external SPA redirect/restore scripts
     (dist_dir / "spa-redirect.js").write_text(_build_spa_redirect_js(clean_base), encoding="utf-8")
@@ -905,6 +1051,12 @@ def generate_static_shells(
         sitemap_bucket: str = "paginas",
         markdown_content: str | None = None,
         body_html: str = "",
+        citation_title: str | None = None,
+        citation_authors: list[str] | None = None,
+        citation_license_code: str = "CC-BY-4.0",
+        citation_license_url: str = "https://creativecommons.org/licenses/by/4.0/",
+        citation_doi: str | None = None,
+        citation_key_hint: str | None = None,
     ) -> None:
         nonlocal written_shells, written_md_mirrors
         clean_route = "/" + app_route.strip("/") if app_route.strip("/") else "/"
@@ -924,9 +1076,26 @@ def generate_static_shells(
             canonical_url = f"{resolved_catalog_url}{clean_route}"
             md_url = f"{resolved_catalog_url}{clean_route}.md"
 
+        resolved_cit_title = citation_title or title
+        resolved_cit_authors = [a for a in (citation_authors or []) if str(a).strip()] or [site_title]
+        resolved_cit_doi = _extract_bare_doi(citation_doi) or portal_doi
+        resolved_key_hint = citation_key_hint or (clean_route.strip("/") or "portal")
+
         if markdown_content is not None:
+            citation_md = _build_citation_markdown(
+                title=resolved_cit_title,
+                authors=resolved_cit_authors,
+                publisher=site_title,
+                canonical_url=canonical_url,
+                snapshot_date=snapshot_date,
+                license_code=citation_license_code,
+                license_url=citation_license_url,
+                doi=resolved_cit_doi,
+                key_hint=resolved_key_hint,
+            )
+            full_md = markdown_content.rstrip() + "\n\n" + citation_md.lstrip("\n").rstrip() + "\n"
             md_file.parent.mkdir(parents=True, exist_ok=True)
-            md_file.write_text(markdown_content.rstrip() + "\n", encoding="utf-8")
+            md_file.write_text(full_md, encoding="utf-8")
             written_md_mirrors += 1
 
         out_file.parent.mkdir(parents=True, exist_ok=True)
@@ -939,11 +1108,19 @@ def generate_static_shells(
             canonical_url=canonical_url,
             og_type=og_type,
             og_image=default_og_image,
+            og_image_width=1200,
+            og_image_height=630,
+            og_image_alt=f"{resolved_cit_title} — {site_title}",
             markdown_alternate_url=md_url if markdown_content is not None else None,
             jsonld=jsonld,
             spa_helper_js="spa-restore.js",
             noindex=False,
             body_html=body_html,
+            citation_title=resolved_cit_title,
+            citation_authors=resolved_cit_authors,
+            citation_date=snapshot_date,
+            citation_doi=resolved_cit_doi,
+            citation_license=citation_license_url,
         )
         out_file.write_text(html_doc, encoding="utf-8")
         written_shells += 1
@@ -1437,6 +1614,12 @@ def generate_static_shells(
             sitemap_bucket="paquetes",
             markdown_content="\n".join(b_md_lines),
             body_html=bundle_body_html,
+            citation_title=b_title,
+            citation_authors=[c["name"] for c in b_creators if c.get("name")],
+            citation_license_code=str(b.get("license") or "CC-BY-4.0"),
+            citation_license_url=b_lic,
+            citation_doi=str(b.get("doi") or "").strip() or None,
+            citation_key_hint=slug,
         )
 
     # Detect duplicate concept titles within the same bundle to guarantee 100% unique <title> tags
@@ -1596,6 +1779,12 @@ def generate_static_shells(
                 sitemap_bucket="graficas",
                 markdown_content="\n".join(node_md_lines),
                 body_html=node_body_html,
+                citation_title=raw_title,
+                citation_authors=[c["name"] for c in n_creators if c.get("name")],
+                citation_license_code=str(b_row.get("license") or "CC-BY-4.0"),
+                citation_license_url=n_lic,
+                citation_doi=str(b_row.get("doi") or "").strip() or None,
+                citation_key_hint=nk,
             )
             continue
 
@@ -1712,6 +1901,12 @@ def generate_static_shells(
                 sitemap_bucket="conceptos",
                 markdown_content="\n".join(node_md_lines),
                 body_html=node_body_html,
+                citation_title=raw_title,
+                citation_authors=[c["name"] for c in n_creators if c.get("name")],
+                citation_license_code=str(b_row.get("license") or "CC-BY-4.0"),
+                citation_license_url=n_lic,
+                citation_doi=str(b_row.get("doi") or "").strip() or None,
+                citation_key_hint=nk,
             )
             continue
 
@@ -1785,6 +1980,12 @@ def generate_static_shells(
             sitemap_bucket="conceptos",
             markdown_content="\n".join(node_md_lines),
             body_html=node_body_html,
+            citation_title=raw_title,
+            citation_authors=[c["name"] for c in n_creators if c.get("name")],
+            citation_license_code=str(b_row.get("license") or "CC-BY-4.0"),
+            citation_license_url=n_lic,
+            citation_doi=str(b_row.get("doi") or "").strip() or None,
+            citation_key_hint=nk,
         )
 
     # ── 4. All 9 Bolivia Departments (/paquetes/ine-dpa/departamentos/01..09) ──
@@ -1910,6 +2111,11 @@ def generate_static_shells(
             sitemap_bucket="conceptos",
             markdown_content="\n".join(dept_md_lines),
             body_html=dept_body_html,
+            citation_title=f"Departamento de {dept_name} (Código INE {dept_code})",
+            citation_authors=["Instituto Nacional de Estadística (INE)", site_title],
+            citation_license_code=str(dpa_bundle_row.get("license") or "CC-BY-4.0"),
+            citation_license_url=_license_url_for_code(str(dpa_bundle_row.get("license") or "CC-BY-4.0")),
+            citation_key_hint=f"ine_dpa_departamento_{dept_code}",
         )
 
     # ── 5. 404.html SPA Router Fallback (CSP-clean external spa-redirect.js) ───

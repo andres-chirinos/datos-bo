@@ -897,7 +897,13 @@ def test_agent_discovery_artifacts_skills_api_and_robots(tmp_path: Path) -> None
     bc = _load_build_catalog()
     out_dir = tmp_path / "public"
     out_dir.mkdir()
-    for fname in ("catalog_manifest.json", "attributions_index.json", "usage_metrics.json", "volume_quality_index.json"):
+    for fname in (
+        "catalog_manifest.json",
+        "attributions_index.json",
+        "usage_metrics.json",
+        "volume_quality_index.json",
+        "view_previews.json",
+    ):
         src = COMPILED_DIR / fname
         if src.is_file():
             shutil.copy2(src, out_dir / fname)
@@ -905,6 +911,7 @@ def test_agent_discovery_artifacts_skills_api_and_robots(tmp_path: Path) -> None
     portal_cfg = json.loads((COMPILED_DIR / "portal.config.json").read_text(encoding="utf-8"))
     summary = bc.generate_agent_discovery_artifacts(COMPILED_DIR, out_dir, portal_cfg)
     assert summary["bundles"] >= 40
+    assert summary["charts"] >= 30
     assert summary["nodes"] >= 1000
 
     # 1. /.well-known/agent-skills.json
@@ -916,12 +923,28 @@ def test_agent_discovery_artifacts_skills_api_and_robots(tmp_path: Path) -> None
     assert skills["discovery"]["odkn_manifest"].endswith("/.well-known/odkn.json")
     assert skills["discovery"]["ard"].endswith("/.well-known/ard.json")
     assert skills["discovery"]["sitemap_index"].endswith("/sitemap_index.xml")
+    assert skills["api_endpoints"]["charts"].endswith("/api/charts.json")
+    assert skills["citations"]["doi"] == "10.5281/zenodo.22986311"
+    assert "Highwire Press (citation_*)" in skills["citations"]["html_meta_standards"]
+    assert set(skills["citations"]["markdown_formats"]) == {"APA", "BibTeX"}
     assert skills["markdown_mirrors"]["enabled"] is True
     assert skills["markdown_mirrors"]["media_type"] == "text/markdown"
+    assert skills["markdown_mirrors"]["includes_citation_block"] is True
     assert skills["webmcp"]["api"] == "document.modelContext"
+    assert skills["webmcp"]["offline_capable"] is True
     assert "buscar_catalogo_datos_bo" in skills["webmcp"]["declarative_forms"]
     webmcp_names = {t["name"] for t in skills["webmcp"]["tools"]}
-    assert webmcp_names == {"search_catalog", "list_bundles", "get_bundle_summary", "get_usage_stats"}
+    assert webmcp_names == {
+        "catalog_search",
+        "catalog_get_concept",
+        "catalog_discover_variables",
+        "catalog_joinable",
+        "catalog_join_sql",
+        "catalog_get_preview",
+        "list_charts",
+        "get_chart_data",
+        "get_citation",
+    }
 
     # 1b. /.well-known/ard.json (ARD v0.91)
     ard_path = out_dir / ".well-known" / "ard.json"
@@ -932,22 +955,37 @@ def test_agent_discovery_artifacts_skills_api_and_robots(tmp_path: Path) -> None
     assert {
         "urn:air:andreschirinos.com:datos-bo:portal",
         "urn:air:andreschirinos.com:datos-bo:catalog",
+        "urn:air:andreschirinos.com:datos-bo:charts",
         "urn:air:andreschirinos.com:datos-bo:llms-txt",
         "urn:air:andreschirinos.com:datos-bo:agent-skills",
         "urn:air:andreschirinos.com:datos-bo:api-index",
+        "urn:air:andreschirinos.com:datos-bo:api-charts",
     }.issubset(ard_ids)
     for entry in ard["entries"]:
         assert entry["displayName"]
         assert entry["type"]
         assert entry["url"].startswith("https://www.andreschirinos.com/datos-bo")
 
-    # 2. Static /api/ JSON endpoints
+    # 2. Static /api/ JSON endpoints (index, bundles, charts, stats) + structured citations
     api_index = json.loads((out_dir / "api" / "index.json").read_text(encoding="utf-8"))
     api_bundles = json.loads((out_dir / "api" / "bundles.json").read_text(encoding="utf-8"))
+    api_charts = json.loads((out_dir / "api" / "charts.json").read_text(encoding="utf-8"))
     api_stats = json.loads((out_dir / "api" / "stats.json").read_text(encoding="utf-8"))
     assert api_index["counts"]["bundles"] == api_bundles["total"] == api_stats["catalog"]["bundles"]
+    assert api_index["counts"]["charts"] == api_charts["total"] == api_stats["catalog"]["charts"]
     assert api_index["counts"]["nodes"] == api_stats["catalog"]["nodes"]
+    assert api_index["endpoints"]["charts"].endswith("/api/charts.json")
+    assert api_index["citation"]["doi"] == "10.5281/zenodo.22986311"
+    assert "@misc{" in api_index["citation"]["bibtex"]
     assert api_bundles["bundles"][0]["markdown_url"].endswith(".md")
+    assert api_bundles["bundles"][0]["citation"]["apa"]
+    assert "@misc{" in api_bundles["bundles"][0]["citation"]["bibtex"]
+    assert api_charts["total"] >= 30
+    first_chart = api_charts["charts"][0]
+    for fld in ("id", "slug", "title", "bundle_slug", "topic", "url", "data_file", "citation"):
+        assert first_chart.get(fld), f"Missing chart field {fld}"
+    assert first_chart["data_file"].startswith("packs/views-")
+    assert "@misc{" in first_chart["citation"]["bibtex"]
 
     # 3. robots.txt
     robots_txt = (out_dir / "robots.txt").read_text(encoding="utf-8")

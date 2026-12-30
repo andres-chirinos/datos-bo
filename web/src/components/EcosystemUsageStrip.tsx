@@ -86,7 +86,7 @@ export function EcosystemUsageStrip({
             <dd className="text-2xl font-semibold text-[var(--dm-primary)] tabular-nums m-0">
               {item.value}
             </dd>
-            <div className="text-[11px] text-[var(--dm-text-subtle)] tabular-nums">{item.sub}</div>
+            <dd className="text-[11px] text-[var(--dm-text-subtle)] tabular-nums m-0">{item.sub}</dd>
           </div>
         ))}
       </dl>
