@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import {
   ArrowRight,
   BarChart3,
@@ -7,6 +7,8 @@ import {
   ExternalLink,
   FolderOpen,
   MapPin,
+  Search,
+  Sparkles,
 } from "lucide-react";
 import { publicDiscoveryUrl, type CoreCatalogData } from "../lib/catalogClient";
 import { describeEntityTypeEs, scrubLayer1TextEs } from "../lib/humanLabels";
@@ -23,12 +25,12 @@ import {
   mergeEnvironmentDashboards,
 } from "../components/DashboardCard";
 import { EcosystemUsageStrip } from "../components/EcosystemUsageStrip";
+import type { LayoutOutletContext } from "../components/Layout";
 import { LogoStrip, type LogoStripItem } from "../components/LogoStrip";
 import {
   describeChartKindEs,
   PreprocessedPaperChart,
 } from "../components/PreprocessedPaperChart";
-import { TypesenseSearchBox } from "../components/TypesenseSearchBox";
 
 interface Props {
   catalog: CoreCatalogData;
@@ -89,7 +91,18 @@ const ENTRY_BLOCKS: Array<{
   },
 ];
 
-export function HomePage({ catalog, searchEngine }: Props) {
+export function HomePage({ catalog }: Props) {
+  const outletContext = useOutletContext<LayoutOutletContext | null>();
+  const navigate = useNavigate();
+
+  const handleHeroSearchClick = () => {
+    if (outletContext?.openCommandPalette) {
+      outletContext.openCommandPalette();
+    } else {
+      navigate("/catalogo?tab=conceptos");
+    }
+  };
+
   const nodesByKey = useMemo(
     () => new Map(catalog.nodes.map((n) => [n.node_key, n])),
     [catalog.nodes]
@@ -205,13 +218,47 @@ export function HomePage({ catalog, searchEngine }: Props) {
             >
               {catalog.config.site_title}
             </h1>
+            <div
+              className="w-20 h-1 rounded-full mx-auto overflow-hidden flex"
+              aria-hidden="true"
+            >
+              <span className="flex-1 bg-[var(--dm-bo-red)]" />
+              <span className="flex-1 bg-[var(--dm-bo-yellow)]" />
+              <span className="flex-1 bg-[var(--dm-bo-green)]" />
+            </div>
             <p className="text-sm sm:text-base text-[var(--dm-text-muted)] max-w-2xl mx-auto leading-relaxed">
               {scrubLayer1TextEs(catalog.config.site_subtitle)}
             </p>
           </div>
 
-          <div className="max-w-2xl mx-auto w-full">
-            <TypesenseSearchBox engine={searchEngine} />
+          <div className="max-w-2xl mx-auto w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleHeroSearchClick}
+              aria-label="Buscar en el portal de Datos Bolivia (⌘K)"
+              className="flex-1 min-w-0 flex items-center justify-between gap-3 px-4 py-3 rounded-[4px] border border-[var(--dm-border-strong)] bg-[var(--dm-surface-low)] hover:bg-[var(--dm-surface)] hover:border-[var(--dm-primary)] text-left text-sm text-[var(--dm-text-muted)] transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5 min-w-0 truncate">
+                <Search
+                  className="w-4 h-4 text-[var(--dm-primary)] shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="truncate">
+                  Buscar conceptos, paquetes, indicadores o municipios...
+                </span>
+              </span>
+              <kbd className="px-2 py-0.5 rounded-[3px] bg-[var(--dm-surface)] border border-[var(--dm-border)] text-[11px] font-mono text-[var(--dm-text-muted)] shrink-0">
+                ⌘K
+              </kbd>
+            </button>
+
+            <Link
+              to="/acerca#conectar-ia"
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-[4px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-[var(--dm-on-primary)] text-sm font-semibold transition-colors shrink-0"
+            >
+              <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Conectar con IA</span>
+            </Link>
           </div>
 
           {/* Direct entry blocks with tags inside each block: Temas, Territorios, Gráficas, Tableros */}

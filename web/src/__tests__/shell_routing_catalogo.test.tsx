@@ -1038,7 +1038,9 @@ describe("F10 — Strict 5-Entry Institutional Navbar, Inicio 4 Blocks & Relocat
     // Block 3: Featured Environment Dashboards with visible URLs & 0 iframes
     expect(sections[2].querySelector("h2")?.textContent).toBe("Tableros del entorno");
     expect(sections[2].querySelectorAll("iframe").length).toBe(0);
-    expect(sections[2].textContent).toContain("www.andreschirinos.com/bcb-data");
+    expect(
+      sections[2].querySelector('a[href*="www.andreschirinos.com/bcb-data"]')
+    ).not.toBeNull();
     expect(sections[2].textContent).not.toContain("datos-bo-stats");
 
     // Block 4: Featured Bundles & Concepts

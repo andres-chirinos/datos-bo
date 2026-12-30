@@ -223,7 +223,7 @@ export function AcercaPage({ catalog }: AcercaPageProps) {
       </section>
 
       {/* Relocated AI / Reproducible Tools Quick-Connect Section */}
-      <section className="editorial-sheet p-5 sm:p-6 space-y-3">
+      <section id="conectar-ia" className="editorial-sheet p-5 sm:p-6 space-y-3">
         <div className="space-y-1">
           <p className="editorial-kicker">Herramientas avanzadas e inteligencia artificial</p>
           <h2 className="font-editorial text-xl font-semibold text-[var(--dm-primary)]">

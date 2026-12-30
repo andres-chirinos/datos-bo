@@ -299,50 +299,52 @@ export function DashboardCard({
             )}
           </div>
 
-          {/* Clean visible public URL + discreet 1-click Copy URL */}
-          <div className="rounded-[3px] border border-[var(--dm-border-subtle)] bg-[var(--dm-surface-low)] px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
-            <a
-              href={normUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 min-w-0 font-mono text-[11.5px] text-[var(--dm-primary)] hover:underline truncate"
-            >
-              <Globe
-                className="w-3.5 h-3.5 text-[var(--dm-primary)] shrink-0"
-                aria-hidden="true"
-              />
-              <span className="truncate">{visibleUrl}</span>
-            </a>
-
-            <div className="inline-flex items-center shrink-0">
-              <button
-                type="button"
-                onClick={() => void handleCopyUrl()}
-                data-copied={copyState === "copied" ? "" : undefined}
-                data-failed={copyState === "failed" ? "" : undefined}
-                className="min-h-[26px] px-2 py-0.5 rounded-[3px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-primary)] text-[11px] font-medium text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] inline-flex items-center gap-1 cursor-pointer transition-colors"
+          {/* Clean visible public URL + discreet 1-click Copy URL (omitted in minimalist gallery mode) */}
+          {!gallery && (
+            <div className="rounded-[3px] border border-[var(--dm-border-subtle)] bg-[var(--dm-surface-low)] px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
+              <a
+                href={normUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 min-w-0 font-mono text-[11.5px] text-[var(--dm-primary)] hover:underline truncate"
               >
-                {copyState === "copied" ? (
-                  <Check
-                    className="w-3 h-3 text-[var(--dm-success)]"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Copy className="w-3 h-3" aria-hidden="true" />
-                )}
-                <span>
-                  {copyState === "copied"
-                    ? "Copiada"
-                    : copyState === "failed"
-                      ? "Error"
-                      : "Copiar URL"}
+                <Globe
+                  className="w-3.5 h-3.5 text-[var(--dm-primary)] shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{visibleUrl}</span>
+              </a>
+
+              <div className="inline-flex items-center shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyUrl()}
+                  data-copied={copyState === "copied" ? "" : undefined}
+                  data-failed={copyState === "failed" ? "" : undefined}
+                  className="min-h-[26px] px-2 py-0.5 rounded-[3px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-primary)] text-[11px] font-medium text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  {copyState === "copied" ? (
+                    <Check
+                      className="w-3 h-3 text-[var(--dm-success)]"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Copy className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  <span>
+                    {copyState === "copied"
+                      ? "Copiada"
+                      : copyState === "failed"
+                        ? "Error"
+                        : "Copiar URL"}
+                  </span>
+                </button>
+                <span role="status" aria-live="polite" className="sr-only">
+                  {announcement}
                 </span>
-              </button>
-              <span role="status" aria-live="polite" className="sr-only">
-                {announcement}
-              </span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 

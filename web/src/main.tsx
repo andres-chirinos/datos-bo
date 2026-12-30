@@ -4,9 +4,11 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import { loadCoreCatalog, loadCoreCatalogSync } from "./lib/catalogClient";
 import { applyBootUrlNormalization } from "./lib/routing";
+import { initColorScheme } from "./lib/theme";
 import App from "./App";
 
-// Synchronously normalize 404.html SPA sessionStorage redirects and legacy #/... or flat routes BEFORE mounting React
+// Synchronously initialize persisted color-scheme preference and normalize SPA boot URLs BEFORE mounting React
+initColorScheme();
 applyBootUrlNormalization();
 
 // Zero top-level `await`: resolve static bootstrap synchronously in browser so DOMContentLoaded never sees an empty #root

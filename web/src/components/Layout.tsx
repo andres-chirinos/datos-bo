@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
-import { ExternalLink, Search } from "lucide-react";
+import { ArrowUp, ExternalLink, Moon, Search, Sun } from "lucide-react";
 import {
   loadDocLabelsIndex,
   loadSharedEntitiesBootstrap,
@@ -17,9 +17,19 @@ import {
   safeDecodeURIComponent,
   stripActiveBasePath,
 } from "../lib/routing";
+import {
+  getResolvedColorScheme,
+  subscribeColorSchemeChanges,
+  toggleColorScheme,
+  type ResolvedColorScheme,
+} from "../lib/theme";
 import { AiQuickConnectBar } from "./AiQuickConnectBar";
 import { CommandPaletteModal } from "./CommandPaletteModal";
 import { mergeEnvironmentDashboards } from "./DashboardCard";
+
+export interface LayoutOutletContext {
+  openCommandPalette: () => void;
+}
 
 export const PRIMARY_NAV_ITEMS = [
   { to: "/", label: "Inicio", end: true },
@@ -339,12 +349,40 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [ensureOmniboxHydrated]);
 
+  const [colorScheme, setColorScheme] = useState<ResolvedColorScheme>(() =>
+    getResolvedColorScheme()
+  );
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    return subscribeColorSchemeChanges(setColorScheme);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 320);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const handleToggleTheme = () => {
+    setColorScheme(toggleColorScheme());
+  };
+
+  const handleScrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const compiledDateEs = formatCompiledDateEs(catalog.manifest.generated_at);
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--dm-bg)] text-[var(--dm-text)]">
-      {/* Clean white sticky translucent 54px institutional navbar */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm text-[var(--dm-text)] border-b border-[var(--dm-border)]">
+      {/* Clean sticky translucent institutional navbar with subtle Bolivian tricolor top rule */}
+      <header className="sticky top-0 z-40 bg-[var(--dm-surface)]/95 backdrop-blur-sm text-[var(--dm-text)] border-b border-[var(--dm-border)]">
+        <div className="bolivia-tricolor-bar" aria-hidden="true" />
         <div className="w-full px-4 sm:px-8 lg:px-10 py-2 md:py-0 md:h-[56px] flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-6">
           {/* Brand link — strictly outside <nav> and free of raw technical acronyms */}
           <Link
@@ -388,28 +426,46 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
             ))}
           </nav>
 
-          {/* Minimalist Omnibox ⌘K trigger — visible on BOTH desktop (1440x900) and mobile (390x844) */}
-          <button
-            type="button"
-            onClick={openCommandPalette}
-            aria-label="Abrir búsqueda rápida (⌘K)"
-            className="order-2 md:order-3 inline-flex items-center gap-2 bg-white hover:bg-[var(--dm-neutral)] border border-[var(--dm-border)] hover:border-[var(--dm-primary)] px-2.5 sm:px-3 py-1.5 rounded-[4px] transition-colors text-xs text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] shrink-0 cursor-pointer"
-          >
-            <Search className="w-3.5 h-3.5 text-[var(--dm-text-subtle)]" aria-hidden="true" />
-            <span className="hidden lg:inline">Buscar</span>
-            <span className="lg:hidden">Buscar</span>
-            <kbd className="px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-neutral)] border border-[var(--dm-border)] text-[10px] font-mono text-[var(--dm-text-muted)]">
-              ⌘K
-            </kbd>
-          </button>
+          {/* Utility controls: Omnibox ⌘K trigger + Theme toggle (strictly outside <nav>) */}
+          <div className="order-2 md:order-3 inline-flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={openCommandPalette}
+              aria-label="Abrir búsqueda rápida (⌘K)"
+              className="inline-flex items-center gap-2 bg-[var(--dm-surface)] hover:bg-[var(--dm-neutral)] border border-[var(--dm-border)] hover:border-[var(--dm-primary)] px-2.5 sm:px-3 py-1.5 rounded-[4px] transition-colors text-xs text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] shrink-0 cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5 text-[var(--dm-text-subtle)]" aria-hidden="true" />
+              <span>Buscar</span>
+              <kbd className="px-1.5 py-0.5 rounded-[2px] bg-[var(--dm-neutral)] border border-[var(--dm-border)] text-[10px] font-mono text-[var(--dm-text-muted)]">
+                ⌘K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              aria-label={
+                colorScheme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"
+              }
+              title={colorScheme === "dark" ? "Tema claro" : "Tema oscuro"}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-[4px] bg-[var(--dm-surface)] hover:bg-[var(--dm-neutral)] border border-[var(--dm-border)] hover:border-[var(--dm-primary)] text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] transition-colors cursor-pointer shrink-0"
+            >
+              {colorScheme === "dark" ? (
+                <Sun className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Moon className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-7 min-w-0">
-        <Outlet />
+        <Outlet context={{ openCommandPalette } satisfies LayoutOutletContext} />
       </main>
 
-      <footer className="border-t border-[var(--dm-border)] bg-[var(--dm-bg)] text-xs text-[var(--dm-text-muted)]">
+      <footer className="border-t border-[var(--dm-border)] bg-[var(--dm-surface)] text-xs text-[var(--dm-text-muted)]">
+        <div className="bolivia-tricolor-bar opacity-80" aria-hidden="true" />
         <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-4">
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -486,6 +542,19 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
           </div>
         </div>
       </footer>
+
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={handleScrollToTop}
+          aria-label="Volver arriba"
+          title="Volver arriba"
+          className="fixed bottom-6 right-6 z-30 inline-flex items-center gap-1.5 px-3 py-2 rounded-[4px] bg-[var(--dm-surface)] hover:bg-[var(--dm-neutral)] border border-[var(--dm-border-strong)] hover:border-[var(--dm-primary)] text-xs font-semibold text-[var(--dm-primary)] shadow-sm transition-colors cursor-pointer"
+        >
+          <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">Volver arriba</span>
+        </button>
+      )}
 
       <CommandPaletteModal
         isOpen={paletteOpen}
