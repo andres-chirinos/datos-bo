@@ -9,7 +9,14 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
-import { Check, ExternalLink, Link2, RotateCcw } from "lucide-react";
+import { Check, Download, ExternalLink, Link2, RotateCcw } from "lucide-react";
+import {
+  buildChartCsv,
+  buildStandaloneBakedSvg,
+  rasterizeSvgToPngBlob,
+  triggerBlobDownload,
+} from "../../lib/chartExport";
+import { normalizeCanonicalCatalogUrl } from "../../lib/citations";
 import {
   loadBoliviaDepartamentosGeo,
   loadBoliviaMunicipiosGeo,
@@ -582,11 +589,98 @@ export function EditorialChartCard({
           })}
         </div>
 
-        <div className="flex items-center gap-2 py-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 py-1.5 shrink-0">
+          {payload && (localTab === "grafico" || localTab === "mapa") && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const base = normalizeCanonicalCatalogUrl(catalog.config.catalog_url);
+                  const path = buildCanonicalNodePath(node);
+                  const svg = buildStandaloneBakedSvg({
+                    payload,
+                    filteredRows: filteredRawRows,
+                    bundleTitle: cleanBundleTitle,
+                    producersLabel,
+                    licenseLabel: bundle.license,
+                    canonicalUrl: `${base}${path.startsWith("/") ? path : `/${path}`}`,
+                    activeTab: localTab,
+                    mode: localMode,
+                    metric: activeMetric,
+                    startTime: clampedTime.startTime,
+                    endTime: clampedTime.endTime,
+                    mapPeriod: clampedTime.mapPeriod,
+                    geoFeatures: activeGeoFeatures,
+                    geoLevel: effectiveMapLevel,
+                  });
+                  const slug = node.node_key.replace(/[^a-zA-Z0-9_-]+/g, "-");
+                  void rasterizeSvgToPngBlob(svg, 1200, 800).then((blob) =>
+                    triggerBlobDownload(blob, `${slug}.png`)
+                  );
+                }}
+                aria-label="Descargar imagen PNG de la vista actual"
+                className="min-h-[30px] px-2 py-1 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface)] hover:border-[var(--dm-primary)] text-xs font-semibold text-[var(--dm-primary)] inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>PNG</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const base = normalizeCanonicalCatalogUrl(catalog.config.catalog_url);
+                  const path = buildCanonicalNodePath(node);
+                  const svg = buildStandaloneBakedSvg({
+                    payload,
+                    filteredRows: filteredRawRows,
+                    bundleTitle: cleanBundleTitle,
+                    producersLabel,
+                    licenseLabel: bundle.license,
+                    canonicalUrl: `${base}${path.startsWith("/") ? path : `/${path}`}`,
+                    activeTab: localTab,
+                    mode: localMode,
+                    metric: activeMetric,
+                    startTime: clampedTime.startTime,
+                    endTime: clampedTime.endTime,
+                    mapPeriod: clampedTime.mapPeriod,
+                    geoFeatures: activeGeoFeatures,
+                    geoLevel: effectiveMapLevel,
+                  });
+                  const slug = node.node_key.replace(/[^a-zA-Z0-9_-]+/g, "-");
+                  triggerBlobDownload(
+                    new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
+                    `${slug}.svg`
+                  );
+                }}
+                aria-label="Descargar gráfico vectorial SVG de la vista actual"
+                className="min-h-[30px] px-2 py-1 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface)] hover:border-[var(--dm-primary)] text-xs font-semibold text-[var(--dm-primary)] inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>SVG</span>
+              </button>
+            </>
+          )}
+          {payload && (localTab === "grafico" || localTab === "mapa" || localTab === "tabla") && (
+            <button
+              type="button"
+              onClick={() => {
+                const csv = buildChartCsv(payload.columns, filteredRawRows);
+                const slug = node.node_key.replace(/[^a-zA-Z0-9_-]+/g, "-");
+                triggerBlobDownload(
+                  new Blob([csv], { type: "text/csv;charset=utf-8" }),
+                  `${slug}.csv`
+                );
+              }}
+              aria-label="Descargar datos CSV de la vista actual"
+              className="min-h-[30px] px-2 py-1 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface)] hover:border-[var(--dm-primary)] text-xs font-semibold text-[var(--dm-primary)] inline-flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>CSV</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void handleCopyShareUrl()}
-            className="min-h-[30px] px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-xs font-bold text-[var(--dm-primary)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="min-h-[30px] px-2.5 py-1 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface)] hover:border-[var(--dm-interactive)] text-xs font-bold text-[var(--dm-primary)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             {copiedLink ? (
               <Check className="w-3.5 h-3.5 text-[var(--dm-success)]" aria-hidden="true" />

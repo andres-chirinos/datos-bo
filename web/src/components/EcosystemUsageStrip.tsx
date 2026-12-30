@@ -7,6 +7,7 @@ interface Props {
   showChart?: boolean;
   compact?: boolean;
   asDiv?: boolean;
+  hideLink?: boolean;
 }
 
 export function EcosystemUsageStrip({
@@ -14,6 +15,7 @@ export function EcosystemUsageStrip({
   showChart = false,
   compact = false,
   asDiv = false,
+  hideLink = false,
 }: Props) {
   if (!usage || !usage.summary) return null;
   const s = usage.summary;
@@ -67,12 +69,14 @@ export function EcosystemUsageStrip({
             </span>
           )}
         </div>
-        <Link
-          to="/paquetes/datos-bo-stats"
-          className="text-xs font-medium text-[var(--dm-primary)] hover:underline inline-flex items-center gap-1"
-        >
-          Ver paquete de estadísticas <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-        </Link>
+        {!hideLink && (
+          <Link
+            to="/paquetes/datos-bo-stats"
+            className="text-xs font-medium text-[var(--dm-primary)] hover:underline inline-flex items-center gap-1"
+          >
+            Ver tablero de estadísticas <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+        )}
       </div>
 
       <dl className="editorial-sheet grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--dm-border)]">

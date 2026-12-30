@@ -35,6 +35,7 @@ import {
   mergeEnvironmentDashboards,
   normalizeDashboardUrl,
 } from "../components/DashboardCard";
+import { EcosystemUsageStrip } from "../components/EcosystemUsageStrip";
 import {
   PreprocessedPaperChart,
   describeChartKindEs,
@@ -475,6 +476,70 @@ export function BundleDetailPage({ catalog }: BundleDetailPageProps) {
           }}
         />
       </header>
+
+      {/* Dedicated Ecosystem Usage Dashboard inside /paquetes/datos-bo-stats */}
+      {bundle.bundle_slug === "datos-bo-stats" && catalog.usageMetrics && (
+        <div className="space-y-4">
+          <EcosystemUsageStrip usage={catalog.usageMetrics} showChart hideLink />
+
+          {catalog.usageMetrics.daily_series &&
+            catalog.usageMetrics.daily_series.length > 0 && (
+              <section className="editorial-sheet overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-[var(--dm-border)] flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold text-[var(--dm-text)] m-0">
+                    Serie diaria de descargas y actividad
+                  </h2>
+                  <span className="text-xs text-[var(--dm-text-muted)] tabular-nums">
+                    {catalog.usageMetrics.daily_series.length} cortes diarios
+                  </span>
+                </div>
+                <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                  <table className="w-full text-xs border-collapse tabular-nums">
+                    <thead>
+                      <tr className="bg-[var(--dm-surface-low)] border-b border-[var(--dm-border)]">
+                        <th className="text-left px-4 py-2 font-semibold text-[var(--dm-text)]">
+                          Fecha
+                        </th>
+                        <th className="text-right px-4 py-2 font-semibold text-[var(--dm-text)]">
+                          Descargas PyPI
+                        </th>
+                        <th className="text-right px-4 py-2 font-semibold text-[var(--dm-text)]">
+                          Vistas GitHub
+                        </th>
+                        <th className="text-right px-4 py-2 font-semibold text-[var(--dm-text)]">
+                          Clones GitHub
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--dm-border-subtle)]">
+                      {[...catalog.usageMetrics.daily_series]
+                        .reverse()
+                        .map((pt) => (
+                          <tr
+                            key={pt.date}
+                            className="hover:bg-[var(--dm-surface-low)]"
+                          >
+                            <td className="px-4 py-2 font-mono text-[var(--dm-primary)]">
+                              {pt.date}
+                            </td>
+                            <td className="px-4 py-2 text-right text-[var(--dm-text)]">
+                              {pt.pypi_downloads.toLocaleString("es-BO")}
+                            </td>
+                            <td className="px-4 py-2 text-right text-[var(--dm-text-muted)]">
+                              {pt.github_views.toLocaleString("es-BO")}
+                            </td>
+                            <td className="px-4 py-2 text-right text-[var(--dm-text-muted)]">
+                              {pt.github_clones.toLocaleString("es-BO")}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+        </div>
+      )}
 
       {/* Main Overview Narrative (<bundle>/index.md) + Right-Rail Institutional Infobox */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-6 items-start min-w-0">

@@ -323,10 +323,10 @@ describe("M5-P2 White-Box Seam 1 — SPA Canonical, Document Title & Scroll Rest
     expect(resolveSpaDocumentTitle("/laboratorio", catalog)).toMatch(/Laboratorio/i);
     expect(resolveSpaDocumentTitle("/documentacion", catalog)).toMatch(/Documentación/i);
     expect(resolveSpaDocumentTitle("/paquetes/bcb-semanal", catalog)).toContain(
-      "Reservas Internacionales BCB — Paquete de Datos | Datos Bolivia"
+      "Reservas Internacionales BCB | Datos Bolivia"
     );
     expect(resolveSpaDocumentTitle("/paquetes/bcb-semanal/dataset", catalog)).toContain(
-      "Serie Semanal de Reservas Internacionales Netas — Reservas Internacionales BCB | Datos Bolivia"
+      "Serie Semanal de Reservas Internacionales Netas | Datos Bolivia"
     );
     expect(
       resolveSpaDocumentTitle("/paquetes/bcb-semanal/views/evolucion_rin", catalog)
@@ -418,7 +418,7 @@ describe("M5-P2 White-Box Seam 1 — SPA Canonical, Document Title & Scroll Rest
         document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")
       ).toBe("https://www.andreschirinos.com/datos-bo/paquetes/bcb-semanal");
       expect(document.title).toBe(
-        "Reservas Internacionales BCB — Paquete de Datos | Datos Bolivia"
+        "Reservas Internacionales BCB | Datos Bolivia"
       );
       expect(scrollCalls).toEqual([[0, 0]]);
       scrollStub.clear();
@@ -431,7 +431,7 @@ describe("M5-P2 White-Box Seam 1 — SPA Canonical, Document Title & Scroll Rest
         document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")
       ).toBe("https://www.andreschirinos.com/datos-bo/paquetes/ine-dpa");
       expect(document.title).toBe(
-        "División Político-Administrativa (INE) — Paquete de Datos | Datos Bolivia"
+        "División Político-Administrativa (INE) | Datos Bolivia"
       );
       expect(scrollCalls).toEqual([]);
 

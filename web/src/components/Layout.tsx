@@ -63,25 +63,25 @@ export function resolveSpaDocumentTitle(
     scrubLayer1TextEs(catalog.config?.site_title || "Datos Bolivia") || "Datos Bolivia";
   const clean = encodedAppRoute.replace(/\/+$/, "") || "/";
   if (clean === "/") {
-    return `${siteTitle} — Portal Institucional de Datos Abiertos, Gráficas y Conceptos`;
+    return siteTitle;
   }
   if (clean === "/graficas") {
-    return `Gráficas Precalculadas e Indicadores de Bolivia | ${siteTitle}`;
+    return `Gráficas | ${siteTitle}`;
   }
   if (clean === "/tableros") {
-    return `Tableros del Entorno y Observatorios Públicos | ${siteTitle}`;
+    return `Tableros | ${siteTitle}`;
   }
   if (clean === "/catalogo") {
-    return `Catálogo de Conceptos, Paquetes, Variables y Cruces | ${siteTitle}`;
+    return `Catálogo | ${siteTitle}`;
   }
   if (clean === "/acerca") {
-    return `Acerca del Portal Institucional y Colaboraciones | ${siteTitle}`;
+    return `Acerca | ${siteTitle}`;
   }
   if (clean === "/laboratorio") {
-    return `Laboratorio de Consultas y Cruces Tabulares | ${siteTitle}`;
+    return `Laboratorio SQL | ${siteTitle}`;
   }
   if (clean === "/documentacion") {
-    return `Documentación Técnica, Librería Python y Conexión IA | ${siteTitle}`;
+    return `Documentación | ${siteTitle}`;
   }
   if (clean.startsWith("/paquetes/")) {
     const rest = clean.slice("/paquetes/".length);
@@ -100,7 +100,7 @@ export function resolveSpaDocumentTitle(
     });
     if (res.kind === "bundle") {
       const bTitle = scrubLayer1TextEs(res.bundle.title) || res.bundle.bundle_slug;
-      return `${bTitle} — Paquete de Datos | ${siteTitle}`;
+      return `${bTitle} | ${siteTitle}`;
     }
     if (res.kind === "chart_view") {
       const vTitle = scrubLayer1TextEs(res.node?.title || res.viewPath) || "Gráfica";
@@ -108,8 +108,7 @@ export function resolveSpaDocumentTitle(
     }
     if (res.kind === "concept") {
       const nTitle = scrubLayer1TextEs(res.node.title) || res.conceptPath;
-      const bTitle = scrubLayer1TextEs(res.bundle.title) || res.bundle.bundle_slug;
-      return `${nTitle} — ${bTitle} | ${siteTitle}`;
+      return `${nTitle} | ${siteTitle}`;
     }
     if (res.kind === "shared_entity") {
       const clsTitle =
