@@ -583,24 +583,45 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
       .slice(0, 16);
 
     const maxAbs = Math.max(1e-9, ...items.map((it) => Math.abs(it.val)));
-    const barLeft = 320;
-    const barMaxW = 690;
-    const rowStep = items.length > 0 ? Math.min(34, plotH / items.length) : 30;
+    const barLeft = 290;
+    const barMaxW = 735;
+    const usableH = Math.max(180, plotH - 36);
+    const rowStep =
+      items.length > 0 ? Math.min(50, Math.max(24, Math.floor(usableH / items.length))) : 32;
+    const contentH = items.length * rowStep;
+    const startY = plotTop + Math.max(8, Math.floor((usableH - contentH) / 2));
 
+    // Vertical gridlines & scale labels at bottom of bar plot
+    const gridEndY = startY + contentH + 6;
+    [0, 0.25, 0.5, 0.75, 1].forEach((frac) => {
+      const gx = barLeft + frac * barMaxW;
+      const tickVal = maxAbs * frac;
+      const tickLbl =
+        mode === "relative"
+          ? formatSharePctEs(tickVal)
+          : formatChartNumberEs(tickVal, true);
+      svgBodyParts.push(
+        `<line x1="${gx.toFixed(1)}" y1="${(startY - 6).toFixed(1)}" x2="${gx.toFixed(1)}" y2="${gridEndY.toFixed(1)}" stroke="${frac === 0 ? "#cbd2d9" : "#e5e9ee"}" stroke-width="1"${frac === 0 ? "" : ' stroke-dasharray="3,3"'} />`,
+        `<text x="${gx.toFixed(1)}" y="${(gridEndY + 18).toFixed(1)}" text-anchor="middle" font-family="Lato, Arial, sans-serif" font-size="11" fill="#616e7c">${escapeXml(tickLbl)}</text>`
+      );
+    });
+
+    const barH = Math.max(14, Math.min(30, rowStep - 12));
     items.forEach((item, idx) => {
-      const ry = plotTop + idx * rowStep + 14;
-      const bw = Math.max(2, (Math.abs(item.val) / maxAbs) * barMaxW);
-      const barColor = item.val < 0 ? "#b84a39" : "#1d4e6e";
+      const ry = startY + idx * rowStep + (rowStep - barH) / 2;
+      const bw = Math.max(3, (Math.abs(item.val) / maxAbs) * barMaxW);
+      const barColor = item.val < 0 ? "#b84a39" : "#1a568e";
       const formatted =
         mode === "relative"
           ? item.relKind === "deviation"
             ? formatSignedPctEs(item.val)
             : formatSharePctEs(item.val)
           : formatChartNumberEs(item.val);
+      const textY = ry + barH * 0.68;
       svgBodyParts.push(
-        `<text x="${barLeft - 12}" y="${(ry + 11).toFixed(1)}" text-anchor="end" font-family="Lato, Arial, sans-serif" font-size="12" fill="#1c242b">${escapeXml(item.label)}</text>`,
-        `<rect x="${barLeft}" y="${ry.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(10, rowStep - 10).toFixed(1)}" rx="2" fill="${barColor}" />`,
-        `<text x="${(barLeft + bw + 8).toFixed(1)}" y="${(ry + 11).toFixed(1)}" font-family="Lato, Arial, sans-serif" font-size="12" font-weight="700" fill="#1d4e6e">${escapeXml(formatted)}</text>`
+        `<text x="${barLeft - 14}" y="${textY.toFixed(1)}" text-anchor="end" font-family="Lato, Arial, sans-serif" font-size="13" fill="#1f2933">${escapeXml(item.label)}</text>`,
+        `<rect x="${barLeft}" y="${ry.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH.toFixed(1)}" rx="3" fill="${barColor}" />`,
+        `<text x="${(barLeft + bw + 10).toFixed(1)}" y="${textY.toFixed(1)}" font-family="Lato, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1a568e">${escapeXml(formatted)}</text>`
       );
     });
   }
@@ -608,36 +629,42 @@ export function buildStandaloneBakedSvg(options: BuildStandaloneBakedSvgOptions)
   const titleXml = titleLines
     .map(
       (line, idx) =>
-        `<text x="44" y="${64 + idx * 30}" font-family="Georgia, 'Playfair Display', serif" font-size="25" font-weight="700" fill="#1d4e6e">${escapeXml(line)}</text>`
+        `<text x="44" y="${66 + idx * 30}" font-family="Lato, system-ui, Arial, sans-serif" font-size="25" font-weight="700" fill="#1a568e">${escapeXml(line)}</text>`
     )
     .join("\n  ");
 
-  const subStartY = 64 + titleLines.length * 30 + 2;
+  const subStartY = 66 + titleLines.length * 30 + 2;
   const subtitleXml = subtitleLines
     .map(
       (line, idx) =>
-        `<text x="44" y="${subStartY + idx * 19}" font-family="Lato, Arial, sans-serif" font-size="13.5" fill="#505a64">${escapeXml(line)}</text>`
+        `<text x="44" y="${subStartY + idx * 19}" font-family="Lato, Arial, sans-serif" font-size="13.5" fill="#52606d">${escapeXml(line)}</text>`
     )
     .join("\n  ");
 
   const metaStripY = subStartY + subtitleLines.length * 19 + 6;
+  const displayUrl =
+    canonicalUrl.length > 78 ? `${canonicalUrl.slice(0, 75)}…` : canonicalUrl;
+  const sourceLineRaw = `Fuente: ${cleanProducers} · Paquete: ${cleanBundle} — Datos Bolivia`;
+  const sourceLine =
+    sourceLineRaw.length > 125 ? `${sourceLineRaw.slice(0, 122)}…` : sourceLineRaw;
 
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="${escapeXml(cleanTitle)}">`,
-    `  <rect x="0" y="0" width="1200" height="800" fill="#ffffff" />`,
-    `  <rect x="24" y="18" width="1152" height="764" rx="3" fill="#fbfaf6" stroke="#dcd9d0" stroke-width="1" />`,
-    `  <rect x="24" y="18" width="1152" height="5" fill="#1d4e6e" />`,
-    `  <rect x="24" y="23" width="190" height="3" fill="#b84a39" />`,
-    `  <text x="44" y="42" font-family="Lato, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1" fill="#b84a39">DATOS BOLIVIA · PAQUETE ${escapeXml(cleanBundle.toUpperCase())}</text>`,
+    `  <rect x="0" y="0" width="1200" height="800" fill="#eef1f5" />`,
+    `  <rect x="24" y="18" width="1152" height="764" rx="4" fill="#ffffff" stroke="#dce1e7" stroke-width="1" />`,
+    `  <rect x="24" y="18" width="384" height="4" fill="#d52b1e" />`,
+    `  <rect x="408" y="18" width="384" height="4" fill="#f9e300" />`,
+    `  <rect x="792" y="18" width="384" height="4" fill="#007934" />`,
+    `  <text x="44" y="42" font-family="Lato, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1" fill="#52606d">DATOS BOLIVIA · PAQUETE ${escapeXml(cleanBundle.toUpperCase())}</text>`,
     `  ${titleXml}`,
     `  ${subtitleXml}`,
-    `  <text x="44" y="${metaStripY}" font-family="Lato, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1d4e6e">${escapeXml(metricLabel)}${cleanUnit && cleanUnit !== metricLabel ? ` (${escapeXml(cleanUnit)})` : ""} · ${escapeXml(periodTag)} · ${escapeXml(modeTag)}</text>`,
-    `  <line x1="44" y1="${plotTop - 14}" x2="1156" y2="${plotTop - 14}" stroke="#dcd9d0" stroke-width="1" />`,
+    `  <text x="44" y="${metaStripY}" font-family="Lato, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1a568e">${escapeXml(metricLabel)}${cleanUnit && cleanUnit !== metricLabel ? ` (${escapeXml(cleanUnit)})` : ""} · ${escapeXml(periodTag)} · ${escapeXml(modeTag)}</text>`,
+    `  <line x1="44" y1="${plotTop - 14}" x2="1156" y2="${plotTop - 14}" stroke="#e2e6ea" stroke-width="1" />`,
     `  ${svgBodyParts.join("\n  ")}`,
-    `  <line x1="44" y1="726" x2="1156" y2="726" stroke="#dcd9d0" stroke-width="1" />`,
-    `  <text x="44" y="748" font-family="Lato, Arial, sans-serif" font-size="12" fill="#1c242b">Fuente: ${escapeXml(cleanProducers)} · Paquete: ${escapeXml(cleanBundle)} — Datos Bolivia (${escapeXml(canonicalUrl)})</text>`,
-    `  <text x="44" y="768" font-family="Lato, Arial, sans-serif" font-size="11" fill="#505a64">Licencia: ${escapeXml(cleanLicense)} · DOI: 10.5281/zenodo.22986311 · Datos públicos abiertos verificados</text>`,
+    `  <line x1="44" y1="726" x2="1156" y2="726" stroke="#e2e6ea" stroke-width="1" />`,
+    `  <text x="44" y="748" font-family="Lato, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1f2933">${escapeXml(sourceLine)}</text>`,
+    `  <text x="44" y="768" font-family="Lato, Arial, sans-serif" font-size="11" fill="#52606d">${escapeXml(displayUrl)} · Licencia: ${escapeXml(cleanLicense)} · DOI: 10.5281/zenodo.22986311</text>`,
     `</svg>`,
   ].join("\n");
 }

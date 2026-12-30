@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import {
   extractOdknLabelAliases,
   loadDocItem,
+  loadPreviewItem,
   type CoreCatalogData,
 } from "../lib/catalogClient";
 import { describeEntityTypeEs, scrubLayer1TextEs } from "../lib/humanLabels";
@@ -18,7 +19,7 @@ import {
   stripActiveBasePath,
 } from "../lib/routing";
 import { buildNodeQualityVolumeLineEs } from "../lib/volumeQuality";
-import type { DocItem } from "../types/catalog";
+import type { DocItem, PreviewItem } from "../types/catalog";
 import { CitationDrawer } from "../components/CitationDrawer";
 import {
   BundleContextSidebar,
@@ -27,6 +28,7 @@ import {
 import { BundleSeriesNavbox } from "../components/concept/BundleSeriesNavbox";
 import { ConceptOverviewBox } from "../components/concept/ConceptOverviewBox";
 import { ConceptSummaryBox } from "../components/concept/ConceptSummaryBox";
+import { ResourceDataPreview } from "../components/concept/ResourceDataPreview";
 import { StructuredMetadataBoxes } from "../components/concept/StructuredMetadataBoxes";
 import { ConceptArticleBody } from "../components/concept/ConceptArticleBody";
 
@@ -100,6 +102,38 @@ export function ConceptDetailPage({
       cancelled = true;
     };
   }, [catalog.manifest, initialDoc, matchedNode]);
+
+  const [loadedPreviewState, setLoadedPreviewState] = useState<{
+    nodeKey: string;
+    item: PreviewItem | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!matchedNode || !matchedNode.preview_pack) {
+      setLoadedPreviewState(null);
+      return;
+    }
+    let cancelled = false;
+    loadPreviewItem(catalog.manifest, matchedNode)
+      .then((loaded) => {
+        if (!cancelled) {
+          setLoadedPreviewState({ nodeKey: matchedNode.node_key, item: loaded });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadedPreviewState({ nodeKey: matchedNode.node_key, item: null });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [catalog.manifest, matchedNode]);
+
+  const activePreview: PreviewItem | null =
+    matchedNode && loadedPreviewState?.nodeKey === matchedNode.node_key
+      ? loadedPreviewState.item
+      : null;
 
   const activeDoc: DocItem | null = useMemo(() => {
     if (!matchedNode) return null;
@@ -361,6 +395,9 @@ export function ConceptDetailPage({
               doc={activeDoc}
               attributions={effectiveAttributions}
             />
+
+            {/* Static Sampled Data Preview for Tabular Resources & Datasets (0 KB WASM) */}
+            <ResourceDataPreview node={matchedNode} preview={activePreview} />
 
             {/* Main 68ch Wikipedia Article Body with Full-Width Table Breakout, Rewritten Links & [popover] Footnotes */}
             <ConceptArticleBody

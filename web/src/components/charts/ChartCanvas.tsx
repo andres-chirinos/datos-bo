@@ -28,6 +28,40 @@ export interface ChartCanvasProps {
   onSwitchToMap?: () => void;
 }
 
+function computeNiceYAxis(
+  rawMin: number,
+  rawMax: number,
+  targetTicks = 5
+): { min: number; max: number; ticks: number[] } {
+  const safeMin = Number.isFinite(rawMin) ? rawMin : 0;
+  const safeMax = Number.isFinite(rawMax) && rawMax > safeMin ? rawMax : safeMin + 1;
+  const roughStep = (safeMax - safeMin) / Math.max(2, targetTicks - 1);
+  const mag = Math.pow(10, Math.floor(Math.log10(Math.max(1e-12, roughStep))));
+  const norm = roughStep / mag;
+  const niceNorm = norm <= 1.2 ? 1 : norm <= 2.4 ? 2 : norm <= 3.5 ? 2.5 : norm <= 6 ? 5 : 10;
+  const step = niceNorm * mag;
+  const niceMin = Math.floor(safeMin / step) * step;
+  const niceMax = Math.ceil(safeMax / step) * step;
+  const ticks: number[] = [];
+  for (let v = niceMin; v <= niceMax + step * 0.001; v += step) {
+    ticks.push(Math.abs(v) < step * 1e-6 ? 0 : Number(v.toPrecision(10)));
+    if (ticks.length > 8) break;
+  }
+  return { min: niceMin, max: Math.max(niceMax, niceMin + step), ticks };
+}
+
+function formatChartTimeTickEs(raw: string, domain: ReadonlyArray<string>): string {
+  const s = (raw || "").trim();
+  const m = s.match(/^(\d{4})-(\d{2})(?:-\d{2})?$/);
+  if (!m) return s;
+  const firstYear = Number((domain[0] || "").slice(0, 4));
+  const lastYear = Number((domain[domain.length - 1] || "").slice(0, 4));
+  if (Number.isFinite(firstYear) && Number.isFinite(lastYear) && lastYear - firstYear >= 4) {
+    return m[1];
+  }
+  return `${m[1]}-${m[2]}`;
+}
+
 function buildDonutArc(
   cx: number,
   cy: number,
@@ -181,17 +215,17 @@ export function ChartCanvas({
     const allY = plottedSeries.flatMap((s) => s.pts.map((p) => p.yVal));
     const rawMinY = allY.length > 0 ? Math.min(0, ...allY) : 0;
     const rawMaxY = allY.length > 0 ? Math.max(0, ...allY) : 1;
-    const minY = Number.isFinite(rawMinY) ? rawMinY : 0;
-    const maxY =
-      Number.isFinite(rawMaxY) && rawMaxY > minY ? rawMaxY : minY + 1;
+    const niceY = computeNiceYAxis(rawMinY, rawMaxY, 5);
+    const minY = niceY.min;
+    const maxY = niceY.max;
     const ySpan = Math.max(1e-9, maxY - minY);
 
     const svgW = 820;
-    const svgH = 410;
-    const pLeft = 72;
-    const pRight = plottedSeries.length > 1 ? 610 : 776;
-    const pTop = 22;
-    const pBottom = 364;
+    const svgH = 380;
+    const pLeft = 68;
+    const pRight = plottedSeries.length > 1 ? 610 : 792;
+    const pTop = 20;
+    const pBottom = 334;
     const pW = pRight - pLeft;
     const pH = pBottom - pTop;
     const xDenom = Math.max(1, timeSliceDomain.length - 1);
@@ -202,7 +236,7 @@ export function ChartCanvas({
         : pLeft + (tIdx / xDenom) * pW;
     const toY = (v: number): number => pBottom - ((v - minY) / ySpan) * pH;
 
-    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => minY + f * ySpan);
+    const yTicks = niceY.ticks;
     const xTickIndices =
       timeSliceDomain.length > 0
         ? Array.from(
@@ -246,12 +280,13 @@ export function ChartCanvas({
 
     return (
       <div className="space-y-2.5 min-w-0 max-w-full">
-        <div className="bg-[#fbfaf6] border border-[var(--dm-border-subtle)] rounded-[2px] p-2 sm:p-3 min-w-0 max-w-full overflow-hidden">
+        <div className="bg-[var(--dm-surface-low)] border border-[var(--dm-border-subtle)] rounded-[4px] p-3 sm:p-4 min-w-0 max-w-full overflow-hidden">
+          <div className="max-w-[920px] mx-auto">
           <svg
             role="img"
             aria-label={`${cleanTitle} (${metricLabel})`}
             viewBox={`0 0 ${svgW} ${svgH}`}
-            className="w-full h-auto max-w-full block select-none"
+            className="w-full h-auto max-h-[420px] max-w-full block mx-auto select-none"
             onPointerMove={(e) => {
               if (timeSliceDomain.length <= 1) return;
               const rect = e.currentTarget.getBoundingClientRect();
@@ -277,7 +312,7 @@ export function ChartCanvas({
                     y1={gy}
                     x2={pRight}
                     y2={gy}
-                    stroke={isZero ? "#b8b3a6" : "#ddd9ce"}
+                    stroke={isZero ? "var(--dm-border-strong)" : "var(--dm-border)"}
                     strokeWidth={isZero ? "1.3" : "1"}
                     strokeDasharray={isZero ? undefined : "3,3"}
                   />
@@ -286,7 +321,7 @@ export function ChartCanvas({
                     y={gy + 4}
                     textAnchor="end"
                     fontSize="11"
-                    fill="#505a64"
+                    fill="var(--dm-text-muted)"
                     fontFamily="Lato, sans-serif"
                     className="tabular-nums"
                   >
@@ -296,8 +331,10 @@ export function ChartCanvas({
               );
             })}
 
-            {xTickIndices.map((ti) => {
+            {xTickIndices.map((ti, tPos) => {
               const tx = toX(ti);
+              const anchor =
+                tPos === 0 ? "start" : tPos === xTickIndices.length - 1 ? "end" : "middle";
               return (
                 <g key={ti}>
                   <line
@@ -305,19 +342,19 @@ export function ChartCanvas({
                     y1={pBottom}
                     x2={tx}
                     y2={pBottom + 5}
-                    stroke="#b8b3a6"
+                    stroke="var(--dm-border-strong)"
                     strokeWidth="1"
                   />
                   <text
                     x={tx}
                     y={pBottom + 20}
-                    textAnchor="middle"
+                    textAnchor={anchor}
                     fontSize="11"
-                    fill="#505a64"
+                    fill="var(--dm-text-muted)"
                     fontFamily="Lato, sans-serif"
                     className="tabular-nums"
                   >
-                    {timeSliceDomain[ti]}
+                    {formatChartTimeTickEs(timeSliceDomain[ti], timeSliceDomain)}
                   </text>
                 </g>
               );
@@ -397,6 +434,7 @@ export function ChartCanvas({
                 );
               })}
           </svg>
+          </div>
         </div>
 
         {/* Accessible hover/latest readout bar (`tabular-nums`) */}
@@ -818,18 +856,34 @@ export function ChartCanvas({
         </div>
       )}
 
-      <div className="bg-[#fbfaf6] border border-[var(--dm-border-subtle)] rounded-[2px] p-2 sm:p-3 min-w-0 max-w-full overflow-x-auto max-h-[560px] overflow-y-auto">
+      <div className="bg-[var(--dm-surface-low)] border border-[var(--dm-border-subtle)] rounded-[4px] p-3 sm:p-4 min-w-0 max-w-full overflow-x-auto max-h-[520px] overflow-y-auto">
+        <div className="max-w-[920px] mx-auto">
         <svg
           role="img"
           aria-label={`${cleanTitle} (${metricLabel})`}
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className="w-full h-auto max-w-full block select-none"
+          className="w-full h-auto max-w-full block mx-auto select-none"
         >
+          {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+            const gx = barLeft + f * Math.max(80, barMaxW);
+            return (
+              <line
+                key={f}
+                x1={gx}
+                y1={8}
+                x2={gx}
+                y2={svgH - 12}
+                stroke={f === 0 ? "var(--dm-border-strong)" : "var(--dm-border)"}
+                strokeWidth="1"
+                strokeDasharray={f === 0 ? undefined : "3,3"}
+              />
+            );
+          })}
           {displayedItems.map((item, idx) => {
             const ry = 14 + idx * rowStep;
             const bw = Math.max(3, (Math.abs(item.val) / maxAbs) * Math.max(80, barMaxW));
             const barH = Math.max(12, rowStep - 8);
-            const barColor = item.val < 0 ? "#b84a39" : "#1d4e6e";
+            const barColor = item.val < 0 ? "var(--dm-accent)" : "var(--dm-primary)";
             const formatted =
               mode === "relative"
                 ? item.relKind === "deviation"
@@ -844,7 +898,7 @@ export function ChartCanvas({
                   y={ry + barH * 0.76}
                   textAnchor="end"
                   fontSize="11.5"
-                  fill="#1c242b"
+                  fill="var(--dm-text)"
                   fontFamily="Lato, sans-serif"
                 >
                   {item.label}
@@ -854,7 +908,7 @@ export function ChartCanvas({
                   y={ry}
                   width={bw}
                   height={barH}
-                  rx={2}
+                  rx={3}
                   fill={barColor}
                 />
                 <text
@@ -862,7 +916,7 @@ export function ChartCanvas({
                   y={ry + barH * 0.76}
                   fontSize="11.5"
                   fontWeight="700"
-                  fill="#1d4e6e"
+                  fill="var(--dm-primary)"
                   fontFamily="Lato, sans-serif"
                   className="tabular-nums"
                 >
@@ -872,6 +926,7 @@ export function ChartCanvas({
             );
           })}
         </svg>
+        </div>
       </div>
 
       {rankedItems.length > initialCap && (
