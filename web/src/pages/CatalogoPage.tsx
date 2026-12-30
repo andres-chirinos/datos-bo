@@ -47,8 +47,8 @@ const KnowledgeGraphView = lazy(() => import("../components/KnowledgeGraphView")
 export type CatalogoTabId = "conceptos" | "paquetes" | "variables" | "cruces";
 
 export const CATALOGO_TABS: ReadonlyArray<{ id: CatalogoTabId; label: string }> = [
-  { id: "conceptos", label: "Conceptos" },
   { id: "paquetes", label: "Paquetes" },
+  { id: "conceptos", label: "Conceptos" },
   { id: "variables", label: "Variables" },
   { id: "cruces", label: "Mapa de cruces" },
 ];
@@ -63,7 +63,7 @@ export function parseCatalogoTab(raw: string | null | undefined): CatalogoTabId 
   ) {
     return clean;
   }
-  return "conceptos";
+  return "paquetes";
 }
 
 function MapaDeCrucesTab({ catalog }: { catalog: CoreCatalogData }) {
@@ -613,9 +613,9 @@ export function CatalogoPage({ catalog, searchEngine }: CatalogoPageProps) {
   const rawTab = params.get("tab");
   const activeTab = parseCatalogoTab(rawTab);
 
-  // Normalize invalid ?tab= values (e.g. ?tab=sql or ?tab=inexistente_999) cleanly to default "conceptos"
+  // Normalize invalid ?tab= values (e.g. ?tab=sql or ?tab=inexistente_999) cleanly to default "paquetes"
   useEffect(() => {
-    if (rawTab && parseCatalogoTab(rawTab) === "conceptos" && rawTab.toLowerCase() !== "conceptos") {
+    if (rawTab && parseCatalogoTab(rawTab) === "paquetes" && rawTab.toLowerCase() !== "paquetes") {
       const next = new URLSearchParams(params);
       next.delete("tab");
       setParams(next, { replace: true });
@@ -632,7 +632,7 @@ export function CatalogoPage({ catalog, searchEngine }: CatalogoPageProps) {
   const switchTab = (nextTab: CatalogoTabId) => {
     if (nextTab === activeTab) return;
     const next = new URLSearchParams(params);
-    if (nextTab === "conceptos") {
+    if (nextTab === "paquetes") {
       next.delete("tab");
     } else {
       next.set("tab", nextTab);

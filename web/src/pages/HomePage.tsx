@@ -2,12 +2,10 @@ import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
-  ArrowUpRight,
   BarChart3,
   BookOpen,
   ExternalLink,
   FolderOpen,
-  Globe,
   MapPin,
 } from "lucide-react";
 import { publicDiscoveryUrl, type CoreCatalogData } from "../lib/catalogClient";
@@ -21,9 +19,8 @@ import {
   formatDataVolumeEs,
 } from "../lib/volumeQuality";
 import {
-  formatVisibleDashboardUrl,
+  DashboardCard,
   mergeEnvironmentDashboards,
-  normalizeDashboardUrl,
 } from "../components/DashboardCard";
 import { EcosystemUsageStrip } from "../components/EcosystemUsageStrip";
 import { LogoStrip, type LogoStripItem } from "../components/LogoStrip";
@@ -54,8 +51,8 @@ const ENTRY_BLOCKS: Array<{
     to: "/catalogo",
     icon: BookOpen,
     tags: [
-      { label: "Inflación mensual", to: "/catalogo?q=Inflaci%C3%B3n%20mensual" },
-      { label: "Seguridad ciudadana", to: "/catalogo?q=Seguridad%20ciudadana" },
+      { label: "Inflación mensual", to: "/catalogo?tab=conceptos&q=Inflaci%C3%B3n%20mensual" },
+      { label: "Seguridad ciudadana", to: "/catalogo?tab=conceptos&q=Seguridad%20ciudadana" },
     ],
   },
   {
@@ -64,8 +61,8 @@ const ENTRY_BLOCKS: Array<{
     to: "/paquetes/ine-dpa",
     icon: MapPin,
     tags: [
-      { label: "Población por departamento", to: "/catalogo?q=Poblaci%C3%B3n%20por%20departamento" },
-      { label: "Municipio de La Paz", to: "/catalogo?q=Municipio%20de%20La%20Paz" },
+      { label: "Población por departamento", to: "/catalogo?tab=conceptos&q=Poblaci%C3%B3n%20por%20departamento" },
+      { label: "Municipio de La Paz", to: "/catalogo?tab=conceptos&q=Municipio%20de%20La%20Paz" },
     ],
   },
   {
@@ -422,68 +419,15 @@ export function HomePage({ catalog, searchEngine }: Props) {
           </Link>
         </div>
 
-        <div className="editorial-sheet divide-y divide-[var(--dm-border-subtle)]">
-          {featuredDashboards.map((dash) => {
-            const normUrl = normalizeDashboardUrl(dash.dashboard_url) || dash.dashboard_url;
-            const visibleUrl = formatVisibleDashboardUrl(normUrl);
-            const rawSlug = typeof dash.bundle_slug === "string" ? dash.bundle_slug.trim() : "";
-            const validBundleSlug =
-              rawSlug && rawSlug !== "null" && knownBundleSlugs.has(rawSlug) ? rawSlug : null;
-            const isExternalOnly = dash.kind === "ecosystem";
-            return (
-              <div
-                key={dash.id}
-                className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-[var(--dm-surface-low)] transition-colors"
-              >
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                    <h3 className="text-base font-semibold text-[var(--dm-text)] m-0">
-                      {scrubLayer1TextEs(dash.title)}
-                    </h3>
-                    {isExternalOnly && (
-                      <span className="text-[11px] font-medium text-[var(--dm-text-subtle)]">
-                        Solo externo
-                      </span>
-                    )}
-                  </div>
-                  {dash.description && (
-                    <p className="text-xs text-[var(--dm-text-muted)] line-clamp-1 leading-relaxed m-0">
-                      {scrubLayer1TextEs(dash.description)}
-                    </p>
-                  )}
-                  <a
-                    href={normUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--dm-primary)] hover:underline break-all"
-                  >
-                    <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{visibleUrl}</span>
-                  </a>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 shrink-0 text-xs">
-                  {validBundleSlug && (
-                    <Link
-                      to={buildBundlePath(validBundleSlug)}
-                      className="text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] font-medium transition-colors"
-                    >
-                      Paquete de datos →
-                    </Link>
-                  )}
-                  <a
-                    href={normUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-primary)] text-[var(--dm-primary)] font-semibold transition-colors"
-                  >
-                    <span>Abrir tablero</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </a>
-                </div>
-              </div>
-            );
-          })}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {featuredDashboards.map((dash) => (
+            <DashboardCard
+              key={dash.id}
+              item={dash}
+              knownBundleSlugs={knownBundleSlugs}
+              gallery
+            />
+          ))}
         </div>
       </section>
 

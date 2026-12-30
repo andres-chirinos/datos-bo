@@ -270,7 +270,7 @@ export function ExplorePage({
   const resetFilters = () => {
     const next = new URLSearchParams();
     const currentTab = params.get("tab");
-    if (currentTab && currentTab !== "conceptos") {
+    if (currentTab && currentTab !== "paquetes") {
       next.set("tab", currentTab);
     }
     flushSync(() => {

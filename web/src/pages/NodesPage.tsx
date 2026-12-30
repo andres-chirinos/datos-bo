@@ -122,6 +122,7 @@ export function NodesPage({ catalog, embeddedInCatalogo = false }: NodesPageProp
             aria-hidden="true"
           />
           <input
+            id="main-search-input"
             type="search"
             value={qInput}
             onChange={(e) => updateSearchQuery(e.target.value)}

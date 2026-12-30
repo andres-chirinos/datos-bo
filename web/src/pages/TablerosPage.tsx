@@ -112,53 +112,48 @@ export function TablerosPage({ catalog }: TablerosPageProps) {
 
   return (
     <div className="space-y-6">
-      <header className="editorial-sheet p-5 sm:p-8 space-y-5">
-        <div className="space-y-2 max-w-3xl">
-          <div className="editorial-kicker">
-            Ecosistema de observatorios y portales públicos verificados
+      <header className="space-y-4 pb-4 border-b border-[var(--dm-border)]">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="font-editorial text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--dm-primary)] m-0">
+              Tableros del entorno
+            </h1>
+            <p className="text-sm text-[var(--dm-text-muted)] m-0">
+              Galería de observatorios y portales públicos verificados sobre Bolivia.
+            </p>
           </div>
-          <h1 className="font-editorial text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--dm-primary)]">
-            Tableros del entorno
-          </h1>
-          <p className="text-sm sm:text-base text-[var(--dm-text-muted)] leading-relaxed">
-            Directorio de exploradores interactivos y observatorios públicos sobre Bolivia con
-            dirección web verificada. Distingue los portales cuyos paquetes de datos ya están
-            federados en este catálogo de los observatorios hermanos del ecosistema abierto.
-          </p>
+
+          <div className="relative w-full md:w-72 shrink-0">
+            <Search
+              className="w-4 h-4 text-[var(--dm-text-muted)] absolute left-3 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={qInput}
+              onChange={(e) => updateSearchQuery(e.target.value)}
+              aria-label="Buscar tableros por nombre, dirección web o institución"
+              placeholder="Buscar tablero o URL..."
+              className="w-full pl-9 pr-8 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-white text-xs sm:text-sm focus:outline-none focus:border-[var(--dm-primary)]"
+            />
+            {qInput && (
+              <button
+                type="button"
+                onClick={() => updateSearchQuery("")}
+                aria-label="Limpiar búsqueda de tableros"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Hairline 3-cell KPI strip */}
-        <div className="pt-4 border-t border-[var(--dm-border)] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--dm-border)]">
-          <div className="py-2 sm:py-0 sm:pr-5">
-            <div className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] tabular-nums">
-              {allDashboards.length}
-            </div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[var(--dm-text-muted)]">
-              Tableros verificados
-            </div>
-          </div>
-          <div className="py-2 sm:py-0 sm:px-5">
-            <div className="font-editorial text-2xl font-semibold text-[var(--dm-interactive)] tabular-nums">
-              {federatedCount}
-            </div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[var(--dm-text-muted)]">
-              Paquete federado + Tablero
-            </div>
-          </div>
-          <div className="py-2 sm:py-0 sm:pl-5">
-            <div className="font-editorial text-2xl font-semibold text-[var(--dm-primary)] tabular-nums">
-              {ecosystemCount}
-            </div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[var(--dm-text-muted)]">
-              Tablero del ecosistema
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Filter & Search Bar */}
-      <div className="editorial-sheet p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por tipo de tablero">
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Filtrar por tipo de tablero"
+        >
           {(
             [
               ["todos", `Todos (${allDashboards.length})`],
@@ -173,10 +168,10 @@ export function TablerosPage({ catalog }: TablerosPageProps) {
                 type="button"
                 aria-pressed={active}
                 onClick={() => updateParam("tipo", val, false)}
-                className={`px-3 py-1.5 rounded-[2px] text-xs font-bold border transition-colors cursor-pointer tabular-nums ${
+                className={`px-3 py-1 rounded-[3px] text-xs font-medium border transition-colors cursor-pointer tabular-nums ${
                   active
                     ? "bg-[var(--dm-primary)] text-white border-[var(--dm-primary)]"
-                    : "bg-[var(--dm-surface-low)] text-[var(--dm-primary)] border-[var(--dm-border)] hover:border-[var(--dm-interactive)] hover:bg-white"
+                    : "bg-white text-[var(--dm-text-muted)] border-[var(--dm-border)] hover:border-[var(--dm-primary)] hover:text-[var(--dm-primary)]"
                 }`}
               >
                 {label}
@@ -184,32 +179,7 @@ export function TablerosPage({ catalog }: TablerosPageProps) {
             );
           })}
         </div>
-
-        <div className="relative flex-1 md:max-w-sm">
-          <Search
-            className="w-4 h-4 text-[var(--dm-text-muted)] absolute left-3 top-1/2 -translate-y-1/2"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={qInput}
-            onChange={(e) => updateSearchQuery(e.target.value)}
-            aria-label="Buscar tableros por nombre, dirección web o institución"
-            placeholder="Buscar por nombre, URL o institución..."
-            className="w-full pl-9 pr-8 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-white text-xs sm:text-sm focus:outline-none focus:border-[var(--dm-interactive)]"
-          />
-          {qInput && (
-            <button
-              type="button"
-              onClick={() => updateSearchQuery("")}
-              aria-label="Limpiar búsqueda de tableros"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[var(--dm-text-muted)] hover:text-[var(--dm-primary)] cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </div>
+      </header>
 
       {filteredDashboards.length === 0 ? (
         <div className="editorial-sheet p-8 text-center space-y-3">
@@ -219,19 +189,20 @@ export function TablerosPage({ catalog }: TablerosPageProps) {
           <button
             type="button"
             onClick={resetFilters}
-            className="px-3.5 py-2 rounded-[3px] bg-[var(--dm-interactive)] hover:bg-[var(--dm-interactive-hover)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-[3px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Limpiar filtros</span>
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredDashboards.map((dash) => (
             <DashboardCard
               key={dash.id}
               item={dash}
               knownBundleSlugs={knownBundleSlugs}
+              gallery
             />
           ))}
         </div>

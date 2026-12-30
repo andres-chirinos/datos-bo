@@ -1122,11 +1122,12 @@ describe("F11 — /tableros Environment Dashboards Two-Pass Deduplication & Dash
   });
 });
 
-describe("F12 — /catalogo (0 KB WASM) Default Conceptos, Strict 4 Tabs & Regex-Safe Search", () => {
-  it("opens on Conceptos by default, exposes strictly 4 tabs (no 5th SQL tab), and falls back cleanly on invalid ?tab=sql", () => {
-    expect(parseCatalogoTab(null)).toBe("conceptos");
-    expect(parseCatalogoTab("sql")).toBe("conceptos");
-    expect(parseCatalogoTab("inexistente_999")).toBe("conceptos");
+describe("F12 — /catalogo (0 KB WASM) Default Paquetes, Strict 4 Tabs & Regex-Safe Search", () => {
+  it("opens on Paquetes by default, exposes strictly 4 tabs (no 5th SQL tab), and falls back cleanly on invalid ?tab=sql", () => {
+    expect(parseCatalogoTab(null)).toBe("paquetes");
+    expect(parseCatalogoTab("sql")).toBe("paquetes");
+    expect(parseCatalogoTab("inexistente_999")).toBe("paquetes");
+    expect(parseCatalogoTab("conceptos")).toBe("conceptos");
     expect(parseCatalogoTab("paquetes")).toBe("paquetes");
     expect(parseCatalogoTab("variables")).toBe("variables");
     expect(parseCatalogoTab("cruces")).toBe("cruces");
@@ -1141,8 +1142,8 @@ describe("F12 — /catalogo (0 KB WASM) Default Conceptos, Strict 4 Tabs & Regex
     const tabs = Array.from(container.querySelectorAll('[role="tablist"] [role="tab"]'));
     expect(tabs.length).toBe(4);
     expect(tabs.map((t) => t.textContent?.replace(/\d+/g, "").trim())).toEqual([
-      "Conceptos",
       "Paquetes",
+      "Conceptos",
       "Variables",
       "Mapa de cruces",
     ]);
@@ -1158,7 +1159,7 @@ describe("F12 — /catalogo (0 KB WASM) Default Conceptos, Strict 4 Tabs & Regex
     const { catalog, searchEngine } = buildTestFixtures();
     const container = mountElement(
       <MemoryRouter
-        initialEntries={[`/catalogo?q=${encodeURIComponent("[([*+?^${}()|\\")}`]}
+        initialEntries={[`/catalogo?tab=conceptos&q=${encodeURIComponent("[([*+?^${}()|\\")}`]}
       >
         <CatalogoPage catalog={catalog} searchEngine={searchEngine} />
       </MemoryRouter>
@@ -1919,7 +1920,7 @@ describe("F13 — Omnibox ⌘K (<dialog closedby='any'>), Shared Entities & FORC
 
       // 1. /catalogo faceted search DOM integration (T4-J03 Step 1 exact path)
       const catContainer = await mountElementAsync(
-        <MemoryRouter initialEntries={["/catalogo"]}>
+        <MemoryRouter initialEntries={["/catalogo?tab=conceptos"]}>
           <CatalogoPage catalog={extendedCatalog} searchEngine={extendedEngine} />
         </MemoryRouter>
       );
