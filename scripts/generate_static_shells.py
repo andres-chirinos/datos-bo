@@ -453,7 +453,7 @@ def generate_static_shells(
     }
     _write_route_shell(
         "/",
-        title=f"{site_title} — Portal Institucional de Datos Abiertos, Gráficas y Conceptos",
+        title=site_title,
         description=root_desc,
         jsonld=root_jsonld,
     )
@@ -462,37 +462,37 @@ def generate_static_shells(
         (
             "/graficas",
             "CollectionPage",
-            f"Gráficas Precalculadas e Indicadores de Bolivia | {site_title}",
+            f"Gráficas | {site_title}",
             "Galería interactiva de gráficas precalculadas, series históricas, mapas departamentales y municipales y descargas abiertas de Bolivia.",
         ),
         (
             "/tableros",
             "CollectionPage",
-            f"Tableros del Entorno y Observatorios Públicos | {site_title}",
+            f"Tableros | {site_title}",
             "Directorio verificado de tableros web y observatorios cívicos de datos abiertos del ecosistema boliviano con enlaces públicos directos.",
         ),
         (
             "/catalogo",
             "CollectionPage",
-            f"Catálogo de Conceptos, Paquetes, Variables y Cruces | {site_title}",
+            f"Catálogo | {site_title}",
             "Buscador facetado de conceptos, paquetes de datos, variables estadísticas y mapa de cruces territoriales e institucionales de Bolivia.",
         ),
         (
             "/acerca",
             "AboutPage",
-            f"Acerca del Portal Institucional y Colaboraciones | {site_title}",
+            f"Acerca | {site_title}",
             "Misión institucional, instituciones públicas fuente, apoyo académico DataUMSA, estándares de verificación y conexión para investigación.",
         ),
         (
             "/laboratorio",
             "WebPage",
-            f"Laboratorio de Consultas y Cruces Tabulares | {site_title}",
+            f"Laboratorio SQL | {site_title}",
             "Entorno interactivo bajo demanda para cruzar conjuntos de datos públicos y ejecutar consultas analíticas reproducibles en el navegador.",
         ),
         (
             "/documentacion",
             "WebPage",
-            f"Documentación Técnica, Librería Python y Conexión IA | {site_title}",
+            f"Documentación | {site_title}",
             "Guía de integración programática con la librería Python datos-bo, interfaz de línea de comandos y protocolo de contexto para asistentes.",
         ),
     ]
@@ -603,7 +603,7 @@ def generate_static_shells(
 
         _write_route_shell(
             b_route,
-            title=f"{b_title} — Paquete de Datos ({slug}) | {site_title}",
+            title=f"{b_title} | {site_title}",
             description=b_desc,
             jsonld=b_ld,
         )
