@@ -258,6 +258,31 @@ export async function assertZeroLayer1Jargon(
   contextLabel: string,
   options?: Layer1ScanOptions
 ): Promise<void> {
+  await page
+    .waitForFunction(
+      () => {
+        if (/Stub Unimplemented/i.test(document.title)) return true;
+        if (document.querySelector('[data-route-loading="true"]')) return false;
+        const h1 = document.querySelector('h1');
+        if (!h1 || !(h1.textContent || '').trim()) return false;
+        const headerCandidates = Array.from(
+          document.querySelectorAll('header, [role="banner"], header > div')
+        );
+        return headerCandidates.some((h) => {
+          const cs = window.getComputedStyle(h);
+          const bg = cs.backgroundColor;
+          const border = cs.borderBottomColor;
+          return (
+            bg === 'rgb(255, 255, 255)' ||
+            bg.startsWith('rgba(255, 255, 255,') ||
+            border === 'rgb(226, 230, 234)'
+          );
+        });
+      },
+      { timeout: 10_000 }
+    )
+    .catch(() => undefined);
+
   const result = await scanVisibleLayer1Jargon(page, options);
   expect(
     result.hasInstitutionalHeader,

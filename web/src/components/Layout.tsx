@@ -23,6 +23,7 @@ import {
   toggleColorScheme,
   type ResolvedColorScheme,
 } from "../lib/theme";
+import { registerWebMcpTools } from "../lib/webmcp";
 import { AiQuickConnectBar } from "./AiQuickConnectBar";
 import { CommandPaletteModal } from "./CommandPaletteModal";
 import { mergeEnvironmentDashboards } from "./DashboardCard";
@@ -269,6 +270,11 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
   useEffect(() => {
     const mergedDashboards = mergeEnvironmentDashboards(catalog.config, catalog.bundles);
     searchEngine.setEnvironmentDashboards(mergedDashboards);
+  }, [catalog, searchEngine]);
+
+  // Register browser WebMCP tools on navigator.modelContext when supported (graceful no-op otherwise)
+  useEffect(() => {
+    return registerWebMcpTools(catalog, searchEngine);
   }, [catalog, searchEngine]);
 
   const scheduleThrottledHydrationTick = useCallback(() => {

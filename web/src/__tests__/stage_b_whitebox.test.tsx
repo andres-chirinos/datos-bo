@@ -438,8 +438,16 @@ describe("M5-P2 White-Box Seam 1 — SPA Canonical, Document Title & Scroll Rest
       await act(async () => {
         navFn!("/paquetes/ine-dpa/municipios/020101");
         await Promise.resolve();
-        await new Promise((r) => setTimeout(r, 25));
       });
+      const deadline = Date.now() + 3000;
+      while (
+        !document.title.includes("Nuestra Señora de La Paz (020101)") &&
+        Date.now() < deadline
+      ) {
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 20));
+        });
+      }
       expect(
         document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")
       ).toBe(

@@ -28,9 +28,6 @@ export function normalizeDashboardUrl(raw: string | null | undefined): string | 
     if (hostLower === "andreschirinos.com") {
       parsed.hostname = "www.andreschirinos.com";
     }
-    if (/^\/datos-bo-stats(\/|$)/i.test(parsed.pathname)) {
-      return null;
-    }
     return parsed.toString();
   } catch {
     return null;
@@ -80,7 +77,7 @@ function formatShortRepoSlug(repoUrl: string): string {
 /**
  * Two-pass URL-keyed deduplicating merger of `portal.config.json` `environment_dashboards[]`
  * and `bundle_summaries.ndjson` `dashboard_url`:
- * - Strictly excludes UI-less `datos-bo-stats`.
+ * - Includes `datos-bo-stats` alongside all federated and ecosystem dashboards.
  * - Preserves curated `"Tablero del ecosistema"` vs `"Paquete federado + Tablero"` badges
  *   even when a local thematic bundle references the same live observatory URL.
  * - Normalizes `andreschirinos.com` -> `www.andreschirinos.com` and strips `.git` from repo links.
@@ -91,20 +88,14 @@ export function mergeEnvironmentDashboards(
   bundles: readonly BundleSummaryRow[]
 ): EnvironmentDashboardEntry[] {
   const knownBundleSlugs = new Set(
-    bundles
-      .map((b) => b.bundle_slug)
-      .filter((s) => Boolean(s) && s !== "datos-bo-stats")
+    bundles.map((b) => b.bundle_slug).filter((s) => Boolean(s))
   );
   const byDedupKey = new Map<string, EnvironmentDashboardEntry>();
   const ordered: EnvironmentDashboardEntry[] = [];
 
   // Pass 1: Curated `environment_dashboards[]` from `portal.config.json`
   for (const item of config.environment_dashboards || []) {
-    if (
-      !item ||
-      item.id === "datos-bo-stats" ||
-      item.bundle_slug === "datos-bo-stats"
-    ) {
+    if (!item) {
       continue;
     }
     const normUrl = normalizeDashboardUrl(item.dashboard_url);
@@ -143,7 +134,7 @@ export function mergeEnvironmentDashboards(
   });
 
   for (const b of sortedBundles) {
-    if (!b.dashboard_url || b.bundle_slug === "datos-bo-stats") continue;
+    if (!b.dashboard_url) continue;
     const normUrl = normalizeDashboardUrl(b.dashboard_url);
     if (!normUrl) continue;
     const key = dashboardDedupKey(normUrl);

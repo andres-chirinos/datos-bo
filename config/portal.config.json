@@ -146,6 +146,18 @@
       "preview_image": "dashboards/anh-dispatch-reports.webp"
     },
     {
+      "id": "datos-bo-stats",
+      "title": "Estadísticas y Adopción del Ecosistema Datos Bolivia",
+      "description": "Tablero público de descargas PyPI, tráfico GitHub, citas Zenodo DOI, ranking interactivo de repositorios y salud técnica del ecosistema abierto.",
+      "dashboard_url": "https://www.andreschirinos.com/datos-bo-stats/",
+      "repo_url": "https://github.com/andres-chirinos/datos-bo-stats",
+      "bundle_slug": "datos-bo-stats",
+      "kind": "federated_odkn",
+      "institution": "Portal Datos Bolivia · Comunidad",
+      "coverage": "Ecosistema completo · 31 repositorios monitoreados",
+      "preview_image": "dashboards/datos-bo-stats.webp"
+    },
+    {
       "id": "portales-mp",
       "title": "Observatorio de Denuncias del Ministerio Público",
       "description": "Explorador editorial de carga fiscal, denuncias penales y distribución territorial en las nueve fiscalías departamentales de Bolivia.",

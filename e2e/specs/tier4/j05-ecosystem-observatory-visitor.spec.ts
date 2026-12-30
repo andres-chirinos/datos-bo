@@ -43,13 +43,13 @@ test.describe('Tier 4 — End-User Journey J05: Ecosystem Observatory Visitor (/
     await copyBtn.click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^https?:\/\//i);
 
-    // 4. Verify UI-less datos-bo-stats exclusion from live dashboard launches
+    // 4. Verify datos-bo-stats public dashboard is included in live dashboard launches
     const launchHrefs = await page
       .locator('main a[target="_blank"][href^="http"]')
       .evaluateAll((els) => els.map((a) => a.getAttribute('href') || ''));
     expect(
       launchHrefs.some((h) => /datos-bo-stats/i.test(h) && !/github\.com/i.test(h))
-    ).toBe(false);
+    ).toBe(true);
 
     // 5. Deep-link from federated dashboard card to /paquetes/obscd
     const obscdLink = page.locator('main a[href$="/paquetes/obscd"]').first();

@@ -7,7 +7,7 @@ import {
 import { fetchApp, gotoApp } from '../../helpers/routes';
 import { WasmAndNetworkGuard } from '../../helpers/wasm-guard';
 
-test.describe('Tier 2 — RF-08 Edge & Negative: Zero Iframes, datos-bo-stats UI-Less Exclusion, Ecosystem Null Safety & Mobile Long-URL Wrapping', () => {
+test.describe('Tier 2 — RF-08 Edge & Negative: Zero Iframes, datos-bo-stats Public Dashboard, Ecosystem Null Safety & Mobile Long-URL Wrapping', () => {
   test('T2-RF08-01: Zero <iframe> elements across /tableros, /, and /paquetes/obscd', async ({
     page,
     baseURL,
@@ -21,7 +21,7 @@ test.describe('Tier 2 — RF-08 Edge & Negative: Zero Iframes, datos-bo-stats UI
     guard.assertCleanEditorialSurface('T2-RF08-01');
   });
 
-  test('T2-RF08-02: UI-less repository datos-bo-stats is excluded from /tableros live dashboard cards while remaining valid at /paquetes/datos-bo-stats', async ({
+  test('T2-RF08-02: datos-bo-stats appears in /tableros live dashboard cards and renders interactive metrics blocks at /paquetes/datos-bo-stats', async ({
     page,
     baseURL,
   }) => {
@@ -35,12 +35,15 @@ test.describe('Tier 2 — RF-08 Edge & Negative: Zero Iframes, datos-bo-stats UI
     expect(launchHrefs.length).toBeGreaterThanOrEqual(3);
     expect(
       launchHrefs.some((h) => /datos-bo-stats/i.test(h) && !/github\.com/i.test(h)),
-      'UI-less datos-bo-stats Pages URL must not appear as a live dashboard in /tableros'
-    ).toBe(false);
+      'datos-bo-stats public Pages URL must appear as a live dashboard in /tableros'
+    ).toBe(true);
 
     await gotoApp(page, '/paquetes/datos-bo-stats', { baseURL });
     await assertInstitutionalPortalShell(page, 'T2-RF08-02:bundle');
     await expect(page.locator('main h1').first()).toBeVisible();
+    await expect(page.locator('main')).toContainText(/Evoluci[oó]n temporal/i);
+    await expect(page.locator('main')).toContainText(/Ranking interactivo/i);
+    await expect(page.locator('main')).toContainText(/Salud del ecosistema/i);
     guard.assertCleanEditorialSurface('T2-RF08-02');
   });
 

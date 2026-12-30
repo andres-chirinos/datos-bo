@@ -174,7 +174,7 @@ test.describe('Tier 5 — White-Box Seam 5: Strict 0-KB WASM/Analytical Chunk Bo
 
     expect(tablerosAudit.cardCount).toBeGreaterThanOrEqual(18);
     expect(tablerosAudit.iframeCount).toBe(0);
-    expect(tablerosAudit.hasDatosBoStats).toBe(false);
+    expect(tablerosAudit.hasDatosBoStats).toBe(true);
     expect(tablerosAudit.badNullBundleHrefs).toEqual([]);
     expect(tablerosAudit.bareNonWwwHrefs).toEqual([]);
 

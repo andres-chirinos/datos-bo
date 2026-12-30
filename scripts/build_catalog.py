@@ -2828,14 +2828,56 @@ def precompute_join_graph(
     }
 
 
+def build_robots_txt(catalog_url: str) -> str:
+    """Build explicit robots.txt welcoming search, academic, and AI crawlers with Content-Signal."""
+    base_url = normalize_catalog_url(catalog_url)
+    lines = [
+        "# Datos Bolivia — Open Public Data Portal",
+        f"# llms.txt: {base_url}/llms.txt",
+        f"# agent-skills: {base_url}/.well-known/agent-skills.json",
+        "",
+        "User-agent: *",
+        "Allow: /",
+        "Content-Signal: ai-train=yes, search=yes, ai-input=yes",
+        "",
+    ]
+    for bot in (
+        "GPTBot",
+        "OAI-SearchBot",
+        "ClaudeBot",
+        "PerplexityBot",
+        "Google-Extended",
+        "CCBot",
+        "Applebot-Extended",
+    ):
+        lines.extend(
+            [
+                f"User-agent: {bot}",
+                "Allow: /",
+                "",
+            ]
+        )
+    lines.append(f"Sitemap: {base_url}/sitemap_index.xml")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _truncate_text(text: str, max_len: int = 140) -> str:
+    clean = " ".join(str(text or "").split()).strip()
+    if len(clean) <= max_len:
+        return clean
+    cut = clean[: max_len - 1].rsplit(" ", 1)[0].rstrip(".,;:- ")
+    return f"{cut}…" if cut else clean[: max_len - 1] + "…"
+
+
 def rewrite_llms_txt(
     export_dir: Path,
     public_dir: Path,
     portal_config: dict[str, Any],
 ) -> None:
-    """Regenerate llms.txt and llms-full.txt with absolute URLs, governance filtering, and SHA-256 parity."""
+    """Regenerate compact hierarchical llms.txt (< 20 KB) and full llms-full.txt with SHA-256 parity."""
     base_url = normalize_catalog_url(str(portal_config.get("catalog_url") or DEFAULT_CATALOG_URL))
-    site_title = str(portal_config.get("site_title") or "Datos Bolivia — Catálogo ODKN").strip()
+    site_title = scrub_layer1_text_es(str(portal_config.get("site_title") or "Datos Bolivia")).strip() or "Datos Bolivia"
     mcp_url_raw = str(portal_config.get("mcp_url") or "").strip()
     mcp_url = mcp_url_raw if _is_safe_https_url(mcp_url_raw) else ""
 
@@ -2868,61 +2910,99 @@ def rewrite_llms_txt(
             )
         return dict(doc_pack_cache[pack_path].get("items", {}).get(str(node["node_key"]), {}))
 
-    header_lines = [
+    short_lines = [
         f"# {site_title}",
         "",
-        "> Catálogo estático Open Data Knowledge Network (ODKN) de datos públicos de Bolivia.",
+        "> Portal abierto de datos públicos, estadísticas verificadas, gráficas precalculadas y documentación estructurada de Bolivia.",
+        "",
+        "## Secciones Principales (Espejos Markdown)",
+        "",
+        f"- [Inicio]({base_url}/index.md): Resumen ejecutivo y acceso directo al portal.",
+        f"- [Catálogo]({base_url}/catalogo.md): Buscador facetado de paquetes, conjuntos de datos, variables y conceptos.",
+        f"- [Gráficas]({base_url}/graficas.md): Galería de series históricas y mapas departamentales y municipales.",
+        f"- [Tableros]({base_url}/tableros.md): Directorio de tableros web y observatorios cívicos de Bolivia.",
+        f"- [Acerca]({base_url}/acerca.md): Misión institucional, fuentes públicas y estándares de verificación.",
+        f"- [Documentación]({base_url}/documentacion.md): Guía de integración con Python, CLI y protocolo MCP.",
+        "",
+        "## Descubrimiento e Interfaces para Agentes",
+        "",
+        f"- [Capacidades para Agentes (`/.well-known/agent-skills.json`)]({base_url}/.well-known/agent-skills.json)",
+        f"- [Manifiesto de Federación (`/.well-known/odkn.json`)]({base_url}/.well-known/odkn.json)",
+        f"- [API Estática — Índice (`/api/index.json`)]({base_url}/api/index.json)",
+        f"- [API Estática — Paquetes (`/api/bundles.json`)]({base_url}/api/bundles.json)",
+        f"- [API Estática — Estadísticas (`/api/stats.json`)]({base_url}/api/stats.json)",
+        f"- [Manifiesto del Catálogo (`catalog_manifest.json`)]({base_url}/catalog_manifest.json)",
+        f"- [Grafo de Cruces Semánticos (`join_graph.json`)]({base_url}/join_graph.json)",
+        f"- [Índice de Mapas del Sitio (`sitemap_index.xml`)]({base_url}/sitemap_index.xml)",
+        f"- [Contexto Completo para Ingestión Masiva (`llms-full.txt`)]({base_url}/llms-full.txt)",
+    ]
+    if mcp_url:
+        short_lines.append(f"- [Servidor MCP Remoto (Streamable HTTP)]({mcp_url})")
+    short_lines.extend(
+        [
+            "",
+            f"## Paquetes de Datos ({len(allowed_bundles)})",
+            "",
+        ]
+    )
+
+    full_header_lines = [
+        f"# {site_title}",
+        "",
+        "> Catálogo estático abierto de datos públicos, documentación y esquemas verificados de Bolivia.",
         "",
         "## Artefactos e Índices Públicos",
         "",
+        f"- [Índice Compacto (`llms.txt`)]({base_url}/llms.txt)",
+        f"- [Capacidades para Agentes (`/.well-known/agent-skills.json`)]({base_url}/.well-known/agent-skills.json)",
+        f"- [Manifiesto de Federación (`/.well-known/odkn.json`)]({base_url}/.well-known/odkn.json)",
+        f"- [API Estática (`api/index.json`)]({base_url}/api/index.json)",
         f"- [Manifiesto del Catálogo (`catalog_manifest.json`)]({base_url}/catalog_manifest.json)",
         f"- [Nodos y Conceptos (`tables/catalog_nodes.ndjson`)]({base_url}/tables/catalog_nodes.ndjson)",
         f"- [Variables Transversales (`tables/catalog_variables.ndjson`)]({base_url}/tables/catalog_variables.ndjson)",
-        f"- [Resumen de Bundles (`tables/bundle_summaries.ndjson`)]({base_url}/tables/bundle_summaries.ndjson)",
+        f"- [Resumen de Paquetes (`tables/bundle_summaries.ndjson`)]({base_url}/tables/bundle_summaries.ndjson)",
         f"- [Grafo de Cruces Semánticos (`join_graph.json`)]({base_url}/join_graph.json)",
         f"- [Métricas Precalculadas de Vistas (`view_previews.json`)]({base_url}/view_previews.json)",
         f"- [Índice de Atribuciones y Calidad (`attributions_index.json`)]({base_url}/attributions_index.json)",
-        f"- [Contexto Completo para LLMs (`llms-full.txt`)]({base_url}/llms-full.txt)",
     ]
     if mcp_url:
-        header_lines.append(f"- [Servidor MCP Remoto (Streamable HTTP)]({mcp_url})")
-    header_lines.append("")
+        full_header_lines.append(f"- [Servidor MCP Remoto (Streamable HTTP)]({mcp_url})")
+    full_header_lines.append("")
 
-    short_lines = list(header_lines)
-    full_lines = list(header_lines)
+    full_lines = list(full_header_lines)
 
     for b in sorted(allowed_bundles, key=lambda x: str(x.get("bundle_slug") or "")):
         slug = str(b["bundle_slug"])
-        b_title = str(b.get("title") or slug)
-        b_desc = str(b.get("description") or "").strip()
-        bundle_url = f"{base_url}/paquetes/{urllib.parse.quote(slug, safe='')}"
-        short_lines.append(f"## {b_title} (`{slug}`)")
-        if b_desc:
-            short_lines.append(f"> {b_desc}")
-        short_lines.append(f"- [Explorar paquete en el portal]({bundle_url})")
-
-        full_lines.append(f"## {b_title} (`{slug}`)")
-        if b_desc:
-            full_lines.append(f"> {b_desc}")
-        full_lines.append(f"- [Explorar paquete en el portal]({bundle_url})")
-        full_lines.append("")
+        enc_slug = urllib.parse.quote(slug, safe="")
+        b_title = scrub_layer1_text_es(str(b.get("title") or slug)).strip() or slug
+        b_desc = scrub_layer1_text_es(str(b.get("description") or "")).strip()
+        bundle_url = f"{base_url}/paquetes/{enc_slug}"
+        bundle_md_url = f"{base_url}/paquetes/{enc_slug}.md"
 
         b_nodes = [
             n
             for n in nodes_by_bundle.get(slug, [])
             if is_node_mcp_allowed(n) and str(n.get("bundle_slug") or "") in allowed_bundle_slugs
         ]
+        short_desc = _truncate_text(b_desc, 130)
+        desc_suffix = f": {short_desc}" if short_desc else ""
+        short_lines.append(f"- [{b_title}]({bundle_md_url}) (`{slug}`, {len(b_nodes)} recursos){desc_suffix}")
+
+        full_lines.append(f"## {b_title} (`{slug}`)")
+        if b_desc:
+            full_lines.append(f"> {b_desc}")
+        full_lines.append(f"- [Explorar paquete en el portal]({bundle_url}) · [Espejo Markdown]({bundle_md_url})")
+        full_lines.append("")
+
         for n in sorted(b_nodes, key=lambda x: str(x.get("node_key") or "")):
             nk = str(n["node_key"])
             title = str(n.get("title") or nk)
             okf_type = str(n.get("okf_type") or "Concept")
             summary = str(n.get("summary") or "").strip()
             concept_url = f"{base_url}{canonical_node_route_path(n)}"
-            suffix = f": {summary}" if summary else ""
-            short_lines.append(f"- [{title}]({concept_url}) (`{okf_type}`, `{nk}`){suffix}")
 
             full_lines.append(f"### {title} (`{nk}`)")
-            full_lines.append(f"- Tipo: `{okf_type}` · URL: {concept_url}")
+            full_lines.append(f"- Tipo: `{okf_type}` · URL: {concept_url} · Markdown: {concept_url}.md")
             if summary:
                 full_lines.append(f"- Resumen: {summary}")
             doc = _get_doc(n)
@@ -2935,7 +3015,6 @@ def rewrite_llms_txt(
                 full_lines.append("")
                 full_lines.append(schema_md)
             full_lines.append("")
-        short_lines.append("")
 
     llms_bytes = ("\n".join(short_lines).rstrip() + "\n").encode("utf-8")
     llms_full_bytes = ("\n".join(full_lines).rstrip() + "\n").encode("utf-8")
@@ -2957,6 +3036,269 @@ def rewrite_llms_txt(
         )
 
 
+def generate_agent_discovery_artifacts(
+    export_dir: Path,
+    public_dir: Path,
+    portal_config: dict[str, Any],
+    *,
+    attributions_index: dict[str, Any] | None = None,
+    clock: str | None = None,
+) -> dict[str, Any]:
+    """Generate /.well-known/agent-skills.json, static /api/*.json endpoints, and robots.txt."""
+    base_url = normalize_catalog_url(str(portal_config.get("catalog_url") or DEFAULT_CATALOG_URL))
+    site_title = scrub_layer1_text_es(str(portal_config.get("site_title") or "Datos Bolivia")).strip() or "Datos Bolivia"
+    site_subtitle = scrub_layer1_text_es(
+        str(
+            portal_config.get("site_subtitle")
+            or "Portal abierto de datos públicos, estadísticas verificadas y documentación estructurada de Bolivia."
+        )
+    )
+    mcp_url_raw = str(portal_config.get("mcp_url") or "").strip()
+    mcp_url = mcp_url_raw if _is_safe_https_url(mcp_url_raw) else None
+
+    manifest_path = public_dir / "catalog_manifest.json"
+    if not manifest_path.is_file():
+        manifest_path = export_dir / "catalog_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+    generated_at = str(clock or manifest.get("generated_at") or "")
+
+    bundles = _read_ndjson(export_dir / "tables" / "bundle_summaries.ndjson")
+    nodes = _read_ndjson(export_dir / "tables" / "catalog_nodes.ndjson")
+    variables = _read_ndjson(export_dir / "tables" / "catalog_variables.ndjson")
+
+    if attributions_index is None:
+        attr_path = public_dir / "attributions_index.json"
+        attributions_index = json.loads(attr_path.read_text(encoding="utf-8")) if attr_path.is_file() else {}
+    attrs_by_bundle = attributions_index.get("by_bundle") if isinstance(attributions_index, dict) else {}
+
+    usage_path = public_dir / "usage_metrics.json"
+    usage_metrics = json.loads(usage_path.read_text(encoding="utf-8")) if usage_path.is_file() else None
+    vq_path = public_dir / "volume_quality_index.json"
+    volume_quality = json.loads(vq_path.read_text(encoding="utf-8")) if vq_path.is_file() else None
+    vq_by_bundle = (volume_quality or {}).get("by_bundle") if isinstance(volume_quality, dict) else {}
+
+    counts_by_type: dict[str, int] = {}
+    nodes_by_bundle: dict[str, list[dict[str, Any]]] = {}
+    for n in nodes:
+        t = str(n.get("okf_type") or "Concept")
+        counts_by_type[t] = counts_by_type.get(t, 0) + 1
+        nodes_by_bundle.setdefault(str(n.get("bundle_slug") or ""), []).append(n)
+
+    # 1. Static /api/ directory
+    api_dir = public_dir / "api"
+    api_dir.mkdir(parents=True, exist_ok=True)
+
+    api_bundles_items: list[dict[str, Any]] = []
+    for b in sorted(bundles, key=lambda x: str(x.get("bundle_slug") or "")):
+        slug = str(b.get("bundle_slug") or "").strip()
+        if not slug:
+            continue
+        enc_slug = urllib.parse.quote(slug, safe="")
+        b_nodes = nodes_by_bundle.get(slug, [])
+        b_type_counts: dict[str, int] = {}
+        for bn in b_nodes:
+            bt = str(bn.get("okf_type") or "Concept")
+            b_type_counts[bt] = b_type_counts.get(bt, 0) + 1
+        b_attrs = [
+            {
+                "name": scrub_layer1_text_es(str(a.get("name") or "")),
+                "role": str(a.get("role") or "publisher"),
+                **({"uri": str(a["uri"])} if a.get("uri") else {}),
+            }
+            for a in (attrs_by_bundle.get(slug) or [])
+            if isinstance(a, dict) and a.get("name")
+        ]
+        b_vq = vq_by_bundle.get(slug) if isinstance(vq_by_bundle, dict) else None
+        api_bundles_items.append(
+            {
+                "bundle_slug": slug,
+                "title": scrub_layer1_text_es(str(b.get("title") or slug)) or slug,
+                "description": scrub_layer1_text_es(str(b.get("description") or "")),
+                "license": str(b.get("license") or "CC-BY-4.0"),
+                "concept_count": int(b.get("concept_count") or len(b_nodes)),
+                "variable_count": int(b.get("variable_count") or 0),
+                "counts_by_type": dict(sorted(b_type_counts.items())),
+                "url": f"{base_url}/paquetes/{enc_slug}",
+                "markdown_url": f"{base_url}/paquetes/{enc_slug}.md",
+                "repo_url": b.get("repo_url") or None,
+                "dashboard_url": b.get("dashboard_url") or None,
+                "attributions": b_attrs,
+                "volume_quality": b_vq,
+            }
+        )
+
+    api_index_payload: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "name": site_title,
+        "description": site_subtitle,
+        "catalog_url": base_url,
+        "generated_at": generated_at,
+        "counts": {
+            "bundles": len(api_bundles_items),
+            "nodes": len(nodes),
+            "views": counts_by_type.get("View", 0),
+            "datasets": counts_by_type.get("Dataset", 0),
+            "variables": len(variables),
+        },
+        "endpoints": {
+            "index": f"{base_url}/api/index.json",
+            "bundles": f"{base_url}/api/bundles.json",
+            "stats": f"{base_url}/api/stats.json",
+            "catalog_manifest": f"{base_url}/catalog_manifest.json",
+            "join_graph": f"{base_url}/join_graph.json",
+            "view_previews": f"{base_url}/view_previews.json",
+            "llms_txt": f"{base_url}/llms.txt",
+            "llms_full_txt": f"{base_url}/llms-full.txt",
+            "odkn_manifest": f"{base_url}/.well-known/odkn.json",
+            "agent_skills": f"{base_url}/.well-known/agent-skills.json",
+            "sitemap_index": f"{base_url}/sitemap_index.xml",
+            **({"mcp_server": mcp_url} if mcp_url else {}),
+        },
+    }
+
+    api_bundles_payload: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "catalog_url": base_url,
+        "generated_at": generated_at,
+        "total": len(api_bundles_items),
+        "bundles": api_bundles_items,
+    }
+
+    api_stats_payload: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "catalog_url": base_url,
+        "generated_at": generated_at,
+        "catalog": {
+            "bundles": len(api_bundles_items),
+            "nodes": len(nodes),
+            "variables": len(variables),
+            "counts_by_type": dict(sorted(counts_by_type.items())),
+        },
+        "usage_metrics": usage_metrics.get("summary") if isinstance(usage_metrics, dict) else None,
+        "usage_snapshot_date": usage_metrics.get("snapshot_date") if isinstance(usage_metrics, dict) else None,
+        "volume_quality": volume_quality.get("totals") if isinstance(volume_quality, dict) else None,
+    }
+
+    (api_dir / "index.json").write_text(
+        json.dumps(api_index_payload, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    (api_dir / "bundles.json").write_text(
+        json.dumps(api_bundles_payload, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    (api_dir / "stats.json").write_text(
+        json.dumps(api_stats_payload, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+    # 2. /.well-known/agent-skills.json
+    well_known_dir = public_dir / ".well-known"
+    well_known_dir.mkdir(parents=True, exist_ok=True)
+    agent_skills_payload: dict[str, Any] = {
+        "schema_version": "1.0.0",
+        "name": site_title,
+        "description": site_subtitle,
+        "catalog_url": base_url,
+        "generated_at": generated_at,
+        "content_signal": {
+            "ai_train": True,
+            "search": True,
+            "ai_input": True,
+        },
+        "discovery": {
+            "llms_txt": f"{base_url}/llms.txt",
+            "llms_full_txt": f"{base_url}/llms-full.txt",
+            "odkn_manifest": f"{base_url}/.well-known/odkn.json",
+            "catalog_manifest": f"{base_url}/catalog_manifest.json",
+            "sitemap_index": f"{base_url}/sitemap_index.xml",
+            "robots_txt": f"{base_url}/robots.txt",
+            **({"mcp_server": mcp_url} if mcp_url else {}),
+        },
+        "markdown_mirrors": {
+            "enabled": True,
+            "media_type": "text/markdown",
+            "link_relation": "alternate",
+            "routes": {
+                "home": f"{base_url}/index.md",
+                "sections": [
+                    f"{base_url}/catalogo.md",
+                    f"{base_url}/graficas.md",
+                    f"{base_url}/tableros.md",
+                    f"{base_url}/acerca.md",
+                    f"{base_url}/documentacion.md",
+                ],
+                "bundle_template": f"{base_url}/paquetes/{{slug}}.md",
+                "concept_template": f"{base_url}/paquetes/{{slug}}/{{path}}.md",
+            },
+        },
+        "api_endpoints": {
+            "index": f"{base_url}/api/index.json",
+            "bundles": f"{base_url}/api/bundles.json",
+            "stats": f"{base_url}/api/stats.json",
+        },
+        "webmcp": {
+            "api": "navigator.modelContext",
+            "tools": [
+                {
+                    "name": "search_catalog",
+                    "description": "Search packages, datasets, charts, variables, and concepts in Datos Bolivia.",
+                    "parameters": ["query", "type", "limit"],
+                },
+                {
+                    "name": "list_bundles",
+                    "description": "List public data packages filtered by domain keyword or minimum quality score.",
+                    "parameters": ["domain", "min_quality", "limit"],
+                },
+                {
+                    "name": "get_bundle_summary",
+                    "description": "Retrieve detailed structured summary and sample resources for a package slug.",
+                    "parameters": ["slug"],
+                },
+                {
+                    "name": "get_usage_stats",
+                    "description": "Retrieve aggregate catalog counts, quality coverage, and adoption statistics.",
+                    "parameters": [],
+                },
+            ],
+        },
+        "skills": [
+            {
+                "id": "catalog-search",
+                "name": "Búsqueda en el catálogo público de Bolivia",
+                "description": "Consultar paquetes, conjuntos de datos, gráficas y conceptos mediante la API estática o WebMCP.",
+                "entrypoint": f"{base_url}/api/bundles.json",
+            },
+            {
+                "id": "markdown-navigation",
+                "name": "Navegación Markdown sin HTML",
+                "description": "Leer espejos Markdown limpios de cada sección, paquete y concepto a través de llms.txt o enlaces rel=alternate.",
+                "entrypoint": f"{base_url}/llms.txt",
+            },
+            {
+                "id": "catalog-statistics",
+                "name": "Métricas y cobertura del catálogo",
+                "description": "Consultar totales de paquetes, recursos por tipo, cobertura verificada y estadísticas de uso.",
+                "entrypoint": f"{base_url}/api/stats.json",
+            },
+        ],
+    }
+    (well_known_dir / "agent-skills.json").write_text(
+        json.dumps(agent_skills_payload, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+    # 3. robots.txt
+    (public_dir / "robots.txt").write_text(build_robots_txt(base_url), encoding="utf-8")
+
+    return {
+        "bundles": len(api_bundles_items),
+        "nodes": len(nodes),
+        "agent_skills": str(well_known_dir / "agent-skills.json"),
+        "api_dir": str(api_dir),
+    }
+
+
 def publish_to_public(
     export_dir: Path,
     public_dir: Path,
@@ -2971,6 +3313,8 @@ def publish_to_public(
     for rel in (
         ".nojekyll",
         ".well-known",
+        "api",
+        "robots.txt",
         "catalog_manifest.json",
         "catalog.jsonld",
         "llms.txt",
@@ -3054,6 +3398,13 @@ def publish_to_public(
         else (json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.is_file() else {})
     )
     rewrite_llms_txt(export_dir, public_dir, resolved_cfg)
+    generate_agent_discovery_artifacts(
+        export_dir,
+        public_dir,
+        resolved_cfg,
+        attributions_index=attributions_index,
+        clock=federation_status.get("generated_at"),
+    )
     (public_dir / ".nojekyll").write_text("", encoding="utf-8")
 
 

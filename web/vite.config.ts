@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -10,11 +10,57 @@ const HEAVY_LAZY_CHUNKS = [
   "laboratorio",
   "explorador",
   "knowledgegraph",
+  "markdown",
 ];
+
+const PRIMARY_FONT_PRELOAD_MATCHERS = [
+  "lato-latin-400-normal",
+  "lato-latin-700-normal",
+];
+
+function preloadPrimaryFontsPlugin(): Plugin {
+  let resolvedBase = "/";
+  return {
+    name: "preload-primary-fonts",
+    configResolved(config) {
+      resolvedBase = config.base.endsWith("/") ? config.base : `${config.base}/`;
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        if (!ctx.bundle) return html;
+        const tags: Array<{
+          tag: string;
+          attrs: Record<string, string | boolean>;
+          injectTo: "head";
+        }> = [];
+        for (const fileName of Object.keys(ctx.bundle)) {
+          if (
+            fileName.endsWith(".woff2") &&
+            PRIMARY_FONT_PRELOAD_MATCHERS.some((prefix) => fileName.includes(prefix))
+          ) {
+            tags.push({
+              tag: "link",
+              attrs: {
+                rel: "preload",
+                href: `${resolvedBase}${fileName.replace(/^\/+/, "")}`,
+                as: "font",
+                type: "font/woff2",
+                crossorigin: "",
+              },
+              injectTo: "head",
+            });
+          }
+        }
+        return tags;
+      },
+    },
+  };
+}
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || "/",
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), preloadPrimaryFontsPlugin()],
   optimizeDeps: {
     exclude: ["@duckdb/duckdb-wasm"],
   },
@@ -43,6 +89,13 @@ export default defineConfig({
             return "vendor-core";
           }
           if (
+            /[\\/]node_modules[\\/](react-markdown|remark-[a-z0-9-]+|rehype-[a-z0-9-]+|micromark[a-z0-9-]*|mdast-[a-z0-9-]+|hast-[a-z0-9-]+|unist-[a-z0-9-]+|unified|vfile[a-z0-9-]*|property-information|comma-separated-tokens|space-separated-tokens|decode-named-character-reference|character-entities[a-z0-9-]*|ccount|escape-string-regexp|markdown-table|longest-streak|trim-lines|bail|trough|is-plain-obj|devlop|html-url-attributes|estree-[a-z0-9-]+)[\\/]/.test(
+              id
+            )
+          ) {
+            return "lazy-markdown";
+          }
+          if (
             /[\\/]node_modules[\\/](@duckdb[\\/]duckdb-wasm|apache-arrow|flatbuffers)[\\/]/.test(
               id
             )
@@ -58,9 +111,6 @@ export default defineConfig({
           }
           if (!id.endsWith(".css") && /[\\/]node_modules[\\/]leaflet[\\/]/.test(id)) {
             return "lazy-leaflet";
-          }
-          if (/[\\/]src[\\/]pages[\\/]DocumentacionPage\.tsx$/.test(id)) {
-            return "page-docs";
           }
           return undefined;
         },

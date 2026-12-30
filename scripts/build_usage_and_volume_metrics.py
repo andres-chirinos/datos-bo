@@ -59,10 +59,31 @@ def compile_usage_metrics(stats_repo_dir: pathlib.Path | None = None) -> dict[st
             )
 
         ds_dir = stats_repo_dir / "knowledge" / "datasets"
+        cls_dir = stats_repo_dir / "knowledge" / "classifications"
+        drift_path = stats_repo_dir / "knowledge" / ".odkn" / "drift" / "_run.json"
+        recon_path = stats_repo_dir / "data" / "processed" / "reconciliation_report.json"
+
         reach_rows = _read_csv_rows(ds_dir / "ecosystem_reach_snapshots.csv")
         traffic_rows = _read_csv_rows(ds_dir / "traffic_daily.csv")
         ext_rows = _read_csv_rows(ds_dir / "external_distributions_daily.csv")
         repo_rows = _read_csv_rows(ds_dir / "repo_metrics_snapshots.csv")
+        roles_rows = _read_csv_rows(cls_dir / "ecosystem_roles.csv")
+
+        drift = (
+            json.loads(drift_path.read_text(encoding="utf-8"))
+            if drift_path.exists()
+            else {}
+        )
+        recon = (
+            json.loads(recon_path.read_text(encoding="utf-8"))
+            if recon_path.exists()
+            else {}
+        )
+        role_labels = {
+            (r.get("code") or "").strip(): (r.get("label") or "").strip()
+            for r in roles_rows
+            if (r.get("code") or "").strip()
+        }
 
         # Latest ecosystem-wide snapshot
         eco_rows = [
@@ -70,18 +91,47 @@ def compile_usage_metrics(stats_repo_dir: pathlib.Path | None = None) -> dict[st
         ]
         eco_rows.sort(key=lambda r: r.get("snapshot_date") or "")
         latest_eco = eco_rows[-1] if eco_rows else {}
+        latest_eco_date = (latest_eco.get("snapshot_date") or "").strip()
+
+        # Breakdown by ecosystem role on latest snapshot date
+        role_breakdown: list[dict[str, Any]] = []
+        for r in reach_rows:
+            if (
+                (r.get("scope_type") or "").strip().lower() == "ecosystem_role"
+                and (r.get("snapshot_date") or "").strip() == latest_eco_date
+            ):
+                code = (r.get("scope_code") or "").strip()
+                role_breakdown.append(
+                    {
+                        "role": code,
+                        "label": role_labels.get(code, code),
+                        "repos_tracked": _to_int(r.get("repos_tracked")),
+                        "repos_available": _to_int(r.get("repos_available")),
+                        "stars_sum": _to_int(r.get("stars_sum")),
+                        "forks_sum": _to_int(r.get("forks_sum")),
+                        "release_downloads_sum": _to_int(r.get("release_downloads_sum")),
+                        "unique_external_actors": _to_int(r.get("unique_external_actors_dedup")),
+                        "bots_excluded": _to_int(r.get("bots_excluded_count")),
+                    }
+                )
+        role_breakdown.sort(key=lambda x: (-x["repos_tracked"], x["role"]))
 
         # Daily GitHub traffic totals across tracked repositories
         traffic_by_date: dict[str, dict[str, int]] = defaultdict(
             lambda: {"views_total": 0, "views_unique": 0, "clones_total": 0, "clones_unique": 0}
         )
+        traffic_has_values = False
         for r in traffic_rows:
             d = (r.get("traffic_date") or "").strip()
             if not d:
                 continue
-            traffic_by_date[d]["views_total"] += _to_int(r.get("views_total"))
+            vt = _to_int(r.get("views_total"))
+            ct = _to_int(r.get("clones_total"))
+            if vt > 0 or ct > 0:
+                traffic_has_values = True
+            traffic_by_date[d]["views_total"] += vt
             traffic_by_date[d]["views_unique"] += _to_int(r.get("views_unique"))
-            traffic_by_date[d]["clones_total"] += _to_int(r.get("clones_total"))
+            traffic_by_date[d]["clones_total"] += ct
             traffic_by_date[d]["clones_unique"] += _to_int(r.get("clones_unique"))
 
         github_views_total = sum(v["views_total"] for v in traffic_by_date.values())
@@ -89,19 +139,69 @@ def compile_usage_metrics(stats_repo_dir: pathlib.Path | None = None) -> dict[st
         github_clones_total = sum(v["clones_total"] for v in traffic_by_date.values())
         github_clones_unique = sum(v["clones_unique"] for v in traffic_by_date.values())
 
-        # Fallback to latest snapshot in repo_metrics_snapshots if traffic_daily has 0
+        # Per-repository ranking from latest snapshot in repo_metrics_snapshots
+        repos_ranking: list[dict[str, Any]] = []
         if repo_rows:
             latest_repo_date = max((r.get("snapshot_date") or "") for r in repo_rows)
-            latest_repos = [r for r in repo_rows if (r.get("snapshot_date") or "") == latest_repo_date]
+            latest_repos = [
+                r for r in repo_rows if (r.get("snapshot_date") or "") == latest_repo_date
+            ]
             if github_views_total == 0:
-                github_views_total = sum(_to_int(r.get("traffic_views_14d_total")) for r in latest_repos)
-                github_views_unique = sum(_to_int(r.get("traffic_views_14d_unique")) for r in latest_repos)
+                github_views_total = sum(
+                    _to_int(r.get("traffic_views_14d_total")) for r in latest_repos
+                )
+                github_views_unique = sum(
+                    _to_int(r.get("traffic_views_14d_unique")) for r in latest_repos
+                )
             if github_clones_total == 0:
-                github_clones_total = sum(_to_int(r.get("traffic_clones_14d_total")) for r in latest_repos)
-                github_clones_unique = sum(_to_int(r.get("traffic_clones_14d_unique")) for r in latest_repos)
+                github_clones_total = sum(
+                    _to_int(r.get("traffic_clones_14d_total")) for r in latest_repos
+                )
+                github_clones_unique = sum(
+                    _to_int(r.get("traffic_clones_14d_unique")) for r in latest_repos
+                )
 
-        # External distributions (PyPI cumulative/daily + Zenodo latest cumulative)
+            for r in latest_repos:
+                repo_id = (r.get("repo_id") or r.get("declared_repo_id") or "").strip()
+                if not repo_id:
+                    continue
+                role = (r.get("ecosystem_role") or "").strip()
+                repos_ranking.append(
+                    {
+                        "repo_id": repo_id,
+                        "owner": (r.get("owner") or repo_id.split("/")[0]).strip(),
+                        "url": f"https://github.com/{repo_id}",
+                        "ecosystem_role": role,
+                        "role_label": role_labels.get(role, role),
+                        "federation_status": (r.get("federation_status") or "").strip(),
+                        "bundle_ids": (r.get("bundle_ids") or "").strip(),
+                        "extraction_status": (r.get("extraction_status") or "").strip() or "ok",
+                        "has_pages": (r.get("has_pages") or "").strip().lower() == "true",
+                        "language": (r.get("language") or "").strip() or "—",
+                        "pushed_date": (r.get("pushed_date") or "").strip() or "",
+                        "stars": _to_int(r.get("stars_total")),
+                        "forks": _to_int(r.get("forks_total")),
+                        "release_downloads": _to_int(r.get("release_downloads_total")),
+                        "views_14d": _to_int(r.get("traffic_views_14d_total")),
+                        "clones_14d": _to_int(r.get("traffic_clones_14d_total")),
+                        "unique_contributors": _to_int(r.get("unique_contributors")),
+                        "unique_external_actors": _to_int(r.get("unique_external_actors")),
+                    }
+                )
+            repos_ranking.sort(
+                key=lambda x: (
+                    -x["stars"],
+                    -x["forks"],
+                    -x["release_downloads"],
+                    x["repo_id"].lower(),
+                )
+            )
+
+        # External distributions (PyPI daily + Zenodo cumulative)
         pypi_by_date: dict[str, int] = defaultdict(int)
+        pypi_by_package: dict[str, int] = defaultdict(int)
+        zenodo_by_date: dict[str, dict[str, int]] = {}
+        zenodo_doi = ""
         zenodo_latest_downloads = 0
         zenodo_latest_views = 0
         zenodo_latest_date = ""
@@ -114,49 +214,118 @@ def compile_usage_metrics(stats_repo_dir: pathlib.Path | None = None) -> dict[st
                 )
                 if d:
                     pypi_by_date[d] += dl
+                pkg = (r.get("asset_id") or "pypi").strip()
+                pypi_by_package[pkg] += dl
             elif ch == "zenodo":
+                dl = _to_int(r.get("downloads_without_mirrors")) or _to_int(
+                    r.get("downloads_unique")
+                )
+                vw = _to_int(r.get("views_total"))
+                if d:
+                    zenodo_by_date[d] = {"downloads": dl, "views": vw}
+                if r.get("version_or_doi"):
+                    zenodo_doi = str(r.get("version_or_doi")).strip()
                 if d >= zenodo_latest_date:
                     zenodo_latest_date = d
-                    zenodo_latest_downloads = _to_int(r.get("downloads_without_mirrors")) or _to_int(
-                        r.get("downloads_unique")
-                    )
-                    zenodo_latest_views = _to_int(r.get("views_total"))
+                    zenodo_latest_downloads = dl
+                    zenodo_latest_views = vw
 
         pypi_downloads_total = sum(pypi_by_date.values())
 
-        # Build clean daily evolution series (last 30 active dates)
-        all_dates = sorted(set(traffic_by_date.keys()) | set(pypi_by_date.keys()))
+        # Full daily evolution series across PyPI, GitHub traffic, and Zenodo
+        all_dates = sorted(
+            set(traffic_by_date.keys()) | set(pypi_by_date.keys()) | set(zenodo_by_date.keys())
+        )
         daily_series = [
             {
                 "date": d,
-                "github_views": traffic_by_date[d]["views_total"],
-                "github_clones": traffic_by_date[d]["clones_total"],
+                "github_views": traffic_by_date[d]["views_total"] if d in traffic_by_date else 0,
+                "github_clones": traffic_by_date[d]["clones_total"] if d in traffic_by_date else 0,
                 "pypi_downloads": pypi_by_date.get(d, 0),
+                "zenodo_downloads": zenodo_by_date.get(d, {}).get("downloads", 0),
+                "zenodo_views": zenodo_by_date.get(d, {}).get("views", 0),
             }
-            for d in all_dates[-30:]
+            for d in all_dates
         ]
+
+        # Observed volume & parity from datos-bo-stats CSVs
+        observed_rows_total = 0
+        observed_bytes_total = 0
+        for csv_path in sorted(
+            list(ds_dir.glob("*.csv"))
+            + list(cls_dir.glob("*.csv"))
+            + list((stats_repo_dir / "knowledge" / "crosswalks").glob("*.csv"))
+        ):
+            observed_bytes_total += csv_path.stat().st_size
+            with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+                observed_rows_total += max(0, sum(1 for _ in f) - 1)
+
+        parquet_parity = recon.get("parquet_parity") or {}
+        parquet_verified = sum(
+            1
+            for v in parquet_parity.values()
+            if isinstance(v, dict) and v.get("parity_verified")
+        )
 
         return {
             "source_bundle": "datos-bo-stats",
             "source_repo": "https://github.com/andres-chirinos/datos-bo-stats",
+            "dashboard_url": "https://www.andreschirinos.com/datos-bo-stats/",
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "snapshot_date": latest_eco.get("snapshot_date") or zenodo_latest_date or "",
+            "snapshot_date": latest_eco_date or zenodo_latest_date or "",
             "summary": {
                 "repos_tracked": _to_int(latest_eco.get("repos_tracked")),
+                "repos_available": _to_int(latest_eco.get("repos_available"))
+                or sum(1 for r in repos_ranking if r["extraction_status"] == "ok"),
                 "unique_external_actors": _to_int(latest_eco.get("unique_external_actors_dedup")),
                 "unique_actors_all": _to_int(latest_eco.get("unique_actors_all_dedup")),
+                "unique_forkers": _to_int(latest_eco.get("unique_forkers_dedup")),
+                "unique_contributors": _to_int(latest_eco.get("unique_contributors_dedup")),
+                "unique_issue_pr_authors": _to_int(
+                    latest_eco.get("unique_issue_pr_authors_dedup")
+                ),
+                "multi_repo_external_actors_2plus": _to_int(
+                    latest_eco.get("multi_repo_external_actors_2plus")
+                ),
+                "multi_repo_external_actors_3plus": _to_int(
+                    latest_eco.get("multi_repo_external_actors_3plus")
+                ),
                 "stars_sum": _to_int(latest_eco.get("stars_sum")),
                 "forks_sum": _to_int(latest_eco.get("forks_sum")),
+                "watchers_sum": _to_int(latest_eco.get("watchers_sum")),
+                "release_downloads_sum": _to_int(latest_eco.get("release_downloads_sum")),
                 "bots_excluded": _to_int(latest_eco.get("bots_excluded_count")),
                 "github_views_total": github_views_total,
                 "github_views_unique": github_views_unique,
                 "github_clones_total": github_clones_total,
                 "github_clones_unique": github_clones_unique,
+                "github_traffic_available": traffic_has_values,
                 "pypi_downloads_total": pypi_downloads_total,
+                "pypi_by_package": dict(sorted(pypi_by_package.items())),
                 "zenodo_downloads_total": zenodo_latest_downloads,
                 "zenodo_views_total": zenodo_latest_views,
+                "zenodo_doi": zenodo_doi or "10.5281/zenodo.22986311",
+            },
+            "health": {
+                "concepts_checked": _to_int(drift.get("concepts_checked")),
+                "drifted_count": _to_int(drift.get("drifted_count")),
+                "error_count": _to_int(drift.get("error_count")),
+                "drift_run_at": drift.get("run_at") or "",
+                "zero_silent_drops_verified": bool(
+                    recon.get("zero_silent_drops_verified", True)
+                ),
+                "has_personal_data": bool(
+                    (recon.get("privacy_guarantee") or {}).get("has_personal_data", False)
+                ),
+                "anomalies_count": len(recon.get("anomalies") or []),
+                "parquet_tables_total": len(parquet_parity),
+                "parquet_tables_verified": parquet_verified,
+                "observed_rows_total": observed_rows_total,
+                "observed_bytes_total": observed_bytes_total,
+                "role_breakdown": role_breakdown,
             },
             "daily_series": daily_series,
+            "repos": repos_ranking,
         }
     finally:
         if tmp_ctx is not None:

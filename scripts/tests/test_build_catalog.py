@@ -102,20 +102,26 @@ def test_rewrite_llms_txt_absolute_encoded_urls_and_sha256_parity(tmp_path: Path
     llms_full_bytes = (out_dir / "llms-full.txt").read_bytes()
     llms_full_text = llms_full_bytes.decode("utf-8")
 
-    # Zero bare relative .md links
+    # Compact hierarchical llms.txt (< 20 KB) with zero bare relative .md links
+    assert len(llms_bytes) < 20 * 1024, f"llms.txt too large: {len(llms_bytes)} bytes"
     assert not re.search(r"\]\([^h][^)]*\.md\)", llms_text)
     assert "https://datos-bolivia.github.io/catalogo-datamesh/catalog_manifest.json" in llms_text
     assert "https://datos-bolivia.github.io/catalogo-datamesh/join_graph.json" in llms_text
+    assert "https://datos-bolivia.github.io/catalogo-datamesh/.well-known/odkn.json" in llms_text
+    assert "https://datos-bolivia.github.io/catalogo-datamesh/.well-known/agent-skills.json" in llms_text
+    assert "https://datos-bolivia.github.io/catalogo-datamesh/api/index.json" in llms_text
+    assert "https://datos-bolivia.github.io/catalogo-datamesh/llms-full.txt" in llms_text
+    assert "https://datos-bolivia.github.io/catalogo-datamesh/index.md" in llms_text
+    assert "https://datos-bolivia.github.io/catalogo-datamesh/catalogo.md" in llms_text
     assert "https://mcp-datos-bo.andreschirinos.com/mcp" in llms_text
-    # Canonical /paquetes/<bundle>/<ruta> URLs (zero legacy #/concepto/ or #/buscador links)
+    # Canonical /paquetes/<bundle>.md URLs (zero legacy #/concepto/ or #/buscador links)
     assert "#/concepto/" not in llms_text
     assert "/#/buscador" not in llms_text
     assert "#/concepto/" not in llms_full_text
-    assert "/paquetes/ine-dpa" in llms_text
-    assert "/paquetes/ine-dpa/crosswalks/nombres_a_ine" in llms_text
+    assert "/paquetes/ine-dpa.md" in llms_text
     assert "/paquetes/ine-dpa/crosswalks/nombres_a_ine" in llms_full_text
 
-    # llms-full.txt preserves Tier-2 documentation content (much larger than short llms.txt)
+    # llms-full.txt preserves Tier-2 documentation content (much larger than compact llms.txt)
     assert len(llms_full_text) > len(llms_text) * 2
 
     # catalog_manifest.json discovery sha256 matches written bytes exactly
@@ -531,8 +537,7 @@ def test_portal_config_canonical_url_environment_dashboards_and_webp_previews() 
     kinds = {d["kind"] for d in dashboards}
     assert kinds == {"federated_odkn", "ecosystem"}
     ids = {d["id"] for d in dashboards}
-    assert "datos-bo-stats" not in ids
-    for req_id in ("obscd", "ine-data", "bcb-data", "seprec-data", "obs-organo-judicial", "portales-mp"):
+    for req_id in ("datos-bo-stats", "obscd", "ine-data", "bcb-data", "seprec-data", "obs-organo-judicial", "portales-mp"):
         assert req_id in ids
 
     forbidden_jargon = re.compile(
@@ -541,7 +546,6 @@ def test_portal_config_canonical_url_environment_dashboards_and_webp_previews() 
     )
     for d in dashboards:
         assert str(d["dashboard_url"]).startswith("https://")
-        assert "datos-bo-stats" not in str(d["dashboard_url"])
         for fld in ("title", "description", "institution", "coverage"):
             if d.get(fld):
                 assert not forbidden_jargon.search(str(d[fld])), f"Jargon leak in {d['id']}.{fld}: {d[fld]}"
@@ -724,7 +728,10 @@ def test_enrich_bundles_overview_markdown_concept_groups_and_manifest_sha256() -
         if row.get("related_bundle_slug"):
             assert row["related_bundle_slug"] in compiled_slugs
 
-    assert by_slug["datos-bo-stats"].get("dashboard_url") is None
+    assert (
+        by_slug["datos-bo-stats"].get("dashboard_url")
+        == "https://www.andreschirinos.com/datos-bo-stats/"
+    )
 
     fed_status = json.loads((COMPILED_DIR / "federation_status.json").read_text(encoding="utf-8"))
     if not fed_status.get("local_only"):
@@ -883,3 +890,117 @@ def test_zero_layer1_technical_jargon_across_bundles_nodes_and_wikidata_labels()
                         )
 
 
+def test_agent_discovery_artifacts_skills_api_and_robots(tmp_path: Path) -> None:
+    if not (COMPILED_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    bc = _load_build_catalog()
+    out_dir = tmp_path / "public"
+    out_dir.mkdir()
+    for fname in ("catalog_manifest.json", "attributions_index.json", "usage_metrics.json", "volume_quality_index.json"):
+        src = COMPILED_DIR / fname
+        if src.is_file():
+            shutil.copy2(src, out_dir / fname)
+
+    portal_cfg = json.loads((COMPILED_DIR / "portal.config.json").read_text(encoding="utf-8"))
+    summary = bc.generate_agent_discovery_artifacts(COMPILED_DIR, out_dir, portal_cfg)
+    assert summary["bundles"] >= 40
+    assert summary["nodes"] >= 1000
+
+    # 1. /.well-known/agent-skills.json
+    skills_path = out_dir / ".well-known" / "agent-skills.json"
+    assert skills_path.is_file()
+    skills = json.loads(skills_path.read_text(encoding="utf-8"))
+    assert skills["content_signal"] == {"ai_train": True, "search": True, "ai_input": True}
+    assert skills["discovery"]["llms_txt"].endswith("/llms.txt")
+    assert skills["discovery"]["odkn_manifest"].endswith("/.well-known/odkn.json")
+    assert skills["discovery"]["sitemap_index"].endswith("/sitemap_index.xml")
+    assert skills["markdown_mirrors"]["enabled"] is True
+    assert skills["markdown_mirrors"]["media_type"] == "text/markdown"
+    webmcp_names = {t["name"] for t in skills["webmcp"]["tools"]}
+    assert webmcp_names == {"search_catalog", "list_bundles", "get_bundle_summary", "get_usage_stats"}
+
+    # 2. Static /api/ JSON endpoints
+    api_index = json.loads((out_dir / "api" / "index.json").read_text(encoding="utf-8"))
+    api_bundles = json.loads((out_dir / "api" / "bundles.json").read_text(encoding="utf-8"))
+    api_stats = json.loads((out_dir / "api" / "stats.json").read_text(encoding="utf-8"))
+    assert api_index["counts"]["bundles"] == api_bundles["total"] == api_stats["catalog"]["bundles"]
+    assert api_index["counts"]["nodes"] == api_stats["catalog"]["nodes"]
+    assert api_bundles["bundles"][0]["markdown_url"].endswith(".md")
+
+    # 3. robots.txt
+    robots_txt = (out_dir / "robots.txt").read_text(encoding="utf-8")
+    assert "Content-Signal: ai-train=yes, search=yes, ai-input=yes" in robots_txt
+    assert "Sitemap: https://www.andreschirinos.com/datos-bo/sitemap_index.xml" in robots_txt
+    assert "# llms.txt: https://www.andreschirinos.com/datos-bo/llms.txt" in robots_txt
+    for bot in ("GPTBot", "OAI-SearchBot", "ClaudeBot", "PerplexityBot", "Google-Extended", "CCBot", "Applebot-Extended"):
+        assert f"User-agent: {bot}" in robots_txt
+
+
+def test_static_shells_rich_seo_segmented_sitemaps_and_markdown_mirrors(tmp_path: Path) -> None:
+    import xml.etree.ElementTree as ET
+
+    if not (COMPILED_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    spec = importlib.util.spec_from_file_location(
+        "generate_static_shells",
+        REPO_ROOT / "scripts" / "generate_static_shells.py",
+    )
+    assert spec and spec.loader
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+
+    dist = tmp_path / "dist_seo"
+    dist.mkdir()
+    summary = gen.generate_static_shells(public_dir=COMPILED_DIR, dist_dir=dist, base_path="/datos-bo")
+
+    assert summary["markdown_mirrors_written"] == summary["shells_written"]
+    assert summary["sitemaps"]["paginas"] == 7
+    assert summary["sitemaps"]["paquetes"] >= 40
+    assert summary["sitemaps"]["graficas"] >= 35
+    assert summary["sitemaps"]["conceptos"] >= 1100
+
+    # 1. Segmented sitemaps + sitemap_index.xml
+    sm_ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+    idx_tree = ET.fromstring((dist / "sitemap_index.xml").read_text(encoding="utf-8"))
+    idx_locs = [el.text or "" for el in idx_tree.findall(f"{sm_ns}sitemap/{sm_ns}loc")]
+    assert len(idx_locs) == 4
+    for seg in ("paginas", "paquetes", "graficas", "conceptos"):
+        seg_path = dist / "sitemaps" / f"{seg}.xml"
+        assert seg_path.is_file()
+        assert any(loc.endswith(f"/sitemaps/{seg}.xml") for loc in idx_locs)
+        seg_tree = ET.fromstring(seg_path.read_text(encoding="utf-8"))
+        seg_urls = seg_tree.findall(f"{sm_ns}url/{sm_ns}loc")
+        assert len(seg_urls) == summary["sitemaps"][seg]
+
+    # 2. Home JSON-LD (@graph: Organization + WebSite with SearchAction + DataCatalog) + og:image + rel=alternate .md
+    home_html = (dist / "index.html").read_text(encoding="utf-8")
+    assert '<link rel="alternate" type="text/markdown" href="https://www.andreschirinos.com/datos-bo/index.md" />' in home_html
+    assert 'property="og:image"' in home_html
+    assert 'name="twitter:image"' in home_html
+    home_ld_match = re.search(r'<script type="application/ld\+json">(.*?)</script>', home_html, re.DOTALL)
+    assert home_ld_match
+    home_ld = json.loads(home_ld_match.group(1))
+    graph_types = {item["@type"] for item in home_ld["@graph"]}
+    assert {"Organization", "WebSite", "DataCatalog"}.issubset(graph_types)
+    website_node = next(item for item in home_ld["@graph"] if item["@type"] == "WebSite")
+    assert website_node["potentialAction"]["@type"] == "SearchAction"
+
+    # 3. Bundle JSON-LD (Dataset + spatialCoverage + BreadcrumbList) + Markdown mirror
+    bundle_html = (dist / "paquetes" / "ine-dpa" / "index.html").read_text(encoding="utf-8")
+    assert '<link rel="alternate" type="text/markdown" href="https://www.andreschirinos.com/datos-bo/paquetes/ine-dpa.md" />' in bundle_html
+    bundle_ld_match = re.search(r'<script type="application/ld\+json">(.*?)</script>', bundle_html, re.DOTALL)
+    assert bundle_ld_match
+    bundle_ld = json.loads(bundle_ld_match.group(1))
+    assert bundle_ld["@type"] == "Dataset"
+    assert bundle_ld["spatialCoverage"]["name"] == "Bolivia"
+    assert bundle_ld["breadcrumb"]["@type"] == "BreadcrumbList"
+    assert (dist / "paquetes" / "ine-dpa.md").is_file()
+
+    # 4. Top-level Markdown mirrors + robots.txt
+    for md_rel in ("index.md", "catalogo.md", "graficas.md", "tableros.md", "acerca.md", "documentacion.md"):
+        assert (dist / md_rel).is_file(), f"Missing {md_rel}"
+    robots_txt = (dist / "robots.txt").read_text(encoding="utf-8")
+    assert "Content-Signal: ai-train=yes, search=yes, ai-input=yes" in robots_txt
+    assert "Sitemap: https://www.andreschirinos.com/datos-bo/sitemap_index.xml" in robots_txt

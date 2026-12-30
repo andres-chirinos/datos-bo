@@ -292,3 +292,26 @@ dialog::backdrop {
 .prose-odkn pre { @apply bg-[#1b2a36] text-[#f8f9fa] p-3.5 rounded-[4px] overflow-x-auto text-xs my-3 border border-[#1a568e]; }
 .prose-odkn code { @apply bg-[#f8f9fa] text-[#1f2933] px-1.5 py-0.5 rounded-[2px] text-xs; }
 .prose-odkn pre code { @apply bg-transparent text-[#f8f9fa] p-0; }
+
+/* Rendering optimization for long homogeneous lists, sections, and footer (Modern Web Guidance) */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+main > div > section:nth-of-type(n + 3),
+main .grid > article:nth-child(n + 4),
+main .grid > .editorial-sheet:nth-child(n + 4),
+main .grid > .editorial-chart-frame:nth-child(n + 4) {
+  contain: layout style;
+}
+
+main .divide-y > *:nth-child(n + 25) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 64px;
+}
+
+footer {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 120px;
+}

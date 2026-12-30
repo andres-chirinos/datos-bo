@@ -298,14 +298,14 @@ function buildM4CatalogFixture(): {
       bundle_slug: "datos-bo-stats",
       bundle_id: "did:web:datos.bo:datos-bo-stats",
       title: "Métricas Operativas del Portal",
-      description: "Telemetría estática interna sin tablero visual externo.",
+      description: "Estadísticas públicas de adopción, repositorios y salud del ecosistema.",
       base_uri: null,
       did: null,
       concept_count: 1,
       variable_count: 4,
       repo_url: "https://github.com/andres-chirinos/datos-bo-stats",
       commit_sha: "445566778899aabbccddeeff0011223344556677",
-      dashboard_url: null,
+      dashboard_url: "https://www.andreschirinos.com/datos-bo-stats/",
       license: "CC-BY-4.0",
       overview_markdown: "# Métricas Operativas\n\nSeguimiento diario.",
     },
@@ -1582,14 +1582,95 @@ describe("M4 — BundleDetailPage (/paquetes/:bundleSlug)", () => {
     ).not.toBeNull();
     expect(bcbHost.textContent).toContain("www.andreschirinos.com/bcb-data");
 
-    // 3. Test UI-less datos-bo-stats: omits DashboardCard and OWID views cleanly, and Unknown bundle renders clean 404
+    // 3. Test datos-bo-stats: renders DashboardCard + 3 interactive ecosystem blocks, and Unknown bundle renders clean 404
+    const statsCatalog = {
+      ...catalog,
+      usageMetrics: {
+        source_bundle: "datos-bo-stats",
+        source_repo: "https://github.com/andres-chirinos/datos-bo-stats",
+        dashboard_url: "https://www.andreschirinos.com/datos-bo-stats/",
+        generated_at: "2026-12-29T15:00:00Z",
+        snapshot_date: "2026-12-29",
+        summary: {
+          repos_tracked: 31,
+          repos_available: 30,
+          unique_external_actors: 18,
+          unique_actors_all: 19,
+          stars_sum: 27,
+          forks_sum: 15,
+          bots_excluded: 2,
+          github_views_total: 120,
+          github_views_unique: 45,
+          github_clones_total: 32,
+          github_clones_unique: 14,
+          pypi_downloads_total: 432,
+          zenodo_downloads_total: 19,
+          zenodo_views_total: 24,
+        },
+        health: {
+          concepts_checked: 8,
+          drifted_count: 0,
+          error_count: 0,
+          drift_run_at: "2026-12-29T15:08:40Z",
+          zero_silent_drops_verified: true,
+          has_personal_data: false,
+          anomalies_count: 2,
+          parquet_tables_total: 8,
+          parquet_tables_verified: 8,
+          observed_rows_total: 305,
+          observed_bytes_total: 42000,
+        },
+        daily_series: [
+          {
+            date: "2026-12-28",
+            github_views: 60,
+            github_clones: 16,
+            pypi_downloads: 8,
+            zenodo_downloads: 19,
+            zenodo_views: 23,
+          },
+          {
+            date: "2026-12-29",
+            github_views: 60,
+            github_clones: 16,
+            pypi_downloads: 12,
+            zenodo_downloads: 19,
+            zenodo_views: 24,
+          },
+        ],
+        repos: [
+          {
+            repo_id: "datosbolivia/elecciones2025",
+            owner: "datosbolivia",
+            url: "https://github.com/datosbolivia/elecciones2025",
+            ecosystem_role: "local_bundle_upstream",
+            role_label: "Repositorio Upstream de Bundle Local",
+            extraction_status: "ok",
+            has_pages: true,
+            language: "Jupyter Notebook",
+            pushed_date: "2026-09-30",
+            stars: 11,
+            forks: 8,
+            release_downloads: 0,
+            views_14d: 0,
+            clones_14d: 0,
+          },
+        ],
+      },
+    };
     const statsHost = await mountInRouter(
       "/paquetes/datos-bo-stats",
       "/paquetes/:bundleSlug",
-      <BundleDetailPage catalog={catalog} />
+      <BundleDetailPage catalog={statsCatalog} />
     );
     expect(statsHost.querySelectorAll("h1")).toHaveLength(1);
-    expect(statsHost.textContent).not.toContain("Abrir tablero");
+    expect(statsHost.textContent).toContain("Abrir tablero");
+    expect(statsHost.textContent).toContain("Evolución temporal");
+    expect(statsHost.textContent).toContain("CSV");
+    expect(statsHost.textContent).toContain("PNG");
+    expect(statsHost.textContent).toContain("SVG");
+    expect(statsHost.textContent).toContain("datosbolivia/elecciones2025");
+    expect(statsHost.textContent).toContain("bots excluidos");
 
     const notFoundHost = await mountInRouter(
       "/paquetes/paquete-inexistente-999",

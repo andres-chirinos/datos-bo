@@ -34,6 +34,7 @@ test.describe('Tier 1 — RF-08: /tableros Environment Dashboards Showcase with 
     const mainText = await page.locator('main').innerText();
     expect(mainText).toMatch(/www\.andreschirinos\.com\/obscd/i);
     expect(mainText).toMatch(/www\.andreschirinos\.com\/ine-data/i);
+    expect(mainText).toMatch(/www\.andreschirinos\.com\/datos-bo-stats/i);
     expect(mainText).toMatch(/portales\.mp\.gob\.bo/i);
 
     const launchLinks = page

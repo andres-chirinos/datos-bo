@@ -29,46 +29,59 @@ import { CatalogSearchEngine } from "./lib/searchEngine";
 import type { CatalogNodeRow } from "./types/catalog";
 import { Layout, PRIMARY_NAV_ITEMS } from "./components/Layout";
 import { HomePage } from "./pages/HomePage";
-import { TablerosPage } from "./pages/TablerosPage";
-import { CatalogoPage } from "./pages/CatalogoPage";
-import { AcercaPage } from "./pages/AcercaPage";
-import { DocumentacionPage } from "./pages/DocumentacionPage";
-import * as GraficasPageMod from "./pages/GraficasPage";
-import * as GraficaDetailPageMod from "./pages/GraficaDetailPage";
-import * as BundleDetailPageMod from "./pages/BundleDetailPage";
-import * as ConceptDetailPageMod from "./pages/ConceptDetailPage";
-import * as SharedEntityDetailPageMod from "./pages/SharedEntityDetailPage";
 
-// Wave-3 M3 & M4 lightweight 0 KB WASM editorial pages (widened so default-only OR named-only Wave-3 drop-ins pass `tsc --noEmit`)
-function resolveWave3Page<P>(
-  mod: Record<string, unknown>,
+// Route-level lazy page helper supporting both default and named page exports
+function lazyPage<P>(
+  loader: () => Promise<Record<string, unknown>>,
   namedExport: string
-): ComponentType<P> {
-  const candidate = mod.default ?? mod[namedExport];
-  if (!candidate) {
-    throw new Error(`Wave-3 page module missing export: ${namedExport}`);
-  }
-  return candidate as ComponentType<P>;
+) {
+  return lazy(async () => {
+    const mod = await loader();
+    const candidate = mod.default ?? mod[namedExport];
+    if (!candidate) {
+      throw new Error(`Lazy page module missing export: ${namedExport}`);
+    }
+    return { default: candidate as ComponentType<P> };
+  });
 }
 
-const GraficasPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
-  GraficasPageMod as unknown as Record<string, unknown>,
+const TablerosPage = lazyPage<{ catalog: CoreCatalogData }>(
+  () => import("./pages/TablerosPage") as Promise<Record<string, unknown>>,
+  "TablerosPage"
+);
+const CatalogoPage = lazyPage<{
+  catalog: CoreCatalogData;
+  searchEngine: CatalogSearchEngine;
+}>(
+  () => import("./pages/CatalogoPage") as Promise<Record<string, unknown>>,
+  "CatalogoPage"
+);
+const AcercaPage = lazyPage<{ catalog: CoreCatalogData }>(
+  () => import("./pages/AcercaPage") as Promise<Record<string, unknown>>,
+  "AcercaPage"
+);
+const DocumentacionPage = lazyPage<{ catalog: CoreCatalogData }>(
+  () => import("./pages/DocumentacionPage") as Promise<Record<string, unknown>>,
+  "DocumentacionPage"
+);
+const GraficasPage = lazyPage<{ catalog: CoreCatalogData }>(
+  () => import("./pages/GraficasPage") as Promise<Record<string, unknown>>,
   "GraficasPage"
 );
-const GraficaDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
-  GraficaDetailPageMod as unknown as Record<string, unknown>,
+const GraficaDetailPage = lazyPage<{ catalog: CoreCatalogData }>(
+  () => import("./pages/GraficaDetailPage") as Promise<Record<string, unknown>>,
   "GraficaDetailPage"
 );
-const BundleDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
-  BundleDetailPageMod as unknown as Record<string, unknown>,
+const BundleDetailPage = lazyPage<{ catalog: CoreCatalogData }>(
+  () => import("./pages/BundleDetailPage") as Promise<Record<string, unknown>>,
   "BundleDetailPage"
 );
-const ConceptDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
-  ConceptDetailPageMod as unknown as Record<string, unknown>,
+const ConceptDetailPage = lazyPage<{ catalog: CoreCatalogData }>(
+  () => import("./pages/ConceptDetailPage") as Promise<Record<string, unknown>>,
   "ConceptDetailPage"
 );
-const SharedEntityDetailPage = resolveWave3Page<{ catalog: CoreCatalogData }>(
-  SharedEntityDetailPageMod as unknown as Record<string, unknown>,
+const SharedEntityDetailPage = lazyPage<{ catalog: CoreCatalogData }>(
+  () => import("./pages/SharedEntityDetailPage") as Promise<Record<string, unknown>>,
   "SharedEntityDetailPage"
 );
 
@@ -77,7 +90,12 @@ const VistasPage = lazy(() => import("./pages/VistasPage"));
 
 function PageLoadingFallback({ label = "Cargando sección..." }: { label?: string }) {
   return (
-    <div className="editorial-sheet p-8 text-center text-sm text-[var(--dm-text-muted)]">
+    <div
+      role="status"
+      aria-live="polite"
+      data-route-loading="true"
+      className="editorial-sheet min-h-[60vh] p-8 flex items-center justify-center text-center text-sm text-[var(--dm-text-muted)]"
+    >
       {label}
     </div>
   );
@@ -226,16 +244,45 @@ export function AppRoutes({
             index
             element={<HomePage catalog={catalog} searchEngine={searchEngine} />}
           />
-          <Route path="graficas" element={<GraficasPage catalog={catalog} />} />
-          <Route path="tableros" element={<TablerosPage catalog={catalog} />} />
+          <Route
+            path="graficas"
+            element={
+              <Suspense fallback={<PageLoadingFallback label="Cargando gráficas..." />}>
+                <GraficasPage catalog={catalog} />
+              </Suspense>
+            }
+          />
+          <Route
+            path="tableros"
+            element={
+              <Suspense fallback={<PageLoadingFallback label="Cargando tableros..." />}>
+                <TablerosPage catalog={catalog} />
+              </Suspense>
+            }
+          />
           <Route
             path="catalogo"
-            element={<CatalogoPage catalog={catalog} searchEngine={searchEngine} />}
+            element={
+              <Suspense fallback={<PageLoadingFallback label="Cargando catálogo..." />}>
+                <CatalogoPage catalog={catalog} searchEngine={searchEngine} />
+              </Suspense>
+            }
           />
-          <Route path="acerca" element={<AcercaPage catalog={catalog} />} />
+          <Route
+            path="acerca"
+            element={
+              <Suspense fallback={<PageLoadingFallback label="Cargando información institucional..." />}>
+                <AcercaPage catalog={catalog} />
+              </Suspense>
+            }
+          />
           <Route
             path="documentacion"
-            element={<DocumentacionPage catalog={catalog} />}
+            element={
+              <Suspense fallback={<PageLoadingFallback label="Cargando documentación..." />}>
+                <DocumentacionPage catalog={catalog} />
+              </Suspense>
+            }
           />
           <Route
             path="laboratorio"
@@ -250,18 +297,30 @@ export function AppRoutes({
             }
           />
 
-          {/* Canonical Hierarchical Bundle, OWID View, Shared Entity & Wikipedia/Wikidata Concept Routes */}
+          {/* Canonical Hierarchical Bundle, Precomputed View, Shared Entity & Concept Routes */}
           <Route
             path="paquetes/:bundleSlug"
-            element={<BundleDetailPage catalog={catalog} />}
+            element={
+              <Suspense fallback={<PageLoadingFallback label="Cargando paquete..." />}>
+                <BundleDetailPage catalog={catalog} />
+              </Suspense>
+            }
           />
           <Route
             path="paquetes/:bundleSlug/views/*"
-            element={<GraficaDetailPage catalog={catalog} />}
+            element={
+              <Suspense fallback={<PageLoadingFallback label="Cargando gráfica..." />}>
+                <GraficaDetailPage catalog={catalog} />
+              </Suspense>
+            }
           />
           <Route
             path="paquetes/:bundleSlug/*"
-            element={<PaqueteSubrouteDispatcher catalog={catalog} />}
+            element={
+              <Suspense fallback={<PageLoadingFallback label="Cargando ficha..." />}>
+                <PaqueteSubrouteDispatcher catalog={catalog} />
+              </Suspense>
+            }
           />
 
           {/* Legacy flat-route redirects (replace: true so Back button never gets trapped) */}
@@ -365,7 +424,10 @@ export function InstitutionalBootShell() {
   const { appPath, heading, kicker } = deriveBootShellRouteInfo(location.pathname);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--dm-bg)] text-[var(--dm-text)]">
+    <div
+      data-route-loading="true"
+      className="min-h-screen flex flex-col bg-[var(--dm-bg)] text-[var(--dm-text)]"
+    >
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm text-[var(--dm-text)] border-b border-[var(--dm-border)]">
         <div className="bolivia-tricolor-bar" aria-hidden="true" />
         <div className="w-full px-4 sm:px-8 lg:px-10 py-2 md:py-0 md:h-[56px] flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 gap-x-6">

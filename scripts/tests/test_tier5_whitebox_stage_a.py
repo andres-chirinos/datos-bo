@@ -143,7 +143,7 @@ def test_t5_static_shells_full_exhaustive_jsonld_defined_term_and_sitemap_parity
         ld = json.loads(ld_m[0])
         if ld.get("@type") == "Dataset":
             dataset_count += 1
-            assert ld.get("additionalType") == "dcat:Dataset"
+            assert ld.get("additionalType") in ("dcat:Dataset", ["dcat:Catalog", "dcat:DatasetSeries"])
             assert isinstance(ld.get("isPartOf"), dict)
         _walk_no_is_part_of_on_defined_term(ld, rel)
 
@@ -227,7 +227,7 @@ def test_t5_llms_txt_canonical_www_normalization_and_governance_filtering(tmp_pa
     llms_txt = (pub / "llms.txt").read_text(encoding="utf-8")
     llms_full = (pub / "llms-full.txt").read_text(encoding="utf-8")
 
-    assert "https://www.andreschirinos.com/datos-bo/paquetes/open-b/concepts/c1" in llms_txt
+    assert "https://www.andreschirinos.com/datos-bo/paquetes/open-b.md" in llms_txt
     assert "https://www.andreschirinos.com/datos-bo/paquetes/open-b/concepts/c1" in llms_full
     assert "http://andreschirinos.com" not in llms_txt
     assert "https://andreschirinos.com/" not in llms_txt

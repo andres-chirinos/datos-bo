@@ -368,8 +368,47 @@ export async function assertInstitutionalPortalShell(
   page: Page,
   contextLabel = 'institutional-shell'
 ): Promise<void> {
+  const initialIsStub = await page.evaluate(() => /Stub Unimplemented/i.test(document.title));
+  expect(initialIsStub, `[${contextLabel}] Stub page must fail`).toBe(false);
+
   const header = page.locator('header, [role="banner"]').first();
   await expect(header, `[${contextLabel}] Expected institutional <header>`).toBeVisible();
+
+  await page
+    .waitForFunction(
+      () => {
+        if (/Stub Unimplemented/i.test(document.title)) return true;
+        if (document.querySelector('[data-route-loading="true"]')) return false;
+        const main = document.querySelector('main');
+        const mainTextLen = (main?.textContent || '').trim().length;
+        if (mainTextLen <= 30) return false;
+        const candidates = Array.from(
+          document.querySelectorAll('header, [role="banner"], header *')
+        );
+        let hasPaper = false;
+        let hasBrand = false;
+        for (const el of candidates) {
+          const cs = window.getComputedStyle(el);
+          if (
+            cs.backgroundColor === 'rgb(255, 255, 255)' ||
+            cs.backgroundColor.startsWith('rgba(255, 255, 255,') ||
+            cs.borderBottomColor === 'rgb(226, 230, 234)'
+          ) {
+            hasPaper = true;
+          }
+          if (
+            cs.color === 'rgb(26, 86, 142)' ||
+            cs.borderBottomColor === 'rgb(26, 86, 142)' ||
+            cs.backgroundColor === 'rgb(26, 86, 142)'
+          ) {
+            hasBrand = true;
+          }
+        }
+        return hasPaper && hasBrand;
+      },
+      { timeout: 10_000 }
+    )
+    .catch(() => undefined);
 
   const styleCheck = await page.evaluate(() => {
     const candidates = Array.from(

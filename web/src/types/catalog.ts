@@ -804,31 +804,95 @@ export interface UsageMetricsDailyPoint {
   github_views: number;
   github_clones: number;
   pypi_downloads: number;
+  zenodo_downloads?: number;
+  zenodo_views?: number;
+}
+
+export interface UsageMetricsRepoRow {
+  repo_id: string;
+  owner: string;
+  url: string;
+  ecosystem_role: string;
+  role_label: string;
+  federation_status?: string;
+  bundle_ids?: string;
+  extraction_status: string;
+  has_pages: boolean;
+  language: string;
+  pushed_date: string;
+  stars: number;
+  forks: number;
+  release_downloads: number;
+  views_14d: number;
+  clones_14d: number;
+  unique_contributors?: number;
+  unique_external_actors?: number;
+}
+
+export interface UsageMetricsRoleBreakdown {
+  role: string;
+  label: string;
+  repos_tracked: number;
+  repos_available: number;
+  stars_sum: number;
+  forks_sum: number;
+  release_downloads_sum: number;
+  unique_external_actors: number;
+  bots_excluded: number;
+}
+
+export interface UsageMetricsHealth {
+  concepts_checked: number;
+  drifted_count: number;
+  error_count: number;
+  drift_run_at: string;
+  zero_silent_drops_verified: boolean;
+  has_personal_data: boolean;
+  anomalies_count: number;
+  parquet_tables_total: number;
+  parquet_tables_verified: number;
+  observed_rows_total: number;
+  observed_bytes_total: number;
+  role_breakdown?: UsageMetricsRoleBreakdown[];
 }
 
 export interface UsageMetricsSummary {
   repos_tracked: number;
+  repos_available?: number;
   unique_external_actors: number;
   unique_actors_all: number;
+  unique_forkers?: number;
+  unique_contributors?: number;
+  unique_issue_pr_authors?: number;
+  multi_repo_external_actors_2plus?: number;
+  multi_repo_external_actors_3plus?: number;
   stars_sum: number;
   forks_sum: number;
+  watchers_sum?: number;
+  release_downloads_sum?: number;
   bots_excluded: number;
   github_views_total: number;
   github_views_unique: number;
   github_clones_total: number;
   github_clones_unique: number;
+  github_traffic_available?: boolean;
   pypi_downloads_total: number;
+  pypi_by_package?: Record<string, number>;
   zenodo_downloads_total: number;
   zenodo_views_total: number;
+  zenodo_doi?: string;
 }
 
 export interface UsageMetricsData {
   source_bundle: string;
   source_repo: string;
+  dashboard_url?: string;
   generated_at: string;
   snapshot_date: string;
   summary: UsageMetricsSummary;
+  health?: UsageMetricsHealth;
   daily_series: UsageMetricsDailyPoint[];
+  repos?: UsageMetricsRepoRow[];
 }
 
 export interface NodeVolumeQuality {

@@ -114,9 +114,7 @@ export function HomePage({ catalog }: Props) {
   const knownBundleSlugs = useMemo(
     () =>
       new Set(
-        catalog.bundles
-          .map((b) => b.bundle_slug)
-          .filter((s) => Boolean(s) && s !== "datos-bo-stats")
+        catalog.bundles.map((b) => b.bundle_slug).filter((s) => Boolean(s))
       ),
     [catalog.bundles]
   );
@@ -131,7 +129,11 @@ export function HomePage({ catalog }: Props) {
 
   const featuredDashboards = useMemo(() => {
     const all = mergeEnvironmentDashboards(catalog.config, catalog.bundles);
-    const federated = all.filter((d) => d.kind === "federated_odkn").slice(0, 4);
+    const statsDash = all.find((d) => d.id === "datos-bo-stats");
+    const federatedBase = all
+      .filter((d) => d.kind === "federated_odkn" && d.id !== "datos-bo-stats")
+      .slice(0, statsDash ? 3 : 4);
+    const federated = statsDash ? [...federatedBase, statsDash] : federatedBase;
     const ecosystem = all.filter((d) => d.kind === "ecosystem").slice(0, 2);
     const combined = [...federated, ...ecosystem];
     return combined.length > 0 ? combined : all.slice(0, 6);
@@ -144,10 +146,7 @@ export function HomePage({ catalog }: Props) {
     if (picked.length >= 4) return picked.slice(0, 4);
     for (const b of catalog.bundles) {
       if (picked.length >= 4) break;
-      if (
-        b.bundle_slug !== "datos-bo-stats" &&
-        !picked.some((p) => p.bundle_slug === b.bundle_slug)
-      ) {
+      if (!picked.some((p) => p.bundle_slug === b.bundle_slug)) {
         picked.push(b);
       }
     }

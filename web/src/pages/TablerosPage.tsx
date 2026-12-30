@@ -35,9 +35,7 @@ export function TablerosPage({ catalog }: TablerosPageProps) {
   const knownBundleSlugs = useMemo(
     () =>
       new Set(
-        catalog.bundles
-          .map((b) => b.bundle_slug)
-          .filter((s) => Boolean(s) && s !== "datos-bo-stats")
+        catalog.bundles.map((b) => b.bundle_slug).filter((s) => Boolean(s))
       ),
     [catalog.bundles]
   );

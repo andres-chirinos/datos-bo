@@ -766,12 +766,7 @@ export class CatalogSearchEngine {
   setEnvironmentDashboards(dashboards: EnvironmentDashboardEntry[]): void {
     const entries: InternalOmniboxEntry[] = [];
     for (const dash of dashboards) {
-      if (
-        !dash?.dashboard_url ||
-        dash.id === "datos-bo-stats" ||
-        dash.bundle_slug === "datos-bo-stats" ||
-        /\/datos-bo-stats(\/|$)/i.test(dash.dashboard_url)
-      ) {
+      if (!dash?.dashboard_url) {
         continue;
       }
       const cleanTitle = scrubLayer1TextEs(dash.title) || dash.id;

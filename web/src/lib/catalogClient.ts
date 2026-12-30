@@ -82,114 +82,6 @@ const sharedEntitiesBootstrapCache = new WeakMap<
   Promise<SharedEntityRecord[]>
 >();
 let coreCache: Promise<CoreCatalogData> | null = null;
-let coreSyncCache: CoreCatalogData | null = null;
-
-function syncFetchText(url: string, label: string): string {
-  const xhr = new XMLHttpRequest();
-  xhr.open("GET", url, false);
-  xhr.send(null);
-  if (xhr.status < 200 || xhr.status >= 300) {
-    throw new Error(`Error cargando ${label} (${xhr.status} ${xhr.statusText})`);
-  }
-  return xhr.responseText;
-}
-
-function syncFetchJson<T>(url: string, label: string): T {
-  return JSON.parse(syncFetchText(url, label)) as T;
-}
-
-function syncFetchOptionalJson<T>(url: string, label: string): T | null {
-  try {
-    return syncFetchJson<T>(url, label);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Synchronous browser-boot loader invoked strictly once in `web/src/main.tsx`
- * (`!import.meta.env.VITEST`) so React mounts the hydrated `#1d4e6e` shell,
- * `<h1>`, and `<main>` cards BEFORE `DOMContentLoaded` fires (WHATWG HTML5 §13.2.7).
- * Seeds `coreCache` on success and safely returns `null` on any failure so `<App />`
- * renders `<InstitutionalBootShell />` and falls back to async `loadCoreCatalog()`.
- */
-export function loadCoreCatalogSync(): CoreCatalogData | null {
-  if (coreSyncCache) return coreSyncCache;
-  if (
-    typeof window === "undefined" ||
-    typeof XMLHttpRequest === "undefined" ||
-    Boolean(import.meta.env.VITEST)
-  ) {
-    return null;
-  }
-  try {
-    const config = syncFetchJson<PortalConfig>(
-      assetUrl("portal.config.json"),
-      "portal.config.json"
-    );
-    const manifest = syncFetchJson<CatalogManifest>(
-      assetUrl("catalog_manifest.json"),
-      "catalog_manifest.json"
-    );
-    const major = String(manifest.catalog_format_version || "").split(".")[0];
-    if (major !== EXPECTED_MAJOR) {
-      return null;
-    }
-
-    const federation = syncFetchOptionalJson<FederationStatus>(
-      assetUrl("federation_status.json"),
-      "federation_status.json"
-    );
-    const viewPreviews = syncFetchOptionalJson<ViewPreviewBundle>(
-      assetUrl("view_previews.json"),
-      "view_previews.json"
-    );
-    const attributionsIndex = syncFetchOptionalJson<AttributionsIndex>(
-      assetUrl("attributions_index.json"),
-      "attributions_index.json"
-    );
-    const usageMetrics = syncFetchOptionalJson<UsageMetricsData>(
-      assetUrl("usage_metrics.json"),
-      "usage_metrics.json"
-    );
-    const volumeQuality = syncFetchOptionalJson<VolumeQualityIndex>(
-      assetUrl("volume_quality_index.json"),
-      "volume_quality_index.json"
-    );
-
-    const bundlesRaw = syncFetchText(
-      assetUrl(
-        manifest.tables.bundle_summaries.ndjson,
-        manifest.tables.bundle_summaries.sha256
-      ),
-      "bundle_summaries.ndjson"
-    );
-    const nodesRaw = syncFetchText(
-      assetUrl(
-        manifest.tables.catalog_nodes.ndjson,
-        manifest.tables.catalog_nodes.sha256
-      ),
-      "catalog_nodes.ndjson"
-    );
-
-    const data: CoreCatalogData = {
-      config,
-      manifest,
-      bundles: parseNdjson<BundleSummaryRow>(bundlesRaw),
-      nodes: parseNdjson<CatalogNodeRow>(nodesRaw),
-      federation,
-      viewPreviews,
-      attributionsIndex,
-      usageMetrics,
-      volumeQuality,
-    };
-    coreSyncCache = data;
-    coreCache = Promise.resolve(data);
-    return data;
-  } catch {
-    return null;
-  }
-}
 
 async function fetchJson<T>(url: string, label: string): Promise<T> {
   const res = url.includes("?v=")
@@ -214,9 +106,41 @@ async function fetchText(url: string, label: string): Promise<string> {
 export function loadCoreCatalog(): Promise<CoreCatalogData> {
   if (coreCache) return coreCache;
   coreCache = (async () => {
+    const manifestPromise = fetchJson<CatalogManifest>(
+      assetUrl("catalog_manifest.json"),
+      "catalog_manifest.json"
+    );
+
+    // Start NDJSON table fetches immediately once manifest resolves, in parallel with larger optional JSON files
+    const tablesPromise = manifestPromise.then(async (manifest) => {
+      const major = String(manifest.catalog_format_version || "").split(".")[0];
+      if (major !== EXPECTED_MAJOR) {
+        throw new Error(
+          `Versión de catálogo incompatible: ${manifest.catalog_format_version} (esperada ${EXPECTED_MAJOR}.x)`
+        );
+      }
+
+      const [bundlesRaw, nodesRaw] = await Promise.all([
+        fetchText(
+          assetUrl(manifest.tables.bundle_summaries.ndjson, manifest.tables.bundle_summaries.sha256),
+          "bundle_summaries.ndjson"
+        ),
+        fetchText(
+          assetUrl(manifest.tables.catalog_nodes.ndjson, manifest.tables.catalog_nodes.sha256),
+          "catalog_nodes.ndjson"
+        ),
+      ]);
+
+      return {
+        manifest,
+        bundles: parseNdjson<BundleSummaryRow>(bundlesRaw),
+        nodes: parseNdjson<CatalogNodeRow>(nodesRaw),
+      };
+    });
+
     const [
       config,
-      manifest,
+      tables,
       federation,
       viewPreviews,
       attributionsIndex,
@@ -224,7 +148,7 @@ export function loadCoreCatalog(): Promise<CoreCatalogData> {
       volumeQuality,
     ] = await Promise.all([
       fetchJson<PortalConfig>(assetUrl("portal.config.json"), "portal.config.json"),
-      fetchJson<CatalogManifest>(assetUrl("catalog_manifest.json"), "catalog_manifest.json"),
+      tablesPromise,
       fetchJson<FederationStatus>(assetUrl("federation_status.json"), "federation_status.json").catch(
         () => null
       ),
@@ -244,29 +168,11 @@ export function loadCoreCatalog(): Promise<CoreCatalogData> {
       ).catch(() => null),
     ]);
 
-    const major = String(manifest.catalog_format_version || "").split(".")[0];
-    if (major !== EXPECTED_MAJOR) {
-      throw new Error(
-        `Versión de catálogo incompatible: ${manifest.catalog_format_version} (esperada ${EXPECTED_MAJOR}.x)`
-      );
-    }
-
-    const [bundlesRaw, nodesRaw] = await Promise.all([
-      fetchText(
-        assetUrl(manifest.tables.bundle_summaries.ndjson, manifest.tables.bundle_summaries.sha256),
-        "bundle_summaries.ndjson"
-      ),
-      fetchText(
-        assetUrl(manifest.tables.catalog_nodes.ndjson, manifest.tables.catalog_nodes.sha256),
-        "catalog_nodes.ndjson"
-      ),
-    ]);
-
     return {
       config,
-      manifest,
-      bundles: parseNdjson<BundleSummaryRow>(bundlesRaw),
-      nodes: parseNdjson<CatalogNodeRow>(nodesRaw),
+      manifest: tables.manifest,
+      bundles: tables.bundles,
+      nodes: tables.nodes,
       federation,
       viewPreviews,
       attributionsIndex,

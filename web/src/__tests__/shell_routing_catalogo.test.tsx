@@ -1041,7 +1041,9 @@ describe("F10 — Strict 5-Entry Institutional Navbar, Inicio 4 Blocks & Relocat
     expect(
       sections[2].querySelector('a[href*="www.andreschirinos.com/bcb-data"]')
     ).not.toBeNull();
-    expect(sections[2].textContent).not.toContain("datos-bo-stats");
+    expect(
+      sections[2].querySelector('a[href*="www.andreschirinos.com/datos-bo-stats"]')
+    ).not.toBeNull();
 
     // Block 4: Featured Bundles & Concepts
     expect(sections[3].querySelector("h2")?.textContent).toBe(
@@ -1052,7 +1054,7 @@ describe("F10 — Strict 5-Entry Institutional Navbar, Inicio 4 Blocks & Relocat
 });
 
 describe("F11 — /tableros Environment Dashboards Two-Pass Deduplication & DashboardCard", () => {
-  it("deduplicates by canonical URL, excludes datos-bo-stats, normalizes www., strips .git, and preserves ecosystem vs federated badges", () => {
+  it("deduplicates by canonical URL, includes datos-bo-stats, normalizes www., strips .git, and preserves ecosystem vs federated badges", () => {
     const { catalog } = buildTestFixtures();
     const merged = mergeEnvironmentDashboards(catalog.config, catalog.bundles);
 
@@ -1060,8 +1062,9 @@ describe("F11 — /tableros Environment Dashboards Two-Pass Deduplication & Dash
       "bcb-data",
       "portales-mp",
       "atlas-parlamentario",
+      "datos-bo-stats",
     ]);
-    expect(merged.some((d) => d.id === "datos-bo-stats")).toBe(false);
+    expect(merged.some((d) => d.id === "datos-bo-stats")).toBe(true);
 
     const bcb = merged.find((d) => d.id === "bcb-data")!;
     expect(bcb.dashboard_url).toBe("https://www.andreschirinos.com/bcb-data/");

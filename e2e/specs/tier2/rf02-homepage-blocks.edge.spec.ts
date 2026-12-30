@@ -132,7 +132,7 @@ test.describe('Tier 2 — RF-02 Edge & Negative: Inicio Hero MCP Absence, Search
     guard.assertCleanEditorialSurface('T2-RF02-04');
   });
 
-  test('T2-RF02-05: Block 3 (Featured Environment Dashboards) embeds 0 <iframe> elements and excludes UI-less datos-bo-stats', async ({
+  test('T2-RF02-05: Block 3 (Featured Environment Dashboards) embeds 0 <iframe> elements and includes datos-bo-stats', async ({
     page,
     baseURL,
   }) => {
@@ -149,9 +149,9 @@ test.describe('Tier 2 — RF-02 Edge & Negative: Inicio Hero MCP Absence, Search
       els.map((a) => a.getAttribute('href') || '')
     );
     expect(
-      launchHrefs.some((h) => /datos-bo-stats/i.test(h)),
-      'UI-less datos-bo-stats must not appear as a live Environment Dashboard card'
-    ).toBe(false);
+      launchHrefs.some((h) => /www\.andreschirinos\.com\/datos-bo-stats/i.test(h)),
+      'datos-bo-stats public dashboard should appear as a live Environment Dashboard card'
+    ).toBe(true);
     guard.assertCleanEditorialSurface('T2-RF02-05');
   });
 
