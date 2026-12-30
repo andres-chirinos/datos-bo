@@ -199,25 +199,21 @@ export function HomePage({ catalog }: Props) {
       <section aria-labelledby="hero-heading" className="space-y-6">
         <div className="editorial-sheet px-5 sm:px-9 py-8 sm:py-11 space-y-7">
           <div className="max-w-3xl mx-auto text-center space-y-3">
-            <div className="inline-flex items-center justify-center gap-2.5">
+            <div className="inline-flex items-center justify-center gap-3.5">
               <img
                 src={publicDiscoveryUrl("logos/datos-bolivia.jpg")}
                 alt="Logo Datos Bolivia"
-                width={44}
-                height={44}
-                className="w-11 h-11 rounded-[4px] object-cover border border-[var(--dm-border)]"
+                width={48}
+                height={48}
+                className="w-11 h-11 sm:w-12 sm:h-12 rounded-[6px] object-cover border border-[var(--dm-border)] shrink-0"
               />
-              <div className="editorial-kicker">
-                {scrubLayer1TextEs(catalog.config.site_tagline) ||
-                  "Datos públicos abiertos de Bolivia"}
-              </div>
+              <h1
+                id="hero-heading"
+                className="text-3xl sm:text-5xl leading-tight font-bold tracking-tight text-[var(--dm-primary)] m-0"
+              >
+                {catalog.config.site_title}
+              </h1>
             </div>
-            <h1
-              id="hero-heading"
-              className="font-editorial text-3xl sm:text-5xl leading-tight font-semibold tracking-tight text-[var(--dm-primary)]"
-            >
-              {catalog.config.site_title}
-            </h1>
             <div
               className="w-20 h-1 rounded-full mx-auto overflow-hidden flex"
               aria-hidden="true"

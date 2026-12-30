@@ -43,7 +43,7 @@ function StripChip({
         }
         height={28}
         onLoad={onImageLoad}
-        className="h-6 sm:h-7 w-auto max-w-[112px] object-contain"
+        className="h-6 sm:h-7 w-auto max-w-[112px] object-contain rounded-[2px] bg-[#ffffff] px-1 py-0.5"
         loading="lazy"
       />
       {showLabelWithLogo && (

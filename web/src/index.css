@@ -183,13 +183,15 @@
   }
 
   h1 {
-    font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
+    font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
     font-size-adjust: from-font;
+    letter-spacing: -0.025em;
   }
 
   h2, h3 {
     font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
     font-size-adjust: from-font;
+    letter-spacing: -0.015em;
   }
 
   code, pre, kbd, samp {
@@ -210,30 +212,32 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgba(26, 86, 142, 0.28);
+  background-color: rgba(14, 20, 27, 0.55);
 }
 
 .font-editorial {
-  font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
+  font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
   font-size-adjust: from-font;
+  letter-spacing: -0.02em;
 }
 
 .font-display {
-  font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
+  font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
   font-size-adjust: from-font;
+  letter-spacing: -0.02em;
 }
 
-/* Clean airy editorial surface — 1px hairline border, sharp 4px radius, zero drop shadows */
+/* Clean airy surface — 1px hairline border, sharp 4px radius, adapts cleanly to light & dark */
 .editorial-sheet {
-  background-color: #ffffff;
-  border: 1px solid var(--dm-border, #e2e6ea);
+  background-color: var(--dm-surface, #ffffff);
+  border: 1px solid var(--dm-border, #dce1e7);
   border-radius: 4px;
   box-shadow: none;
 }
 
 .editorial-chart-frame {
-  background-color: #ffffff;
-  border: 1px solid var(--dm-border, #e2e6ea);
+  background-color: var(--dm-surface, #ffffff);
+  border: 1px solid var(--dm-border, #dce1e7);
   border-radius: 4px;
   box-shadow: none;
 }
@@ -274,16 +278,17 @@ dialog::backdrop {
   }
 }
 
-.prose-odkn h1 { @apply text-2xl font-semibold mt-4 mb-3 tracking-tight text-[#1a568e]; }
-.prose-odkn h2 { @apply text-xl font-semibold mt-6 mb-2 border-b border-[#e2e6ea] pb-1.5 text-[#1f2933]; }
-.prose-odkn h3 { @apply text-base font-semibold mt-4 mb-1.5 text-[#1f2933]; }
-.prose-odkn p { @apply my-2.5 leading-relaxed text-[#323f4b]; }
-.prose-odkn ul { @apply list-disc pl-6 my-2.5 space-y-1 text-[#323f4b]; }
-.prose-odkn ol { @apply list-decimal pl-6 my-2.5 space-y-1 text-[#323f4b]; }
-.prose-odkn a { @apply text-[#1a568e] underline decoration-[#c6daee] hover:text-[#13406b]; }
+.prose-odkn h1 { @apply text-2xl font-bold mt-4 mb-3 tracking-tight text-[var(--dm-primary)]; }
+.prose-odkn h2 { @apply text-xl font-semibold mt-6 mb-2 border-b border-[var(--dm-border)] pb-1.5 text-[var(--dm-text)]; }
+.prose-odkn h3 { @apply text-base font-semibold mt-4 mb-1.5 text-[var(--dm-text)]; }
+.prose-odkn p { @apply my-2.5 leading-relaxed text-[var(--dm-text)]; }
+.prose-odkn ul { @apply list-disc pl-6 my-2.5 space-y-1 text-[var(--dm-text)]; }
+.prose-odkn ol { @apply list-decimal pl-6 my-2.5 space-y-1 text-[var(--dm-text)]; }
+.prose-odkn a { @apply text-[var(--dm-primary)] underline decoration-[var(--dm-border-strong)] hover:text-[var(--dm-primary-hover)]; }
 .prose-odkn table { @apply w-full text-sm border-collapse my-4 tabular-nums; }
-.prose-odkn th { @apply text-left bg-[#f8f9fa] border-y border-[#e2e6ea] px-3 py-2 font-bold text-[#1f2933]; }
-.prose-odkn td { @apply border-b border-[#edf0f2] px-3 py-1.5; }
+.prose-odkn th { @apply text-left bg-[var(--dm-surface-low)] border-y border-[var(--dm-border)] px-3 py-2 font-bold text-[var(--dm-text)]; }
+.prose-odkn td { @apply border-b border-[var(--dm-border-subtle)] px-3 py-1.5 text-[var(--dm-text)]; }
+.prose-odkn blockquote { @apply border-l-2 border-[var(--dm-primary)] bg-[var(--dm-surface-low)] px-4 py-2 my-3 italic text-[var(--dm-text-muted)]; }
 .prose-odkn pre { @apply bg-[#1b2a36] text-[#f8f9fa] p-3.5 rounded-[4px] overflow-x-auto text-xs my-3 border border-[#1a568e]; }
 .prose-odkn code { @apply bg-[#f8f9fa] text-[#1f2933] px-1.5 py-0.5 rounded-[2px] text-xs; }
 .prose-odkn pre code { @apply bg-transparent text-[#f8f9fa] p-0; }

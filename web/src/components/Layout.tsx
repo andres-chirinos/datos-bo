@@ -136,6 +136,30 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
   const prevScrollPathnameRef = useRef<string>(location.pathname);
 
   useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    if (!location.hash || location.hash.startsWith("#/")) return;
+    const targetId = decodeURIComponent(location.hash.slice(1));
+    if (!targetId) return;
+
+    const tryScroll = (): boolean => {
+      const el = document.getElementById(targetId);
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        return true;
+      }
+      return false;
+    };
+
+    if (tryScroll()) return;
+    const rafId = window.requestAnimationFrame(() => {
+      if (!tryScroll()) {
+        window.setTimeout(tryScroll, 120);
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [location.hash, location.pathname]);
+
+  useEffect(() => {
     if (prevScrollPathnameRef.current === location.pathname) return;
     prevScrollPathnameRef.current = location.pathname;
     if (location.hash || navigationType === "POP" || typeof window === "undefined") {
