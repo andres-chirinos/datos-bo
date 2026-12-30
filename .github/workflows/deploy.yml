@@ -44,6 +44,7 @@ jobs:
           SOURCE_DATE_EPOCH: "1765152000"
         run: |
           python scripts/build_catalog.py --min-trust discovery --max-tlp TLP:GREEN --acknowledge-static-exposure
+          python scripts/build_usage_and_volume_metrics.py --public-dir web/public
 
       - name: Upload ODKN Audit Report Artifact
         uses: actions/upload-artifact@v4
@@ -53,7 +54,7 @@ jobs:
 
       - name: Test datos-bo Python extension & catalog compiler
         run: |
-          pytest packages/datos-bo/tests scripts/tests/test_build_catalog.py -q
+          pytest packages/datos-bo/tests scripts/tests -q
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -64,21 +65,38 @@ jobs:
 
       - name: Install & Test Portal SPA
         working-directory: web
+        env:
+          VITE_BASE_PATH: "/datos-bo/"
         run: |
           npm ci
           npm run test
           npm run build
 
+      - name: Generate Static SEO/FAIR HTML Shells, JSON-LD, Sitemap & 404 Fallback
+        run: |
+          python scripts/generate_static_shells.py --public-dir web/public --dist-dir web/dist --base-path /datos-bo
+
       - name: Verify Zero WASM Preload on Inicio & Root Discovery Files
         run: |
           test -f web/dist/.nojekyll
           test -f web/dist/.well-known/odkn.json
+          test -f web/dist/.well-known/agent-skills.json
+          test -f web/dist/.well-known/ard.json
           test -f web/dist/catalog_manifest.json
           test -f web/dist/catalog.jsonld
+          test -f web/dist/doc_labels_index.json
           test -f web/dist/join_graph.json
           test -f web/dist/llms.txt
           test -f web/dist/llms-full.txt
+          test -f web/dist/sitemap.xml
+          test -f web/dist/404.html
+          test -f web/dist/graficas/index.html
+          test -f web/dist/tableros/index.html
+          test -f web/dist/catalogo/index.html
+          test -f web/dist/paquetes/ine-dpa/index.html
+          test -f web/dist/paquetes/ine-dpa/departamentos/02/index.html
           ! grep -qiE "duckdb|vega|leaflet" web/dist/index.html
+          ! grep -qiE "#/concepto/" web/dist/llms.txt
 
       - name: Upload GitHub Pages Artifact
         if: github.event_name != 'pull_request'

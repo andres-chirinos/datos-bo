@@ -13,7 +13,9 @@ from .catalog import (
     DEFAULT_CATALOG_URL,
     DatosBoCatalogClient,
     _is_safe_https_url,
+    _normalize_record_value,
     is_node_mcp_allowed,
+    normalize_catalog_url,
 )
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -35,7 +37,7 @@ def _truncate_utf8(text: str, max_bytes: int) -> tuple[str, bool]:
 
 def _serialize_bounded_json(payload: dict[str, Any], max_bytes: int = MAX_PAYLOAD_BYTES) -> str:
     """Serialize payload to valid UTF-8 JSON <= max_bytes by trimming primary arrays."""
-    data = dict(payload)
+    data = _normalize_record_value(dict(payload))
     if isinstance(data.get("markdown_body"), str):
         body, was_cut = _truncate_utf8(data["markdown_body"], MAX_BODY_BYTES)
         data["markdown_body"] = body
@@ -267,22 +269,56 @@ class DatosBoMCPServer:
             if client is not None
             else DatosBoCatalogClient(source, enforce_llm_context=True)
         )
-        self._portal_base_url = (portal_base_url or self._resolve_portal_base_url()).rstrip("/")
+        raw_base = normalize_catalog_url(portal_base_url) if portal_base_url else self._resolve_portal_base_url()
+        self._portal_base_url = (raw_base if _is_safe_https_url(raw_base) else DEFAULT_CATALOG_URL).rstrip("/")
 
     def _resolve_portal_base_url(self) -> str:
-        if self.client._base_url and _is_safe_https_url(self.client._base_url):
-            return self.client._base_url
+        if self.client._base_url:
+            norm_client_url = normalize_catalog_url(self.client._base_url)
+            if _is_safe_https_url(norm_client_url):
+                return norm_client_url
         cfg = self.client._read_optional_json("portal.config.json")
         cfg_url = cfg.get("catalog_url")
-        if isinstance(cfg_url, str) and _is_safe_https_url(cfg_url):
-            return cfg_url
+        if isinstance(cfg_url, str) and cfg_url.strip():
+            norm_cfg_url = normalize_catalog_url(cfg_url)
+            if _is_safe_https_url(norm_cfg_url):
+                return norm_cfg_url
         return DEFAULT_CATALOG_URL
 
     def _concept_url(self, node_key: str) -> str:
-        return f"{self._portal_base_url}/#/concepto/{urllib.parse.quote(node_key, safe='')}"
+        raw = str(node_key or "").strip()
+        if ":" in raw:
+            slug, rel = raw.split(":", 1)
+        else:
+            slug, rel = raw, ""
+        okf_type = ""
+        try:
+            node = self.client.resolve_node(raw)
+            slug = str(node.get("bundle_slug") or slug).strip()
+            okf_type = str(node.get("okf_type") or "").strip()
+            node_rel = str(node.get("rel_path") or "").strip()
+            if node_rel:
+                rel = node_rel[:-3] if node_rel.lower().endswith(".md") else node_rel
+            elif not rel:
+                rel = str(node.get("concept_id") or "").strip()
+        except (KeyError, PermissionError, ValueError, OSError):
+            if rel.lower().endswith(".md"):
+                rel = rel[:-3]
+        rel = rel.strip("/")
+        if okf_type == "View" and rel and not rel.startswith("views/"):
+            rel = f"views/{rel}"
+        enc_slug = urllib.parse.quote(slug.strip("/"), safe="")
+        parts = [
+            urllib.parse.quote(seg, safe="")
+            for seg in rel.split("/")
+            if seg and seg not in (".", "..")
+        ]
+        if parts:
+            return f"{self._portal_base_url}/paquetes/{enc_slug}/{'/'.join(parts)}"
+        return f"{self._portal_base_url}/paquetes/{enc_slug}"
 
     def _bundle_url(self, bundle_slug: str) -> str:
-        return f"{self._portal_base_url}/#/buscador?bundle={urllib.parse.quote(bundle_slug, safe='')}"
+        return f"{self._portal_base_url}/paquetes/{urllib.parse.quote(str(bundle_slug or '').strip(), safe='')}"
 
     def _coverage_dict(self, node: dict[str, Any]) -> dict[str, Any]:
         bbox_vals = (

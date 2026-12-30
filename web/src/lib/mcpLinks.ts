@@ -169,14 +169,14 @@ export function buildClientSnippets({
     : null;
 
   const chatgptWebSteps = validMcpUrl
-    ? `1. Abre ChatGPT Web -> Configuración -> Aplicaciones y conectores -> Modo desarrollador -> Crear conector MCP.\n2. Nombre: ${siteTitle}\n3. URL del endpoint MCP (Streamable HTTP):\n   ${validMcpUrl}\n4. Autenticación: Sin autenticación (metadatos públicos TLP:CLEAR).`
+    ? `1. Abre ChatGPT Web -> Configuración -> Aplicaciones y conectores -> Modo desarrollador -> Crear conector MCP.\n2. Nombre: ${siteTitle}\n3. URL del endpoint MCP (Streamable HTTP):\n   ${validMcpUrl}\n4. Autenticación: Sin autenticación (datos públicos abiertos).`
     : null;
 
   const geminiWebSteps = validMcpUrl
-    ? `1. Abre Gemini -> Personalizar -> Conectores (${GEMINI_CONNECTORS_URL}) -> Agregar conector MCP.\n2. Nombre: ${siteTitle}\n3. URL del servidor MCP remoto:\n   ${validMcpUrl}\n4. Autenticación: Sin autenticación (metadatos públicos TLP:CLEAR).`
+    ? `1. Abre Gemini -> Personalizar -> Conectores (${GEMINI_CONNECTORS_URL}) -> Agregar conector MCP.\n2. Nombre: ${siteTitle}\n3. URL del servidor MCP remoto:\n   ${validMcpUrl}\n4. Autenticación: Sin autenticación (datos públicos abiertos).`
     : null;
 
-  const geminiWebPrompt = `Usa este catálogo público ODKN de Bolivia como referencia:\n${llmsTxtUrl}\n\n(Contexto completo: ${llmsFullTxtUrl})\n\nPregunta: ¿Qué datasets públicos tienen cobertura departamental y qué variables puedo cruzar vía INE DPA?`;
+  const geminiWebPrompt = `Usa este portal público de datos abiertos de Bolivia como referencia:\n${llmsTxtUrl}\n\n(Contexto completo: ${llmsFullTxtUrl})\n\nPregunta: ¿Qué conjuntos de datos públicos tienen cobertura departamental y qué variables puedo cruzar por código oficial INE?`;
 
   const antigravityJson = JSON.stringify(
     {

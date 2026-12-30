@@ -344,3 +344,486 @@ def test_monthly_workflow_yaml_is_valid() -> None:
     assert data["permissions"]["contents"] == "write"
     assert data["permissions"]["pull-requests"] == "write"
     assert data["permissions"]["issues"] == "write"
+
+
+def test_active_repo_subpath_migration_root_to_knowledge(tmp_path: Path) -> None:
+    idx = _load_indexer()
+    sha_old = "a" * 40
+    sha_new = "b" * 40
+
+    bundles_path = tmp_path / "bundles.yaml"
+    bundles_path.write_text(
+        f"""schema_version: 1
+local_dir: knowledge/bundles
+
+external:
+  - id: ciencia
+    title: Ciencia Bolivia
+    repo: https://github.com/andres-chirinos/ciencia.git
+    sha: "{sha_old}"
+    subpath: ""
+    status: active
+    max_size_mb: 50
+    notes: Previously at root.
+""",
+        encoding="utf-8",
+    )
+
+    class _MigrationClient:
+        def search_topic_repositories(self, topic: str, *, owner: str = "", include_forks: bool = False):
+            return [
+                idx.RepoCandidate(
+                    full_name="andres-chirinos/ciencia",
+                    owner="andres-chirinos",
+                    name="ciencia",
+                    html_url="https://github.com/andres-chirinos/ciencia",
+                    clone_url="https://github.com/andres-chirinos/ciencia.git",
+                    description="Ciencia abierta Bolivia",
+                    default_branch="main",
+                    homepage="http://andreschirinos.com/ciencia",
+                    has_pages=True,
+                ),
+            ]
+
+        def get_branch_head_sha(self, full_name: str, branch: str) -> str:
+            return sha_new
+
+        def list_index_md_subpaths(self, full_name: str, sha: str) -> list[str]:
+            return ["knowledge"]
+
+        def get_raw_file(self, full_name: str, file_path: str, sha: str) -> str | None:
+            if file_path == "knowledge/index.md":
+                return "---\nokf_version: '0.3'\ntitle: Ciencia Bolivia\nx-odkn:\n  base_uri: https://example.org/ciencia/\n---\n"
+            return None
+
+        def get_pages_html_url(self, full_name: str) -> str | None:
+            return "http://www.andreschirinos.com/ciencia/"
+
+    probed_subpaths: list[str] = []
+
+    def _probe(*, bundle_id: str, subpath: str, **_kw: Any) -> Any:
+        probed_subpaths.append(subpath)
+        if subpath == "knowledge":
+            return idx.ProbeResult(ok=True, size_mb=1.6, exported_concepts=62, title="Ciencia Bolivia")
+        return idx.ProbeResult(ok=False, error_summary="missing index.md at root")
+
+    report = idx.sync_topic_sources(
+        client=_MigrationClient(),
+        bundles_config_path=bundles_path,
+        probe_fn=_probe,
+        verify_url_fn=lambda url: url if "ciencia" in url else None,
+        now_iso="2026-12-27T14:00:00Z",
+    )
+
+    assert report.changed is True
+    assert probed_subpaths == ["knowledge"]
+    assert report.outcomes[0].action == "updated_sha"
+    assert report.outcomes[0].subpath == "knowledge"
+
+    saved = yaml.safe_load(bundles_path.read_text(encoding="utf-8"))
+    entry = saved["external"][0]
+    assert entry["sha"] == sha_new
+    assert entry["subpath"] == "knowledge"
+    assert entry["dashboard_url"] == "https://www.andreschirinos.com/ciencia/"
+
+
+def test_normalize_and_verify_dashboard_url_filters_404_and_non_html() -> None:
+    import io
+    import urllib.error
+
+    idx = _load_indexer()
+
+    assert idx.normalize_dashboard_url("http://andreschirinos.com/obscd") == "https://www.andreschirinos.com/obscd/"
+    assert (
+        idx.normalize_dashboard_url("http://www.andreschirinos.com/portales.mp.gob.bo")
+        == "https://www.andreschirinos.com/portales.mp.gob.bo/"
+    )
+    assert idx.normalize_dashboard_url("https://github.com/andres-chirinos/obscd") is None
+    assert idx.normalize_dashboard_url("javascript:alert(1)") is None
+
+    class _FakeHttpResp:
+        def __init__(self, status: int, ctype: str, body: bytes, final_url: str) -> None:
+            self.status = status
+            self.headers = {"Content-Type": ctype}
+            self._buf = io.BytesIO(body)
+            self._url = final_url
+
+        def read(self, n: int = -1) -> bytes:
+            return self._buf.read(n)
+
+        def geturl(self) -> str:
+            return self._url
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return None
+
+    class _FakeOpener:
+        def open(self, req, timeout=10.0):
+            url = req.full_url
+            if "datos-bo-stats" in url:
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            if "json-only" in url:
+                return _FakeHttpResp(200, "application/json", b'{"ok":true}', url)
+            if "empty-html" in url:
+                return _FakeHttpResp(200, "text/html", b"plain text without html tags", url)
+            return _FakeHttpResp(
+                200,
+                "text/html; charset=utf-8",
+                b"<!doctype html><html><head><title>BCB</title></head><body>Dashboard</body></html>",
+                url,
+            )
+
+    opener = _FakeOpener()
+    assert idx.verify_dashboard_url("http://www.andreschirinos.com/datos-bo-stats/", opener=opener) is None
+    assert idx.verify_dashboard_url("https://example.org/json-only/", opener=opener) is None
+    assert idx.verify_dashboard_url("https://example.org/empty-html/", opener=opener) is None
+    assert (
+        idx.verify_dashboard_url("http://andreschirinos.com/bcb-data", opener=opener)
+        == "https://www.andreschirinos.com/bcb-data/"
+    )
+
+    # Pages fallback when homepage is empty (e.g. bcb-data)
+    class _PagesClient:
+        def get_pages_html_url(self, full_name: str) -> str | None:
+            return (
+                "http://www.andreschirinos.com/bcb-data/"
+                if full_name == "andres-chirinos/bcb-data"
+                else "http://www.andreschirinos.com/datos-bo-stats/"
+            )
+
+    bcb_repo = idx.RepoCandidate(
+        full_name="andres-chirinos/bcb-data",
+        owner="andres-chirinos",
+        name="bcb-data",
+        html_url="https://github.com/andres-chirinos/bcb-data",
+        clone_url="https://github.com/andres-chirinos/bcb-data.git",
+        description="BCB",
+        default_branch="main",
+        homepage="",
+        has_pages=True,
+    )
+    stats_repo = idx.RepoCandidate(
+        full_name="andres-chirinos/datos-bo-stats",
+        owner="andres-chirinos",
+        name="datos-bo-stats",
+        html_url="https://github.com/andres-chirinos/datos-bo-stats",
+        clone_url="https://github.com/andres-chirinos/datos-bo-stats.git",
+        description="Stats",
+        default_branch="main",
+        homepage="",
+        has_pages=True,
+    )
+    assert (
+        idx.discover_repo_dashboard_url(
+            _PagesClient(),
+            bcb_repo,
+            verify_url_fn=lambda u: idx.verify_dashboard_url(u, opener=opener),
+        )
+        == "https://www.andreschirinos.com/bcb-data/"
+    )
+    assert (
+        idx.discover_repo_dashboard_url(
+            _PagesClient(),
+            stats_repo,
+            verify_url_fn=lambda u: idx.verify_dashboard_url(u, opener=opener),
+        )
+        is None
+    )
+
+
+def test_dump_bundles_yaml_preserves_dashboard_and_crosslink_fields() -> None:
+    idx = _load_indexer()
+    sample = {
+        "schema_version": 1,
+        "local_dir": "knowledge/bundles",
+        "local": {
+            "bcb-semanal": {
+                "expanded_bundle_slug": "bcb-data",
+                "related_bundle_slug": "bcb-data",
+                "repo_url": "https://github.com/andres-chirinos/bcb-data",
+                "dashboard_url": "https://www.andreschirinos.com/bcb-data/",
+            }
+        },
+        "external": [
+            {
+                "id": "bcb-data",
+                "title": "Series BCB",
+                "repo": "https://github.com/andres-chirinos/bcb-data.git",
+                "sha": "1" * 40,
+                "subpath": "knowledge",
+                "status": "active",
+                "max_size_mb": 400,
+                "dashboard_url": "https://www.andreschirinos.com/bcb-data/",
+                "dashboard_title": "Tablero BCB",
+                "dashboard_preview": "dashboards/bcb-data.webp",
+                "related_bundle_slug": "bcb-semanal",
+                "notes": "Clean.",
+            }
+        ],
+    }
+    dumped = idx.dump_bundles_yaml(sample)
+    assert yaml.safe_load(dumped) == sample
+    ext_section = dumped.split("external:\n", 1)[1]
+    assert ext_section.index("dashboard_url:") < ext_section.index("related_bundle_slug:") < ext_section.index("notes:")
+
+
+def test_dashboard_url_ssrf_github_redirect_and_plain_http_rejection() -> None:
+    import io
+
+    idx = _load_indexer()
+
+    # 1. Syntactic SSRF rejection: loopback, RFC1918, link-local IMDS, localhost, internal suffixes
+    for bad_url in (
+        "http://127.0.0.1:8080/",
+        "https://127.0.0.1/admin",
+        "https://[::1]/",
+        "http://localhost:3000/admin",
+        "https://localhost.localdomain/dashboard",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.1/tablero",
+        "https://192.168.1.15/",
+        "https://172.16.4.2/",
+        "https://portal.local/",
+        "https://tablero.internal/",
+        "https://observatorio.arpa/",
+    ):
+        assert idx.normalize_dashboard_url(bad_url) is None, f"Expected syntactic SSRF rejection for {bad_url}"
+        assert idx.verify_dashboard_url(bad_url) is None, f"Expected verify_dashboard_url SSRF rejection for {bad_url}"
+
+    class _Resp:
+        def __init__(self, final_url: str) -> None:
+            self.status = 200
+            self.headers = {"Content-Type": "text/html; charset=utf-8"}
+            self._buf = io.BytesIO(b"<!doctype html><html><head><title>App</title></head><body>ok</body></html>")
+            self._final_url = final_url
+
+        def read(self, n: int = -1) -> bytes:
+            return self._buf.read(n)
+
+        def geturl(self) -> str:
+            return self._final_url
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return None
+
+    class _RedirectOpener:
+        def __init__(self, final_url: str) -> None:
+            self._final_url = final_url
+
+        def open(self, req, timeout=10.0):
+            return _Resp(self._final_url)
+
+    # 2. Redirect-to-github.com bypass MUST be rejected (no `or normalized` fallback)
+    assert (
+        idx.verify_dashboard_url(
+            "https://example.org/redir-to-github",
+            opener=_RedirectOpener("https://github.com/org/repo"),
+        )
+        is None
+    )
+
+    # 3. Redirect-to-loopback / IMDS MUST be rejected even with custom opener
+    assert (
+        idx.verify_dashboard_url(
+            "https://example.org/redir-to-imds",
+            opener=_RedirectOpener("http://169.254.169.254/latest/meta-data/"),
+        )
+        is None
+    )
+
+    # 4. Plain non-HTTPS final URL MUST be rejected, while HTTP -> HTTPS upgrade redirect succeeds
+    assert (
+        idx.verify_dashboard_url(
+            "http://example.gob.bo/tablero",
+            opener=_RedirectOpener("http://example.gob.bo/tablero"),
+        )
+        is None
+    )
+    assert (
+        idx.verify_dashboard_url(
+            "http://example.gob.bo/tablero",
+            opener=_RedirectOpener("https://example.gob.bo/tablero"),
+        )
+        == "https://example.gob.bo/tablero"
+    )
+
+
+def test_malformed_urls_ports_trailing_dot_fqdns_and_posix_ipv4_literals(tmp_path: Path) -> None:
+    import io
+
+    idx = _load_indexer()
+    ce_spec = importlib.util.spec_from_file_location(
+        "catalog_enrichment", REPO_ROOT / "scripts" / "catalog_enrichment.py"
+    )
+    assert ce_spec and ce_spec.loader
+    ce = importlib.util.module_from_spec(ce_spec)
+    sys.modules[ce_spec.name] = ce
+    ce_spec.loader.exec_module(ce)
+
+    # 1. Malformed IPv6 and invalid/out-of-range ports MUST return None and NEVER crash sync_topic_sources()
+    malformed_port_or_ipv6 = (
+        "https://[unclosed-ipv6/tablero",
+        "https://[127.0.0.1]/tablero",
+        "https://[localhost]/tablero",
+        "http://andreschirinos.com:99999/obscd",
+        "http://andreschirinos.com:abc/obscd",
+        "http://andreschirinos.com:0/obscd",
+        "https://example.com:99999/",
+        "https://example.com:0/",
+        "https://example.com:abc/",
+        "https://example.com:/",
+    )
+    for bad in malformed_port_or_ipv6:
+        assert idx.normalize_dashboard_url(bad) is None, f"Expected None for malformed URL {bad!r}"
+        assert ce.normalize_dashboard_url_https(bad) is None, f"Expected None in enrichment for {bad!r}"
+
+    bundles_path = tmp_path / "bundles.yaml"
+    bundles_path.write_text(
+        "schema_version: 1\nlocal_dir: knowledge/bundles\nexternal: []\n",
+        encoding="utf-8",
+    )
+
+    class _UntrustedHomepageClient:
+        def search_topic_repositories(self, *_a: Any, **_kw: Any):
+            return [
+                idx.RepoCandidate(
+                    full_name=f"untrusted/repo-{i}",
+                    owner="untrusted",
+                    name=f"repo-{i}",
+                    html_url=f"https://github.com/untrusted/repo-{i}",
+                    clone_url=f"https://github.com/untrusted/repo-{i}.git",
+                    description="Untrusted homepage test",
+                    default_branch="main",
+                    homepage=bad_hp,
+                    has_pages=True,
+                )
+                for i, bad_hp in enumerate(malformed_port_or_ipv6)
+            ]
+
+        def get_branch_head_sha(self, *_a: Any) -> str:
+            return "a" * 40
+
+        def list_index_md_subpaths(self, *_a: Any) -> list[str]:
+            return []
+
+        def get_raw_file(self, *_a: Any) -> str | None:
+            return None
+
+        def get_pages_html_url(self, full_name: str) -> str | None:
+            idx_num = int(full_name.rsplit("-", 1)[-1])
+            return malformed_port_or_ipv6[(idx_num + 1) % len(malformed_port_or_ipv6)]
+
+    report = idx.sync_topic_sources(
+        client=_UntrustedHomepageClient(),
+        bundles_config_path=bundles_path,
+        dry_run=True,
+        now_iso="2026-12-27T17:00:00Z",
+    )
+    assert report.discovered_count == len(malformed_port_or_ipv6)
+    assert all(o.action == "added_pending" for o in report.outcomes)
+
+    # 2. Trailing-dot FQDNs, dot-only/leading-dot hosts, whitespace/control chars, single-label & POSIX IPv4 literals
+    rejected_edge_urls = (
+        "https://github.com./org/repo",
+        "https://www.github.com./org/repo",
+        "https://api.github.com./repos/org/repo",
+        "https://raw.githubusercontent.com./org/repo/main/index.html",
+        "http://localhost.:8080/admin",
+        "https://foo.localhost./",
+        "https://internal.local./",
+        "https://router.lan./",
+        "https://./",
+        "https://../",
+        "https://.example.com/",
+        "https://example..com/",
+        "https://intranet/",
+        "https://example.com/path with spaces",
+        "https://example.com/path\r\nX-Injected: 1",
+        "https://example.com/path\nnewline",
+        "https://example.com/path\ttab",
+        "https://127.0.0.1\\@example.com/",
+        "https://github\uff0ecom/org/repo",
+        "https://127\uff0e0\uff0e0\uff0e1/",
+        "https://2130706433/",
+        "https://2852039166/",
+        "https://0x7f000001/",
+        "https://0177.0.0.1/",
+        "https://127.1/",
+        "https://99999999999/",
+    )
+    for bad_edge in rejected_edge_urls:
+        assert idx.normalize_dashboard_url(bad_edge) is None, f"Expected None for {bad_edge!r}"
+        assert ce.normalize_dashboard_url_https(bad_edge) is None, f"Expected None in enrichment for {bad_edge!r}"
+
+    # 3. Valid trailing-dot FQDN canonicalization & custom port preservation
+    assert (
+        idx.normalize_dashboard_url("http://andreschirinos.com./obscd")
+        == "https://www.andreschirinos.com/obscd/"
+    )
+    assert (
+        ce.normalize_dashboard_url_https("http://andreschirinos.com./obscd")
+        == "https://www.andreschirinos.com/obscd/"
+    )
+    assert (
+        idx.normalize_dashboard_url("https://portales.mp.gob.bo./")
+        == "https://portales.mp.gob.bo/"
+    )
+    assert (
+        ce.normalize_dashboard_url_https("https://portales.mp.gob.bo./")
+        == "https://portales.mp.gob.bo/"
+    )
+    assert (
+        idx.normalize_dashboard_url("https://observatorio.gob.bo:8443/tablero")
+        == "https://observatorio.gob.bo:8443/tablero"
+    )
+    assert idx.normalize_dashboard_url("https://cafe.de/datos") == "https://cafe.de/datos"
+
+    # 4. Redirect landing on trailing-dot github.com. or POSIX shortened loopback 127.1 MUST return None
+    class _RedirectResp:
+        def __init__(self, final_url: str) -> None:
+            self.status = 200
+            self.headers = {"Content-Type": "text/html; charset=utf-8"}
+            self._buf = io.BytesIO(b"<!doctype html><html><body>Page</body></html>")
+            self._final_url = final_url
+
+        def read(self, n: int = -1) -> bytes:
+            return self._buf.read(n)
+
+        def geturl(self) -> str:
+            return self._final_url
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a: object):
+            return None
+
+    class _CustomOpener:
+        def __init__(self, final_url: str) -> None:
+            self._final_url = final_url
+
+        def open(self, req: Any, timeout: float = 10.0):
+            return _RedirectResp(self._final_url)
+
+    assert (
+        idx.verify_dashboard_url(
+            "https://example.org/redir-gh-dot",
+            opener=_CustomOpener("https://github.com./org/repo"),
+        )
+        is None
+    )
+    assert (
+        idx.verify_dashboard_url(
+            "https://example.org/redir-posix-loopback",
+            opener=_CustomOpener("https://127.1/"),
+        )
+        is None
+    )
+
+

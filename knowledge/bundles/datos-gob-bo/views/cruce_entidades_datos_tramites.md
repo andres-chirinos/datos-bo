@@ -1,7 +1,7 @@
 ---
 type: View
 title: Cruce Institucional — Datos Abiertos vs. Trámites por Entidad Pública (datos.gob.bo × gob.bo)
-description: Vista multi-dataset que enlaza instituciones públicas de datos.gob.bo y el directorio de trámites gob.bo mediante el clasificador entidades_publicas y su Crosswalk verificado.
+description: Comparación interinstitucional que enlaza entidades públicas del portal de datos abiertos y el directorio nacional de trámites ciudadanos mediante su pasarela oficial de siglas.
 status: active
 tags:
 - TLP:CLEAR
@@ -67,8 +67,7 @@ SELECT
 FROM left_ctx l
 FULL OUTER JOIN right_ctx r ON l.entidad_codigo = r.entidad_codigo
 WHERE COALESCE(l.recursos_abiertos, 0) > 0 OR COALESCE(r.tramites_registrados, 0) > 0
-ORDER BY tramites_registrados DESC, recursos_abiertos DESC
-LIMIT 15;
+ORDER BY tramites_registrados DESC, recursos_abiertos DESC;
 ```
 
 ```vega-lite

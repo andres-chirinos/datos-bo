@@ -37,8 +37,7 @@ SELECT TRIM(organization) AS organization,
 FROM catalogo_datos_gob_bo
 WHERE organization IS NOT NULL AND TRIM(organization) <> ''
 GROUP BY TRIM(organization)
-ORDER BY num_resources DESC
-LIMIT 12;
+ORDER BY num_resources DESC;
 ```
 
 ```vega-lite

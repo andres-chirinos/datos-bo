@@ -7,7 +7,9 @@ import {
   CatalogSearchEngine,
   classifyVariableDimension,
   computeLifecycleState,
+  extractNodeIdentifierSearchFields,
   foldSpanish,
+  humanizeIdentifierFallbackEs,
   normalizeDriftBucket,
   VariableSearchEngine,
 } from "../searchEngine";
@@ -139,7 +141,7 @@ describe("CatalogSearchEngine (Spanish Typesense-like search + facets)", () => {
     const onlyViews = engine.search("evolucion", { entityType: "View" });
     expect(onlyViews.total).toBe(1);
     expect(onlyViews.hits[0].entity_type).toBe("View");
-    expect(onlyViews.hits[0].route).toBe("/concepto/bcb-semanal%3Aviews%2Fevolucion_rin");
+    expect(onlyViews.hits[0].route).toBe("/paquetes/bcb-semanal/views/evolucion_rin");
 
     const byTag = engine.search("", { tag: "reservas" });
     expect(byTag.total).toBe(1);
@@ -148,7 +150,7 @@ describe("CatalogSearchEngine (Spanish Typesense-like search + facets)", () => {
     const bundleHit = engine.search("liquidez", { entityType: "Bundle" });
     expect(bundleHit.total).toBe(1);
     expect(bundleHit.hits[0].kind).toBe("bundle");
-    expect(bundleHit.hits[0].route).toBe("/buscador?bundle=bcb-semanal");
+    expect(bundleHit.hits[0].route).toBe("/paquetes/bcb-semanal");
     expect(bundleHit.hits[0].allow_llm).toBe(true);
   });
 
@@ -384,6 +386,157 @@ describe("CatalogSearchEngine (Spanish Typesense-like search + facets)", () => {
     expect(escapeHtml(`<a href="x">A & 'B'</a>`)).toBe(
       "&lt;a href=&quot;x&quot;&gt;A &amp; &#39;B&#39;&lt;/a&gt;"
     );
+  });
+
+  it("indexes concept_id, rel_path, and node_key tokens exclusively in background search fields while keeping Layer-1 titles/aliases jargon-free and prototype-safe", () => {
+    const extraBundles: BundleSummaryRow[] = [
+      ...SAMPLE_BUNDLES,
+      {
+        ...SAMPLE_BUNDLES[0],
+        bundle_slug: "meteorologia-bolivia",
+        bundle_id: "did:web:datos.bo:meteorologia-bolivia",
+        title: "Meteorología Bolivia (SENAMHI)",
+        description: "Observaciones meteorológicas diarias por estación y provincia.",
+      },
+      {
+        ...SAMPLE_BUNDLES[0],
+        bundle_slug: "air-quality-lapaz",
+        bundle_id: "did:web:datos.bo:air-quality-lapaz",
+        title: "Calidad del Aire La Paz",
+        description: "Monitoreo atmosférico municipal.",
+      },
+      {
+        ...SAMPLE_BUNDLES[0],
+        bundle_slug: "constructor",
+        bundle_id: "did:web:datos.bo:constructor",
+        title: "",
+        description: "Paquete sintético con clave en Object.prototype.",
+      },
+    ];
+
+    const nameProvinceNode: CatalogNodeRow = {
+      ...SAMPLE_NODES[0],
+      node_key: "meteorologia-bolivia:variables/name_province",
+      bundle_slug: "meteorologia-bolivia",
+      concept_id: "variables/name_province",
+      rel_path: "variables/name_province.md",
+      title: "Nombre de Provincia (meteorologia-bolivia)",
+      summary:
+        "Variable local enlazada a provincias del clasificador territorial oficial.",
+      okf_type: "Variable",
+      tags_pipe: "dpa|ine|provincias|variable",
+    };
+
+    const airFlagsNode: CatalogNodeRow = {
+      ...SAMPLE_NODES[0],
+      node_key: "air-quality-lapaz:classifications/banderas_calidad",
+      bundle_slug: "air-quality-lapaz",
+      concept_id: "classifications/banderas_calidad",
+      rel_path: "classifications/banderas_calidad.md",
+      title: "Banderas de Validación Atmosférica",
+      summary: "Códigos operativos de estaciones automáticas.",
+      okf_type: "Classification",
+      tags_pipe: "aire|lapaz",
+    };
+
+    const emptyTitleJargonNode: CatalogNodeRow = {
+      ...SAMPLE_NODES[0],
+      node_key: "meteorologia-bolivia:variables/drift_status_bbox",
+      bundle_slug: "meteorologia-bolivia",
+      concept_id: "variables/drift_status_bbox",
+      rel_path: "variables/drift_status_bbox.md",
+      title: "",
+      summary: "Indicador sintético sin título declarado.",
+      okf_type: "Variable",
+      tags_pipe: "clima",
+    };
+
+    const protoCollisionNode: CatalogNodeRow = {
+      ...SAMPLE_NODES[0],
+      node_key: "constructor:variables/toString",
+      bundle_slug: "constructor",
+      concept_id: "variables/toString",
+      rel_path: "variables/toString.md",
+      title: "Variable con Claves de Prototipo",
+      summary: "Verifica seguridad de Object.hasOwn en facetas e índices.",
+      okf_type: "Variable",
+      tags_pipe: "proto",
+    };
+
+    const attributionsIndex: AttributionsIndex = {
+      generated_at: "2026-12-28T00:00:00Z",
+      by_node: {},
+      by_bundle: {},
+    };
+
+    const extracted = extractNodeIdentifierSearchFields(nameProvinceNode);
+    expect(extracted.tokensText.split(" ")).toEqual(
+      expect.arrayContaining(["meteorologia", "bolivia", "variables", "name", "province"])
+    );
+    expect(humanizeIdentifierFallbackEs("variables/drift_status_bbox.md")).not.toMatch(
+      /drift_status|bbox|_/i
+    );
+
+    const engine = new CatalogSearchEngine(
+      extraBundles,
+      [...SAMPLE_NODES, nameProvinceNode, airFlagsNode, emptyTitleJargonNode, protoCollisionNode],
+      [],
+      attributionsIndex
+    );
+
+    // 1. /catalogo MiniSearch matches snake_case leaf, relative path, and full node_key without hardcoding
+    const leafHits = engine.search("name_province", { kind: "concept" });
+    expect(leafHits.total).toBe(1);
+    expect(leafHits.hits[0].route).toBe(
+      "/paquetes/meteorologia-bolivia/variables/name_province"
+    );
+    expect(leafHits.hits[0].aliases).toEqual([]);
+
+    const relHits = engine.search("variables/name_province", { kind: "concept" });
+    expect(relHits.total).toBe(1);
+    expect(relHits.hits[0].node?.node_key).toBe(
+      "meteorologia-bolivia:variables/name_province"
+    );
+
+    const keyHits = engine.search("meteorologia-bolivia:variables/name_province", {
+      kind: "concept",
+    });
+    expect(keyHits.total).toBe(1);
+    expect(keyHits.hits[0].node?.node_key).toBe(
+      "meteorologia-bolivia:variables/name_province"
+    );
+
+    // Multi-bundle generality check on a second independent snake_case concept_id
+    const flagsHits = engine.search("banderas_calidad", { kind: "concept" });
+    expect(flagsHits.total).toBe(1);
+    expect(flagsHits.hits[0].route).toBe(
+      "/paquetes/air-quality-lapaz/classifications/banderas_calidad"
+    );
+
+    // 2. Omnibox ⌘K matches identifier tokens without setting matchedAlias or leaking snake_case
+    const omniLeaf = engine.searchOmnibox("name_province");
+    expect(omniLeaf.length).toBeGreaterThanOrEqual(1);
+    expect(omniLeaf[0].route).toBe(
+      "/paquetes/meteorologia-bolivia/variables/name_province"
+    );
+    expect(omniLeaf[0].title).toBe("Nombre de Provincia (meteorologia-bolivia)");
+    expect(omniLeaf[0].matchedAlias).toBeUndefined();
+    expect(omniLeaf[0].badgeText).toContain(" · Variable estadística");
+
+    const omniPath = engine.searchOmnibox("variables/name_province");
+    expect(omniPath[0].route).toBe(
+      "/paquetes/meteorologia-bolivia/variables/name_province"
+    );
+    expect(omniPath[0].matchedAlias).toBeUndefined();
+
+    // 3. Synthetic empty-title node fallback is humanized and scrubbed of Layer-1 technical jargon
+    const emptyTitleHit = engine.searchOmnibox("drift_status_bbox");
+    expect(emptyTitleHit.length).toBe(1);
+    expect(emptyTitleHit[0].title).not.toMatch(/drift_status|\bdrift\b|\bbbox\b|_/i);
+
+    // 4. Object.prototype keys ("constructor", "toString") produce exact numeric facet counts without TypeError
+    const protoSearch = engine.search("", { kind: "concept" });
+    expect(protoSearch.facets.bundle_slug["constructor"]).toBe(1);
   });
 });
 
@@ -1279,12 +1432,15 @@ describe("entityCoverage (join_graph.json entity/municipality lookup & filtering
     expect(sit!.counts.totalViews).toBe(0);
   });
 
-  it("distinguishes L0, L1, L2, and L3 access tier badges even when L2 carries NON_PUBLIC", () => {
-    expect(describeAccessTier("L0", "PUBLIC").label).toBe("Acceso abierto");
-    expect(describeAccessTier("L1", "RESTRICTED").label).toBe("Acceso con registro (L1)");
-    expect(describeAccessTier("L2", "NON_PUBLIC").label).toBe("Acceso gestionado (L2)");
-    expect(describeAccessTier("L3", "NON_PUBLIC").label).toBe("Solo metadatos (L3)");
-    expect(describeAccessTier(null, "NON_PUBLIC").label).toBe("Solo metadatos (L3)");
+  it("distinguishes L0, L1, L2, and L3 access tier badges with jargon-free Layer-1 labels while preserving Layer-2 technicalCode", () => {
+    expect(describeAccessTier("L0", "PUBLIC").label).toBe("Datos públicos abiertos");
+    expect(describeAccessTier("L0", "PUBLIC").technicalCode).toBe("L0 · PUBLIC");
+    expect(describeAccessTier("L1", "RESTRICTED").label).toBe("Acceso con registro");
+    expect(describeAccessTier("L1", "RESTRICTED").technicalCode).toBe("L1 · RESTRICTED");
+    expect(describeAccessTier("L2", "NON_PUBLIC").label).toBe("Acceso institucional acordado");
+    expect(describeAccessTier("L2", "NON_PUBLIC").technicalCode).toBe("L2 · NON_PUBLIC");
+    expect(describeAccessTier("L3", "NON_PUBLIC").label).toBe("Solo ficha descriptiva");
+    expect(describeAccessTier(null, "NON_PUBLIC").label).toBe("Solo ficha descriptiva");
   });
 
   it("describes all 7 precomputed chart kinds and formats compact Spanish values", () => {

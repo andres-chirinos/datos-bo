@@ -1,5 +1,7 @@
 # Ephemeral build & compilation artifacts (never commit generated catalog output)
 .build/
+node_modules/
+.vite/
 web/dist/
 web/node_modules/
 web/.vite/
@@ -16,6 +18,8 @@ web/public/view_previews.json
 web/public/attributions_index.json
 web/public/join_graph.json
 web/public/logos/
+web/public/dashboards/
+web/public/geo/
 web/public/portal.config.json
 web/public/theme.css
 web/public/tables/

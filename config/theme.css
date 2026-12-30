@@ -1,44 +1,59 @@
-/* Datos Bolivia — Stitch Civic Cobalt × Our World in Data Archival Paper tokens */
+/* Datos Bolivia — Open Civic & Scientific Portal Design Tokens (Light + Dark, WCAG AA) */
 :root {
-  /* Structural chrome & editorial ink (OWID Oxford Navy) */
-  --dm-primary: #002147;
-  --dm-primary-hover: #0b3260;
-  --dm-on-primary: #ffffff;
+  color-scheme: light dark;
 
-  /* Interactive links, CTAs & Knowledge Graph highlights (Stitch Civic Cobalt) */
-  --dm-interactive: #004ac6;
-  --dm-interactive-hover: #003999;
-  --dm-interactive-soft: #eef3ff;
-  --dm-secondary: #4c6a9c;
+  /* Primary institutional blue & navigation ink */
+  --dm-primary: light-dark(#1a568e, #6eb2f5);
+  --dm-primary-hover: light-dark(#13406b, #93c7f8);
+  --dm-on-primary: light-dark(#ffffff, #0b1622);
 
-  /* Editorial kickers, masthead hairline & alerts (OWID Terracotta) */
-  --dm-accent: #b13507;
-  --dm-accent-hover: #8f2905;
-  --dm-accent-soft: #f5efe6;
+  /* Interactive links & highlights */
+  --dm-interactive: light-dark(#1a568e, #6eb2f5);
+  --dm-interactive-hover: light-dark(#13406b, #93c7f8);
+  --dm-interactive-soft: light-dark(#e9f2fb, #182b3f);
+  --dm-secondary: light-dark(#496682, #9db4cb);
 
-  /* Archival warm paper surfaces & hairlines */
-  --dm-neutral: #f2f0e9;
-  --dm-bg: #f8f7f3;
-  --dm-surface: #ffffff;
-  --dm-surface-low: #f5f3ec;
-  --dm-surface-dim: #f2f0e9;
-  --dm-surface-muted: #ebe8df;
-  --dm-border: #dcd9d0;
-  --dm-border-subtle: #eae7df;
-  --dm-text: #1c242b;
-  --dm-text-muted: #5b6570;
-  --dm-text-subtle: #858d96;
+  /* Subtle editorial accent & alerts */
+  --dm-accent: light-dark(#b84a39, #e57a69);
+  --dm-accent-hover: light-dark(#963a2b, #f09586);
+  --dm-accent-soft: light-dark(#fdf2f0, #341c1a);
 
-  /* Semantic validation tones */
-  --dm-success: #2c8465;
-  --dm-warn: #9a5b08;
-  --dm-warn-soft: #fbf3e2;
-  --dm-danger: #b13507;
-  --dm-danger-soft: #fceae5;
+  /* Bolivian tricolor institutional identity accents */
+  --dm-bo-red: #d52b1e;
+  --dm-bo-yellow: #f9e300;
+  --dm-bo-green: #007934;
 
-  --dm-radius: 0.25rem;
+  /* Architectural gray canvas for depth & crisp elevated card surfaces */
+  --dm-neutral: light-dark(#edf1f5, #1b2430);
+  --dm-bg: light-dark(#eef1f5, #0e141b);
+  --dm-surface: light-dark(#ffffff, #161f29);
+  --dm-surface-low: light-dark(#f6f8fa, #1d2733);
+  --dm-surface-dim: light-dark(#e7ecf1, #232f3d);
+  --dm-surface-muted: light-dark(#dde3ea, #2a3747);
+  --dm-border: light-dark(#dce1e7, #2c3948);
+  --dm-border-strong: light-dark(#c5ced8, #3d4e61);
+  --dm-border-subtle: light-dark(#e9edf2, #24303e);
+  --dm-text: light-dark(#1f2933, #edf2f7);
+  --dm-text-muted: light-dark(#52606d, #a6b6c7);
+  --dm-text-subtle: light-dark(#616e7c, #8b9db0);
+
+  /* Semantic validation tones (>= 4.5:1 WCAG AA contrast) */
+  --dm-success: light-dark(#1f6b50, #55c595);
+  --dm-warn: light-dark(#8a5614, #e5b55d);
+  --dm-warn-soft: light-dark(#fbf3e2, #312614);
+  --dm-danger: light-dark(#b84a39, #eb8271);
+  --dm-danger-soft: light-dark(#fdf2f0, #341c1a);
+
+  --dm-radius: 6px;
   --dm-font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
   --dm-font-display: "Playfair Display", Georgia, "Times New Roman", serif;
   --dm-font-sans: "Lato", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --dm-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
 }

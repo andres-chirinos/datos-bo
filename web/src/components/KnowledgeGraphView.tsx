@@ -3,7 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import type { CatalogEdgeRow, CatalogNodeRow } from "../types/catalog";
 import { isSafeHttpUrl } from "../lib/urlSafety";
-import { describeEntityTypeEs } from "../lib/dataspaceLabels";
+import {
+  describeEntityTypeEs,
+  describePredicateEs,
+  scrubLayer1TextEs,
+} from "../lib/humanLabels";
+import { buildCanonicalNodePath } from "../lib/routing";
 
 interface Props {
   nodes: CatalogNodeRow[];
@@ -24,10 +29,10 @@ interface PositionedNode {
 }
 
 const TYPE_COLORS: Record<string, string> = {
-  Classification: "#b13507",
+  Classification: "#b84a39",
   Crosswalk: "#2c8465",
-  Dataset: "#002147",
-  View: "#004ac6",
+  Dataset: "#1d4e6e",
+  View: "#1d4e6e",
   Variable: "#4c6a9c",
   Concept: "#6d3e91",
   External: "#858d96",
@@ -64,7 +69,9 @@ function computeClusteredLayout(
       const extId = `ext:${e.target_iri}`;
       if (!externalMap.has(extId)) {
         externalMap.set(extId, {
-          label: e.target_label || e.target_iri.replace(/^https?:\/\//, "").slice(0, 26),
+          label:
+            scrubLayer1TextEs(e.target_label) ||
+            e.target_iri.replace(/^https?:\/\//, "").slice(0, 26),
           iri: e.target_iri,
         });
       }
@@ -118,7 +125,7 @@ function computeClusteredLayout(
       const y = count === 1 && ry < 100 ? cy : cy + ry * Math.sin(angle);
       positioned.push({
         id: n.node_key,
-        label: n.title || n.concept_id,
+        label: scrubLayer1TextEs(n.title || n.concept_id) || n.concept_id,
         bundleSlug: n.bundle_slug,
         okfType: n.okf_type,
         x,
@@ -213,7 +220,7 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
       className={
         fullscreen
           ? "fixed inset-0 z-50 bg-[var(--dm-bg)] flex flex-col p-4 sm:p-6"
-          : "owid-paper-sheet overflow-hidden flex flex-col"
+          : "editorial-sheet overflow-hidden flex flex-col"
       }
     >
       {/* Graph toolbar */}
@@ -337,7 +344,7 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
                   y1={s.y}
                   x2={t.x}
                   y2={t.y}
-                  stroke={active ? "#004ac6" : isSemantic ? "#4c6a9c" : "#c8c4b8"}
+                  stroke={active ? "#1d4e6e" : isSemantic ? "#4c6a9c" : "#c8c4b8"}
                   strokeWidth={active ? 2.2 : isSemantic ? 1.3 : 1}
                   strokeDasharray={edge.predicate.includes("closeMatch") ? "3 3" : undefined}
                   strokeOpacity={dimmed ? 0.14 : active ? 0.95 : 0.65}
@@ -369,14 +376,28 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
                       window.open(n.externalUrl, "_blank", "noopener,noreferrer");
                     } else if (!n.isExternal) {
                       setFullscreen(false);
-                      navigate(`/concepto/${encodeURIComponent(n.id)}`);
+                      const matched = nodes.find((row) => row.node_key === n.id);
+                      if (matched) {
+                        navigate(buildCanonicalNodePath(matched));
+                      } else {
+                        const colonIdx = n.id.indexOf(":");
+                        if (colonIdx > 0) {
+                          navigate(
+                            buildCanonicalNodePath({
+                              bundle_slug: n.id.slice(0, colonIdx),
+                              concept_id: n.id.slice(colonIdx + 1),
+                              okf_type: n.okfType,
+                            })
+                          );
+                        }
+                      }
                     }
                   }}
                 >
                   <circle
                     r={isHovered ? n.radius + 3 : n.radius}
                     fill={n.color}
-                    stroke={isHovered ? "#004ac6" : "#ffffff"}
+                    stroke={isHovered ? "#1d4e6e" : "#ffffff"}
                     strokeWidth={isHovered ? 2.5 : 1.5}
                   />
                   {showLabel && (
@@ -398,7 +419,7 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
 
         {/* Hover Inspector Card */}
         {hoveredNode && (
-          <div className="absolute bottom-3 left-3 max-w-sm bg-white/95 border border-[var(--dm-border)] rounded-[3px] p-3 shadow-sm text-xs pointer-events-none space-y-1">
+          <div className="absolute bottom-3 left-3 max-w-sm bg-white/95 border border-[var(--dm-border)] rounded-[3px] p-3 text-xs pointer-events-none space-y-1">
             <div className="flex items-center gap-2">
               <span
                 className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
@@ -408,13 +429,15 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
                 {hoveredNode.label}
               </span>
             </div>
-            <div className="text-[11px] text-[var(--dm-text-muted)] font-mono">
+            <div className="text-[11px] text-[var(--dm-text-muted)]">
               {describeEntityTypeEs(hoveredNode.okfType)} · {hoveredNode.bundleSlug}
             </div>
             {hoveredEdges.length > 0 && (
-              <div className="text-[10.5px] text-[var(--dm-text-muted)] pt-1 border-t border-[var(--dm-border-subtle)]">
+              <div className="text-[10.5px] text-[var(--dm-text-muted)] pt-1 border-t border-[var(--dm-border-subtle)] tabular-nums">
                 {hoveredEdges.length} conexión(es):{" "}
-                {Array.from(new Set(hoveredEdges.map((e) => e.predicate)))
+                {Array.from(
+                  new Set(hoveredEdges.map((e) => describePredicateEs(e.predicate)))
+                )
                   .slice(0, 3)
                   .join(", ")}
               </div>
@@ -441,7 +464,7 @@ export default function KnowledgeGraphView({ nodes, edges }: Props) {
             )
           )}
         </div>
-        <span>Arrastra para mover · Rueda para zoom · Clic para navegar</span>
+        <span>Arrastra para mover · Rueda para zoom · Clic para abrir ficha</span>
       </div>
     </div>
   );

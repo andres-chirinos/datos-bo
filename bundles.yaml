@@ -5,6 +5,64 @@
 schema_version: 1
 local_dir: knowledge/bundles
 
+local:
+  bcb-semanal:
+    expanded_bundle_slug: bcb-data
+    related_bundle_slug: bcb-data
+    repo_url: https://github.com/andres-chirinos/bcb-data
+    dashboard_url: https://www.andreschirinos.com/bcb-data/
+    dashboard_title: Estadísticas Monetarias y Financieras del Banco Central de Bolivia
+    dashboard_preview: dashboards/bcb-data.webp
+  catalogo-ine:
+    expanded_bundle_slug: ine-data
+    related_bundle_slug: ine-data
+    repo_url: https://github.com/andres-chirinos/ine-data
+    dashboard_url: https://www.andreschirinos.com/ine-data/
+    dashboard_title: Estadísticas Oficiales y Archivo Nacional de Datos del INE
+    dashboard_preview: dashboards/ine-data.webp
+  anh-dispatch-reports:
+    expanded_bundle_slug: bo-combustible
+    related_bundle_slug: bo-combustible
+    repo_url: https://github.com/andres-chirinos/anh-dispatch-reports
+    dashboard_url: https://www.andreschirinos.com/anh-dispatch-reports/
+    dashboard_title: Monitor Histórico de Despachos de Combustibles ANH
+    dashboard_preview: dashboards/anh-dispatch-reports.webp
+  delitos-fiscalia:
+    expanded_bundle_slug: obscd
+    related_bundle_slug: obscd
+    repo_url: https://github.com/andres-chirinos/portales.mp.gob.bo
+    dashboard_url: https://www.andreschirinos.com/portales.mp.gob.bo/
+    dashboard_title: Observatorio de Denuncias del Ministerio Público
+    dashboard_preview: dashboards/portales-mp.webp
+  geobolivia-geoserver:
+    expanded_bundle_slug: geodatos
+    related_bundle_slug: geodatos
+    repo_url: https://github.com/andres-chirinos/geodatos
+  universities-institutes:
+    expanded_bundle_slug: ciencia
+    related_bundle_slug: ciencia
+    repo_url: https://github.com/andres-chirinos/ciencia
+    dashboard_url: https://www.andreschirinos.com/ciencia/
+    dashboard_title: Observatorio de Producción Científica de Bolivia
+    dashboard_preview: dashboards/ciencia.webp
+  air-quality:
+    expanded_bundle_slug: air-quality-lapaz
+    related_bundle_slug: air-quality-lapaz
+    repo_url: https://github.com/andres-chirinos/air-quality-lapaz
+    dashboard_url: https://www.andreschirinos.com/air-quality-lapaz/
+    dashboard_title: Observatorio de Calidad del Aire en Bolivia (Red MoniCA)
+    dashboard_preview: dashboards/air-quality-lapaz.webp
+  sismos:
+    repo_url: https://github.com/andres-chirinos/sismos
+    dashboard_url: https://www.andreschirinos.com/sismos/
+    dashboard_title: Monitor Sísmico de Bolivia
+    dashboard_preview: dashboards/sismos.webp
+  p2p-bob-exchange:
+    repo_url: https://github.com/andres-chirinos/p2p-bob-exchange
+    dashboard_url: https://p2p-bob-exchange.streamlit.app/
+    dashboard_title: Monitor Cambiario Intradía P2P BOB / USDT
+    dashboard_preview: dashboards/p2p-bob-exchange.webp
+
 external:
   - id: obscd
     title: E-Dossier de Seguridad Ciudadana de Bolivia (OBSCD)
@@ -13,6 +71,10 @@ external:
     subpath: odkn
     status: active
     max_size_mb: 50
+    dashboard_url: https://www.andreschirinos.com/obscd/
+    dashboard_title: Observatorio Boliviano de Seguridad Ciudadana (OBSCD)
+    dashboard_preview: dashboards/obscd.webp
+    related_bundle_slug: delitos-fiscalia
     notes: E-Dossier de Seguridad Ciudadana de Bolivia del Ministerio de Gobierno / OBSCD (556 cuadros, 56,434 observaciones, 2019–2025) en formato ODKN v0.3/v0.4.
 
   - id: inmobiliaria-bo
@@ -22,6 +84,9 @@ external:
     subpath: odkn
     status: active
     max_size_mb: 50
+    dashboard_url: https://www.andreschirinos.com/inmobiliaria-bo/
+    dashboard_title: Observatorio del Mercado Inmobiliario de Bolivia
+    dashboard_preview: dashboards/inmobiliaria-bo.webp
     attributions:
       - name: Andres Chirinos
         role: curator
@@ -35,7 +100,7 @@ external:
     subpath: ""
     status: active
     max_size_mb: 500
-    notes: Catálogo ODKN v0.4 / OKF v0.3 de 601 datasets municipales (2001–2025) de vigilancia epidemiológica y producción de servicios del Ministerio de Salud y Deportes (SNIS).
+    notes: Catálogo de 601 conjuntos de datos municipales (2001–2025) de vigilancia epidemiológica y producción de servicios del Ministerio de Salud y Deportes (SNIS).
 
   - id: ine-data
     title: Estadísticas Oficiales y Catálogo ANDA del INE Bolivia
@@ -44,7 +109,11 @@ external:
     subpath: knowledge
     status: active
     max_size_mb: 200
-    notes: Catálogo ODKN v0.3/v0.4 del INE Bolivia con 121 estudios ANDA DDI, inventario WordPress/Nextcloud (2,378 enlaces) y 15 familias tabulares normalizadas (700,965 filas).
+    dashboard_url: https://www.andreschirinos.com/ine-data/
+    dashboard_title: Estadísticas Oficiales y Archivo Nacional de Datos del INE
+    dashboard_preview: dashboards/ine-data.webp
+    related_bundle_slug: catalogo-ine
+    notes: Catálogo del INE Bolivia con 121 estudios ANDA DDI, inventario documental (2,378 enlaces) y 15 familias tabulares normalizadas (700,965 filas).
 
   - id: bo-comex
     title: Comercio Exterior de Bolivia — Exportaciones e Importaciones (BO-COMEX)
@@ -60,7 +129,7 @@ external:
       - name: Andres Chirinos
         role: curator
         uri: https://github.com/andres-chirinos/bo-comex
-    notes: Microdatos oficiales de exportaciones e importaciones de Bolivia (1992–2026) en formato ODKN v0.4 con contratos ODCS/Frictionless, clasificaciones y crosswalks.
+    notes: Microdatos oficiales de exportaciones e importaciones de Bolivia (1992–2026) con contratos de datos, clasificaciones arancelarias y pasarelas de armonización.
 
   - id: bo-combustible
     title: Monitoreo y Abastecimiento de Combustible en Bolivia (ANH / YPFB)
@@ -69,6 +138,7 @@ external:
     subpath: knowledge
     status: active
     max_size_mb: 50
+    related_bundle_slug: anh-dispatch-reports
     attributions:
       - name: ANH / YPFB
         role: publisher
@@ -76,7 +146,7 @@ external:
       - name: Andres Chirinos
         role: curator
         uri: https://github.com/andres-chirinos/bo-combustible
-    notes: Inventarios minoristas en estaciones de servicio (ANH) y despachos mayoristas de cisternas (YPFB) en formato ODKN v0.3/v0.4.
+    notes: Inventarios minoristas en estaciones de servicio (ANH) y despachos mayoristas de cisternas (YPFB).
 
   - id: geodatos
     title: Catálogo Federado de Datos Geográficos de Bolivia (Geodatos)
@@ -85,11 +155,12 @@ external:
     subpath: bundles/catalogo
     status: active
     max_size_mb: 50
+    related_bundle_slug: geobolivia-geoserver
     attributions:
       - name: Andres Chirinos
         role: curator
         uri: https://github.com/andres-chirinos/geodatos
-    notes: Hub federado ODKN v0.4 que articula 52 geoservidores, 40 bundles hermanos y 9,427 datasets vectoriales de Bolivia (subpath bundles/catalogo).
+    notes: Catálogo geográfico federado que articula 52 geoservidores institucionales y 9,427 capas vectoriales de Bolivia (subpath bundles/catalogo).
 
   - id: datos-abiertos-lapaz
     title: Datos Abiertos — Anuario Estadístico Municipal de La Paz (GAMLP)
@@ -105,23 +176,30 @@ external:
       - name: Andres Chirinos
         role: curator
         uri: https://github.com/andres-chirinos/datos-abiertos-lapaz
-    notes: Catálogo ODKN v0.4 del Anuario Estadístico Municipal de La Paz (GAMLP) con clasificaciones, crosswalks, variables y servicios.
+    notes: Anuario Estadístico Municipal de La Paz (GAMLP) con clasificaciones, pasarelas territoriales, variables y servicios municipales.
 
   - id: ciencia
-    title: Observatorio de Ciencia Abierta — Bolivia (Biblio-OKF)
+    title: Observatorio de Ciencia Abierta — Bolivia
     repo: https://github.com/andres-chirinos/ciencia.git
-    sha: "c550a999d1a84d2532e6bbbabe04a9cf7c03e8fa"
-    subpath: ""
+    sha: "2eb6ee9c76e894a3b47e4ad0bc37ba56860b0346"
+    subpath: knowledge
     status: active
     max_size_mb: 50
+    dashboard_url: https://www.andreschirinos.com/ciencia/
+    dashboard_title: Observatorio de Producción Científica de Bolivia
+    dashboard_preview: dashboards/ciencia.webp
+    related_bundle_slug: universities-institutes
     attributions:
+      - name: OpenAlex / SciELO / ROR
+        role: publisher
+        uri: https://openalex.org/
       - name: Andres Chirinos
         role: curator
         uri: https://github.com/andres-chirinos/ciencia
-    notes: Conectores bibliográficos federados (OpenAlex, arXiv, Crossref, SciELO, ORCID), datasets científicos de Bolivia y cómputos DuckDB.
+    notes: Producción científica de Bolivia, instituciones identificadas con ROR, disciplinas y colaboración internacional (subpath knowledge, commit 2eb6ee9).
 
   - id: datos-bo-stats
-    title: Observatorio de Estadísticas y Adopción de datos-bo
+    title: Observatorio de Estadísticas y Adopción de Datos Bolivia
     repo: https://github.com/andres-chirinos/datos-bo-stats.git
     sha: "5d0e89535b8860261bdd9692ac4eb40bb55d3b44"
     subpath: knowledge
@@ -131,16 +209,85 @@ external:
       - name: Andres Chirinos
         role: curator
         uri: https://github.com/andres-chirinos/datos-bo-stats
-    notes: Métricas longitudinales de adopción, alcance humano deduplicado, tráfico diario de GitHub, PyPI (datos-bo y odkn) y Zenodo del ecosistema datos-bo en formato ODKN v0.4.
+    notes: Métricas longitudinales de adopción, tráfico diario de GitHub, descargas PyPI y registros Zenodo del ecosistema Datos Bolivia.
 
   - id: bcb-data
-    title: Datos del Banco Central de Bolivia (BCB)
+    title: Series Estadísticas del Banco Central de Bolivia (BCB)
     repo: https://github.com/andres-chirinos/bcb-data.git
-    sha: ""
+    sha: "1b878c63f81a8dd6d6614dfe6a1132c252920f1d"
     subpath: knowledge
-    status: pending
-    max_size_mb: 300
-    notes: Migrado a ODKN v0.3/v0.4 en commit e6c6162 (0 errores en odkn validate), pero bloqueado en odkn catalog export (ODKN-E014) por BOM UTF-8 (U+FEFF) al inicio de los 26 CSV; requiere quitar el BOM en bcb-data (y actualizar SHA-256) o decodificar previews con utf-8-sig en odkn.
+    status: active
+    max_size_mb: 400
+    dashboard_url: https://www.andreschirinos.com/bcb-data/
+    dashboard_title: Estadísticas Monetarias y Financieras del Banco Central de Bolivia
+    dashboard_preview: dashboards/bcb-data.webp
+    related_bundle_slug: bcb-semanal
+    attributions:
+      - name: Banco Central de Bolivia (BCB)
+        role: publisher
+        uri: https://www.bcb.gob.bo/
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/bcb-data
+    notes: Series monetarias, cambiarias, reservas internacionales y sector financiero del Banco Central de Bolivia (1987–2026), verificado limpio sin BOM en commit 1b878c6.
+
+  - id: seprec-data
+    title: Registro de Comercio de Bolivia — Unidades Económicas (SEPREC)
+    repo: https://github.com/andres-chirinos/seprec-data.git
+    sha: "6792d75407c991d6e05c717d80f5209e1377325c"
+    subpath: knowledge
+    status: active
+    max_size_mb: 50
+    dashboard_url: https://www.andreschirinos.com/seprec-data/
+    dashboard_title: Directorio y Estadísticas del Registro de Comercio (SEPREC)
+    dashboard_preview: dashboards/seprec-data.webp
+    attributions:
+      - name: SEPREC
+        role: publisher
+        uri: https://www.seprec.gob.bo/
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/seprec-data
+    notes: Estadísticas departamentales, tipología societaria y directorio público del Servicio Plurinacional de Registro de Comercio (commit 6792d75).
+
+  - id: obs-organo-judicial
+    title: Observatorio de Justicia y Género del Órgano Judicial de Bolivia
+    repo: https://github.com/andres-chirinos/obs-organo-judicial.git
+    sha: "7800a8f82cf03fe06c19048833fb4593c4432b7c"
+    subpath: odkn
+    status: active
+    max_size_mb: 50
+    dashboard_url: https://www.andreschirinos.com/obs-organo-judicial/
+    dashboard_title: Observatorio de Justicia y Género del Órgano Judicial
+    dashboard_preview: dashboards/obs-organo-judicial.webp
+    attributions:
+      - name: Órgano Judicial de Bolivia
+        role: publisher
+        uri: https://obs.organojudicial.gob.bo/
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/obs-organo-judicial
+    notes: Series judiciales de causas ingresadas, delitos Ley 348, feminicidios y resoluciones departamentales (2013–2026) con pasarelas INE DPA y OBSCD (commit 7800a8f).
+
+  - id: air-quality-lapaz
+    title: Red MoniCA — Calidad del Aire en Ciudades de Bolivia
+    repo: https://github.com/andres-chirinos/air-quality-lapaz.git
+    sha: "167b9ccf5e6881fd0926930a5dc5acb8536891ed"
+    subpath: knowledge
+    status: active
+    max_size_mb: 50
+    dashboard_url: https://www.andreschirinos.com/air-quality-lapaz/
+    dashboard_title: Observatorio de Calidad del Aire en Bolivia (Red MoniCA)
+    dashboard_preview: dashboards/air-quality-lapaz.webp
+    related_bundle_slug: air-quality
+    attributions:
+      - name: Red MoniCA · MMAyA y GAMLP
+        role: publisher
+        uri: https://datos.lapaz.bo/
+      - name: Andres Chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/air-quality-lapaz
+    notes: Mediciones horarias y diarias de contaminantes atmosféricos (PM10, PM2.5, NO2, O3) en 12 ciudades de Bolivia (2014–2026, commit 167b9cc).
 
   - id: archivo-asamblea
     title: Archivo de la Asamblea Legislativa Plurinacional de Bolivia
@@ -149,4 +296,7 @@ external:
     subpath: data
     status: pending
     max_size_mb: 50
-    notes: Migrado a ODKN en commit 5785e23 (0 errores en odkn validate), pero bloqueado en odkn catalog export (ODKN-E014) por BOM UTF-8 (U+FEFF) al inicio de datasets/hemeroteca_completa.csv; requiere quitar el BOM (y actualizar SHA-256) o decodificar previews con utf-8-sig en odkn.
+    dashboard_url: https://www.andreschirinos.com/archivo-asamblea/
+    dashboard_title: Archivo Histórico y Hemeroteca de la Asamblea Legislativa
+    dashboard_preview: dashboards/archivo-asamblea.webp
+    notes: "Verificado fail-closed en commit 5785e23aeef6486efaa9e3af03f65427c16bc597 (2026-12-27): bloqueado en odkn catalog export (ODKN-E014) por carácter BOM UTF-8 (U+FEFF) al inicio de data/datasets/hemeroteca_completa.csv; se mantiene pending hasta eliminación del BOM en origen mientras su tablero web público permanece disponible."

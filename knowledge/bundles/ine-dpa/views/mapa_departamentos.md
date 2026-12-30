@@ -30,7 +30,8 @@ Consulta tabular, gráfica de barras y mapa interactivo sobre los 9 departamento
 
 ```sql
 -- source: ine-dpa:departamentos
-SELECT departamento, sigla, capital, CAST(lat AS DOUBLE) AS lat, CAST(lon AS DOUBLE) AS lon,
+SELECT LPAD(TRIM(CAST(codigo_ine AS VARCHAR)), 2, '0') AS codigo_ine,
+       departamento, sigla, capital, CAST(lat AS DOUBLE) AS lat, CAST(lon AS DOUBLE) AS lon,
        CAST(superficie_km2 AS BIGINT) AS superficie_km2,
        CAST(poblacion_2024 AS BIGINT) AS poblacion_2024
 FROM departamentos

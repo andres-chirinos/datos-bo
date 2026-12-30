@@ -1,0 +1,20 @@
+{
+  "name": "@datos-bo/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Requirement-driven opaque-box Playwright E2E test suite for Datos Bolivia (datos-bo)",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bash ./run_e2e.sh",
+    "test:tier1": "bash ./run_e2e.sh --tier 1",
+    "test:tier2": "bash ./run_e2e.sh --tier 2",
+    "test:tier3": "bash ./run_e2e.sh --tier 3",
+    "test:tier4": "bash ./run_e2e.sh --tier 4",
+    "verify-harness": "bash ./run_e2e.sh --verify-harness"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

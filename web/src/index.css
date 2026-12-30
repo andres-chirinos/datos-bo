@@ -1,56 +1,265 @@
 @import "tailwindcss";
 
+@theme {
+  --font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-sans: "Lato", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Self-hosted Latin .woff2 fonts (zero external Google Fonts CDN calls) */
+@font-face {
+  font-family: "Playfair Display";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/playfair-display-latin-400-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Playfair Display";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/playfair-display-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Playfair Display";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/playfair-display-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Playfair Display";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/playfair-display-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/lato-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Lato";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/lato-latin-400-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/lato-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light dark;
+  --dm-primary: light-dark(#1a568e, #6eb2f5);
+  --dm-primary-hover: light-dark(#13406b, #93c7f8);
+  --dm-on-primary: light-dark(#ffffff, #0b1622);
+  --dm-interactive: light-dark(#1a568e, #6eb2f5);
+  --dm-interactive-hover: light-dark(#13406b, #93c7f8);
+  --dm-interactive-soft: light-dark(#e9f2fb, #182b3f);
+  --dm-secondary: light-dark(#496682, #9db4cb);
+  --dm-accent: light-dark(#b84a39, #e57a69);
+  --dm-accent-hover: light-dark(#963a2b, #f09586);
+  --dm-accent-soft: light-dark(#fdf2f0, #341c1a);
+  --dm-bo-red: #d52b1e;
+  --dm-bo-yellow: #f9e300;
+  --dm-bo-green: #007934;
+  --dm-neutral: light-dark(#edf1f5, #1b2430);
+  --dm-bg: light-dark(#eef1f5, #0e141b);
+  --dm-surface: light-dark(#ffffff, #161f29);
+  --dm-surface-low: light-dark(#f6f8fa, #1d2733);
+  --dm-surface-dim: light-dark(#e7ecf1, #232f3d);
+  --dm-surface-muted: light-dark(#dde3ea, #2a3747);
+  --dm-border: light-dark(#dce1e7, #2c3948);
+  --dm-border-strong: light-dark(#c5ced8, #3d4e61);
+  --dm-border-subtle: light-dark(#e9edf2, #24303e);
+  --dm-text: light-dark(#1f2933, #edf2f7);
+  --dm-text-muted: light-dark(#52606d, #a6b6c7);
+  --dm-text-subtle: light-dark(#536170, #93a5b8);
+  --dm-success: light-dark(#1f6b50, #55c595);
+  --dm-warn: light-dark(#8a5614, #e5b55d);
+  --dm-warn-soft: light-dark(#fbf3e2, #312614);
+  --dm-danger: light-dark(#b84a39, #eb8271);
+  --dm-danger-soft: light-dark(#fdf2f0, #341c1a);
+  --dm-radius: 4px;
+  --dm-font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --dm-font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --dm-font-sans: "Lato", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --dm-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  accent-color: var(--dm-primary);
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+}
+
+.bolivia-tricolor-bar {
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    var(--dm-bo-red) 0 33.333%,
+    var(--dm-bo-yellow) 33.333% 66.666%,
+    var(--dm-bo-green) 66.666% 100%
+  );
+}
+
+/* Ensure hardcoded bg-white utilities in child views adapt cleanly in dark mode */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .bg-white {
+  background-color: var(--dm-surface);
+}
+@media (prefers-color-scheme: dark) {
+  :root:has(> head > meta[name="color-scheme"][content="light dark"]) .bg-white {
+    background-color: var(--dm-surface);
+  }
+}
+
 @layer base {
+  html {
+    scroll-padding-top: 4.5rem;
+  }
+
+  main [id],
+  main textarea,
+  main input,
+  main select,
+  main button {
+    scroll-margin-top: 4.5rem;
+  }
+
+  @media (max-width: 767px) {
+    html {
+      scroll-padding-top: 6.5rem;
+    }
+
+    main [id],
+    main textarea,
+    main input,
+    main select,
+    main button {
+      scroll-margin-top: 6.5rem;
+    }
+  }
+
   body {
     font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
-    background-color: var(--dm-bg, #f8f7f3);
-    color: var(--dm-text, #1c242b);
+    font-size-adjust: from-font;
+    background-color: var(--dm-bg, #eef1f5);
+    color: var(--dm-text, #1f2933);
     font-feature-settings: "kern" 1, "liga" 1;
   }
 
-  h1, h2, h3 {
-    font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
+  h1 {
+    font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
+    font-size-adjust: from-font;
+    letter-spacing: -0.025em;
   }
 
-  code, pre {
-    font-family: var(--dm-font-mono, ui-monospace, monospace);
+  h2, h3 {
+    font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
+    font-size-adjust: from-font;
+    letter-spacing: -0.015em;
   }
+
+  code, pre, kbd, samp {
+    font-family: var(--dm-font-mono, "JetBrains Mono", ui-monospace, monospace);
+    font-size-adjust: from-font;
+  }
+
+  table, th, td, kbd, .tabular-nums, [data-numeric] {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Native <dialog> scroll containment without mutating body overflow (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(14, 20, 27, 0.55);
 }
 
 .font-editorial {
-  font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
+  font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
+  font-size-adjust: from-font;
+  letter-spacing: -0.02em;
 }
 
 .font-display {
-  font-family: var(--dm-font-serif, "Playfair Display", Georgia, serif);
+  font-family: var(--dm-font-sans, "Lato", system-ui, sans-serif);
+  font-size-adjust: from-font;
+  letter-spacing: -0.02em;
 }
 
-/* Editorial paper sheet (Our World in Data / archival publication aesthetic) */
-.owid-paper-sheet {
-  background-color: #ffffff;
-  border: 1px solid var(--dm-border, #dcd9d0);
-  border-radius: 3px;
-  box-shadow: 0 1px 2px rgba(0, 33, 71, 0.04);
+/* Clean airy surface — 1px hairline border, sharp 4px radius, adapts cleanly to light & dark */
+.editorial-sheet {
+  background-color: var(--dm-surface, #ffffff);
+  border: 1px solid var(--dm-border, #dce1e7);
+  border-radius: 4px;
+  box-shadow: none;
 }
 
-.owid-grapher-frame {
-  background-color: #ffffff;
-  border: 1px solid var(--dm-border, #dcd9d0);
-  border-top: 3px solid var(--dm-primary, #002147);
-  border-radius: 2px;
-  box-shadow: 0 2px 6px rgba(0, 33, 71, 0.05);
+.editorial-chart-frame {
+  background-color: var(--dm-surface, #ffffff);
+  border: 1px solid var(--dm-border, #dce1e7);
+  border-radius: 4px;
+  box-shadow: none;
 }
 
-.owid-kicker {
+.editorial-kicker {
   font-family: var(--dm-font-sans, "Lato", sans-serif);
   font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--dm-accent, #b13507);
+  color: var(--dm-text-muted, #52606d);
 }
 
-@keyframes owid-marquee-scroll {
+@keyframes logo-marquee-scroll {
   0% {
     transform: translateX(0);
   }
@@ -59,17 +268,17 @@
   }
 }
 
-.owid-marquee-wrapper {
-  animation: owid-marquee-scroll 28s linear infinite;
+.logo-marquee-wrapper {
+  animation: logo-marquee-scroll 28s linear infinite;
 }
 
-.owid-marquee-wrapper:hover,
-.owid-marquee-wrapper:focus-within {
+.logo-marquee-wrapper:hover,
+.logo-marquee-wrapper:focus-within {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .owid-marquee-wrapper {
+  .logo-marquee-wrapper {
     animation: none;
     flex-wrap: wrap;
     width: 100%;
@@ -77,16 +286,165 @@
   }
 }
 
-.prose-odkn h1 { @apply text-2xl font-semibold mt-4 mb-3 tracking-tight text-[#002147]; }
-.prose-odkn h2 { @apply text-xl font-semibold mt-6 mb-2 border-b border-[#dcd9d0] pb-1.5 text-[#002147]; }
-.prose-odkn h3 { @apply text-base font-semibold mt-4 mb-1.5 text-[#1c242b]; }
-.prose-odkn p { @apply my-2.5 leading-relaxed text-[#2d3741]; }
-.prose-odkn ul { @apply list-disc pl-6 my-2.5 space-y-1 text-[#2d3741]; }
-.prose-odkn ol { @apply list-decimal pl-6 my-2.5 space-y-1 text-[#2d3741]; }
-.prose-odkn a { @apply text-[#286bbb] underline decoration-[#c7d6ec] hover:text-[#002147]; }
+.prose-odkn h1 { @apply text-2xl font-bold mt-4 mb-3 tracking-tight text-[var(--dm-primary)]; }
+.prose-odkn h2 { @apply text-xl font-semibold mt-6 mb-2 border-b border-[var(--dm-border)] pb-1.5 text-[var(--dm-text)]; }
+.prose-odkn h3 { @apply text-base font-semibold mt-4 mb-1.5 text-[var(--dm-text)]; }
+.prose-odkn p { @apply my-2.5 leading-relaxed text-[var(--dm-text)]; }
+.prose-odkn ul { @apply list-disc pl-6 my-2.5 space-y-1 text-[var(--dm-text)]; }
+.prose-odkn ol { @apply list-decimal pl-6 my-2.5 space-y-1 text-[var(--dm-text)]; }
+.prose-odkn a { @apply text-[var(--dm-primary)] underline decoration-[var(--dm-border-strong)] hover:text-[var(--dm-primary-hover)]; }
 .prose-odkn table { @apply w-full text-sm border-collapse my-4 tabular-nums; }
-.prose-odkn th { @apply text-left bg-[#f5f3ec] border-y border-[#dcd9d0] px-3 py-2 font-bold text-[#002147]; }
-.prose-odkn td { @apply border-b border-[#eae7df] px-3 py-1.5; }
-.prose-odkn pre { @apply bg-[#142030] text-[#f2f0e9] p-3.5 rounded-[3px] overflow-x-auto text-xs my-3 border border-[#002147]; }
-.prose-odkn code { @apply bg-[#f2f0e9] text-[#1c242b] px-1.5 py-0.5 rounded-[2px] text-xs; }
-.prose-odkn pre code { @apply bg-transparent text-[#f2f0e9] p-0; }
+.prose-odkn th { @apply text-left bg-[var(--dm-surface-low)] border-y border-[var(--dm-border)] px-3 py-2 font-bold text-[var(--dm-text)]; }
+.prose-odkn td { @apply border-b border-[var(--dm-border-subtle)] px-3 py-1.5 text-[var(--dm-text)]; }
+.prose-odkn blockquote { @apply border-l-2 border-[var(--dm-primary)] bg-[var(--dm-surface-low)] px-4 py-2 my-3 italic text-[var(--dm-text-muted)]; }
+.prose-odkn pre { @apply bg-[#1b2a36] text-[#f8f9fa] p-3.5 rounded-[4px] overflow-x-auto text-xs my-3 border border-[#1a568e]; }
+.prose-odkn code { @apply bg-[#f8f9fa] text-[#1f2933] px-1.5 py-0.5 rounded-[2px] text-xs; }
+.prose-odkn pre code { @apply bg-transparent text-[#f8f9fa] p-0; }
+
+/* Rendering optimization for long homogeneous lists, sections, and footer (Modern Web Guidance) */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+main > div > section:nth-of-type(n + 3),
+main .grid > article:nth-child(n + 4),
+main .grid > .editorial-sheet:nth-child(n + 4),
+main .grid > .editorial-chart-frame:nth-child(n + 4) {
+  contain: layout style;
+}
+
+main .divide-y > *:nth-child(n + 25) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 64px;
+}
+
+footer {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 120px;
+}
+
+/* Accessible skip-to-content link (WCAG 2.4.1 Bypass Blocks) */
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  background-color: var(--dm-primary);
+  color: var(--dm-on-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 4px;
+  text-decoration: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.skip-link:not(:focus):not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+:where(a:any-link, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--dm-primary);
+  outline-offset: 2px;
+}
+
+/* Zero-CLS pre-hydration styling matching Layout + InstitutionalBootShell geometry */
+.static-seo-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--dm-bg);
+  color: var(--dm-text);
+}
+
+.static-seo-shell > header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background-color: var(--dm-surface);
+  border-top: 3px solid var(--dm-bo-red);
+  border-bottom: 1px solid var(--dm-border);
+  padding: 0.625rem 1.5rem;
+  min-height: 59px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.static-seo-shell > header > a {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--dm-primary);
+  text-decoration: none;
+}
+
+.static-seo-shell > header nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.875rem;
+}
+
+.static-seo-shell > header nav a {
+  color: var(--dm-text-muted);
+  text-decoration: none;
+}
+
+.static-seo-shell > header form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.static-seo-shell > main {
+  flex: 1 1 auto;
+  width: 100%;
+  padding: 1.5rem 1.5rem;
+  min-height: 85vh;
+}
+
+.static-seo-shell > main > article,
+.static-seo-shell > main > section {
+  background-color: var(--dm-surface);
+  border: 1px solid var(--dm-border);
+  border-radius: 4px;
+  padding: 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.static-seo-shell h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--dm-primary);
+  margin: 0 0 0.75rem;
+}
+
+.static-seo-shell h2 {
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--dm-text);
+  margin: 1rem 0 0.5rem;
+}
+
+.static-seo-shell > footer {
+  border-top: 1px solid var(--dm-border);
+  background-color: var(--dm-surface);
+  padding: 1.25rem 1.5rem;
+  font-size: 0.75rem;
+  color: var(--dm-text-muted);
+}

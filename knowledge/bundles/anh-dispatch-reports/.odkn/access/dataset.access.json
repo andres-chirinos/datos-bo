@@ -3,6 +3,14 @@
   "concept_id": "dataset",
   "resources": [
     {
+      "id": "ypfb_despachos",
+      "access_kind": "tabular-descriptor",
+      "distribution_ref": "https://raw.githubusercontent.com/sociedatos/bo-combustible/f32e1a45cf029b6388926b20a96c3d11e7e37d68/data_ypfb/despachos/202649.csv",
+      "contract_ref": "datapackage.yaml",
+      "connector_id": "duckdb-tabular",
+      "max_bytes_hint": 104857600
+    },
+    {
       "id": "anh_dispatch",
       "access_kind": "tabular-descriptor",
       "distribution_ref": "https://www.kaggle.com/datasets/sociest/anh-dispatch-report/download",

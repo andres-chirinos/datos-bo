@@ -37,8 +37,7 @@ SELECT area,
 FROM eventos_mayores
 WHERE area IS NOT NULL AND mw_desc IS NOT NULL
 GROUP BY area
-ORDER BY mw_desc DESC
-LIMIT 12;
+ORDER BY mw_desc DESC;
 ```
 
 ```vega-lite

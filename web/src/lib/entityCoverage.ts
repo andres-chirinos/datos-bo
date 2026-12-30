@@ -1,4 +1,7 @@
 import type {
+  AttributionsIndex,
+  BundleSummaryRow,
+  CatalogNodeRow,
   CoverageMode,
   JoinGraph,
   JoinGraphClassification,
@@ -6,7 +9,16 @@ import type {
   JoinGraphClassificationView,
   JoinGraphConcept,
   JoinGraphPair,
+  SharedEntityRecord,
+  ViewPreviewBundle,
+  ViewPreviewItem,
 } from "../types/catalog";
+import { describeJoinModeEs, scrubLayer1TextEs } from "./humanLabels";
+import {
+  buildCanonicalNodePath,
+  buildCanonicalNodePathFromKey,
+  buildSharedEntityPath,
+} from "./routing";
 import { foldSpanish } from "./searchEngine";
 import type { SharedConceptOption } from "./semanticJoins";
 
@@ -129,12 +141,23 @@ function deriveFallbackDatasetsFromPairs(
   return Array.from(byKey.values());
 }
 
+function getOwnClassification(
+  joinGraph: JoinGraph | null | undefined,
+  clsKey: string
+): JoinGraphClassification | undefined {
+  const map = joinGraph?.classifications;
+  if (!map || typeof clsKey !== "string" || !Object.hasOwn(map, clsKey)) {
+    return undefined;
+  }
+  return map[clsKey];
+}
+
 export function getClassificationDatasets(
   joinGraph: JoinGraph | null,
   clsKey: string
 ): JoinGraphClassificationDataset[] {
-  if (!joinGraph?.classifications?.[clsKey]) return [];
-  const cls = joinGraph.classifications[clsKey];
+  const cls = getOwnClassification(joinGraph, clsKey);
+  if (!cls || !joinGraph) return [];
   if (Array.isArray(cls.datasets) && cls.datasets.length > 0) {
     return cls.datasets;
   }
@@ -145,9 +168,9 @@ export function getClassificationViews(
   joinGraph: JoinGraph | null,
   clsKey: string
 ): JoinGraphClassificationView[] {
-  if (!joinGraph?.classifications?.[clsKey]) return [];
-  const views = joinGraph.classifications[clsKey].views;
-  return Array.isArray(views) ? views : [];
+  const cls = getOwnClassification(joinGraph, clsKey);
+  if (!cls) return [];
+  return Array.isArray(cls.views) ? cls.views : [];
 }
 
 export function listEntityClassifications(
@@ -171,8 +194,12 @@ export function listEntityClassifications(
     });
 
   items.sort((a, b) => {
-    const pa = CLASSIFICATION_PRIORITY[a.key] ?? 99;
-    const pb = CLASSIFICATION_PRIORITY[b.key] ?? 99;
+    const pa = Object.hasOwn(CLASSIFICATION_PRIORITY, a.key)
+      ? CLASSIFICATION_PRIORITY[a.key]
+      : 99;
+    const pb = Object.hasOwn(CLASSIFICATION_PRIORITY, b.key)
+      ? CLASSIFICATION_PRIORITY[b.key]
+      : 99;
     if (pa !== pb) return pa - pb;
     if (a.datasetCount !== b.datasetCount) return b.datasetCount - a.datasetCount;
     return a.shortLabel.localeCompare(b.shortLabel);
@@ -196,8 +223,8 @@ export function findConceptByCodeOrQuery(
   clsKey: string,
   codeOrQuery: string
 ): JoinGraphConcept | null {
-  const cls: JoinGraphClassification | undefined = joinGraph?.classifications?.[clsKey];
-  if (!cls || !codeOrQuery.trim()) return null;
+  const cls = getOwnClassification(joinGraph, clsKey);
+  if (!cls || !Array.isArray(cls.concepts) || !codeOrQuery.trim()) return null;
 
   const targetCode = normalizeConceptCodeForMatch(clsKey, codeOrQuery);
   const exactCode = cls.concepts.find(
@@ -221,7 +248,7 @@ export function searchConceptsInClassification(
   query: string,
   limit = 60
 ): JoinGraphConcept[] {
-  const cls = joinGraph?.classifications?.[clsKey];
+  const cls = getOwnClassification(joinGraph, clsKey);
   if (!cls || !Array.isArray(cls.concepts)) return [];
 
   const clean = query.trim();
@@ -288,8 +315,8 @@ export function getConceptSituation(
   clsKey: string,
   conceptCode: string
 ): ConceptSituation | null {
-  if (!joinGraph?.classifications?.[clsKey]) return null;
-  const cls = joinGraph.classifications[clsKey];
+  const cls = getOwnClassification(joinGraph, clsKey);
+  if (!cls) return null;
   const concept = findConceptByCodeOrQuery(joinGraph, clsKey, conceptCode);
   if (!concept) return null;
 
@@ -433,7 +460,7 @@ export function getClassificationMatchingNodeKeys(
     if (situation) return situation.matchingNodeKeys;
   }
   const keys = new Set<string>();
-  if (joinGraph.classifications?.[clsKey]) {
+  if (getOwnClassification(joinGraph, clsKey)) {
     keys.add(clsKey);
   }
   for (const d of getClassificationDatasets(joinGraph, clsKey)) {
@@ -508,7 +535,7 @@ export function joinGraphConceptsToSharedOptions(
   joinGraph: JoinGraph | null,
   clsKey: string
 ): SharedConceptOption[] {
-  const cls = joinGraph?.classifications?.[clsKey];
+  const cls = getOwnClassification(joinGraph, clsKey);
   if (!cls || !Array.isArray(cls.concepts)) return [];
   return cls.concepts.map((c) => ({
     code: c.code,
@@ -517,4 +544,544 @@ export function joinGraphConceptsToSharedOptions(
     aliases: Array.isArray(c.aliases) ? c.aliases : [],
     classificationKey: clsKey,
   }));
+}
+
+// ============================================================================
+// Milestone M4 Additive Cross-Bundle Shared Entity Helpers (F17)
+// ============================================================================
+
+export const DEPT_INE_TO_ISO_BO: Readonly<Record<string, string>> = {
+  "01": "BO-H",
+  "02": "BO-L",
+  "03": "BO-C",
+  "04": "BO-O",
+  "05": "BO-P",
+  "06": "BO-T",
+  "07": "BO-S",
+  "08": "BO-B",
+  "09": "BO-N",
+};
+
+const ES_BO_COLLATOR = new Intl.Collator("es-BO", {
+  numeric: true,
+  sensitivity: "base",
+});
+
+export type EntityMatrixSortColumn = "title" | "bundle" | "mode" | "coverage";
+export type EntityMatrixSortDirection = "ascending" | "descending";
+
+export interface SharedEntityMatrixRow {
+  node_key: string;
+  bundle_slug: string;
+  bundle_title: string;
+  title: string;
+  okf_type: string;
+  field_name: string;
+  mode: string;
+  mode_label_es: string;
+  coverage_mode: CoverageMode;
+  observed_rows: number | null;
+  canonical_path: string;
+}
+
+export interface SharedEntityOwidViewCard {
+  node_key: string;
+  bundle_slug: string;
+  bundle_title: string;
+  title: string;
+  summary: string;
+  canonical_path: string;
+  entity_deep_link: string;
+  preview?: ViewPreviewItem;
+  is_exact_level_match: boolean;
+  is_direct_concept_view: boolean;
+  is_cross_dataset: boolean;
+}
+
+export interface DepartmentChildMunicipality {
+  code: string;
+  name: string;
+  province_code?: string;
+  province_name?: string;
+  poblacion_2024?: number;
+  route: string;
+}
+
+export interface CrossBundleEntityProfile {
+  resolvedCode: string;
+  datasets: SharedEntityMatrixRow[];
+  chartViews: SharedEntityOwidViewCard[];
+  childMunicipalities: DepartmentChildMunicipality[];
+  publishedBundles: BundleSummaryRow[];
+  counts: {
+    observedDatasets: number;
+    declaredDatasets: number;
+    totalDatasets: number;
+    totalObservedRows: number;
+    distinctBundles: number;
+    totalChartViews: number;
+  };
+}
+
+export interface BuildCrossBundleEntityProfileArgs {
+  classificationKey: string;
+  entityCode: string;
+  bootstrapEntity?: SharedEntityRecord | null;
+  allBootstrapEntities?: readonly SharedEntityRecord[];
+  situation?: ConceptSituation | null;
+  joinGraph: JoinGraph | null;
+  bundles: readonly BundleSummaryRow[];
+  nodes: readonly CatalogNodeRow[];
+  viewPreviews?: ViewPreviewBundle | null;
+  attributionsIndex?: AttributionsIndex | null;
+}
+
+function describeMatrixJoinModeEs(mode: string): string {
+  if (mode === "attributed_publisher") {
+    return "Publicado por la institución";
+  }
+  return describeJoinModeEs(mode);
+}
+
+function matchesInstitutionAttributionName(
+  attributionName: string,
+  shortAcronyms: ReadonlySet<string>,
+  longPhrases: readonly string[]
+): boolean {
+  const foldedAttr = foldSpanish(attributionName)
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  if (!foldedAttr) return false;
+
+  const words = new Set(foldedAttr.split(/\s+/).filter(Boolean));
+  for (const acr of shortAcronyms) {
+    if (words.has(acr)) return true;
+  }
+  for (const phrase of longPhrases) {
+    if (foldedAttr.includes(phrase)) return true;
+  }
+  return false;
+}
+
+export function getDepartmentChildMunicipalities(
+  departmentCode: string,
+  allBootstrapEntities?: readonly SharedEntityRecord[],
+  joinGraph?: JoinGraph | null
+): DepartmentChildMunicipality[] {
+  const paddedDept = departmentCode.trim().padStart(2, "0");
+  if (!/^\d{2}$/.test(paddedDept)) return [];
+
+  const byCode = new Map<string, DepartmentChildMunicipality>();
+
+  for (const ent of allBootstrapEntities || []) {
+    if (
+      ent.entity_kind === "municipio" &&
+      (ent.parent_department_code === paddedDept || ent.code.startsWith(paddedDept))
+    ) {
+      byCode.set(ent.code, {
+        code: ent.code,
+        name: ent.name,
+        province_code: ent.parent_province_code,
+        province_name: ent.parent_province_name,
+        poblacion_2024: ent.poblacion_2024,
+        route: ent.route || buildSharedEntityPath("ine-dpa", "municipios", ent.code),
+      });
+    }
+  }
+
+  if (byCode.size === 0) {
+    const muniCls = getOwnClassification(joinGraph, "ine-dpa:municipios");
+    for (const c of Array.isArray(muniCls?.concepts) ? muniCls.concepts : []) {
+      const code = c.code.trim().padStart(6, "0");
+      if (code.startsWith(paddedDept) && !byCode.has(code)) {
+        byCode.set(code, {
+          code,
+          name: c.label || c.canonical_name || code,
+          route: buildSharedEntityPath("ine-dpa", "municipios", code),
+        });
+      }
+    }
+  }
+
+  return Array.from(byCode.values()).sort((a, b) =>
+    ES_BO_COLLATOR.compare(a.code, b.code)
+  );
+}
+
+export function sortEntityCoverageMatrix(
+  rows: readonly SharedEntityMatrixRow[],
+  column: EntityMatrixSortColumn,
+  direction: EntityMatrixSortDirection
+): SharedEntityMatrixRow[] {
+  const factor = direction === "ascending" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    if (column === "coverage") {
+      const aTier = a.coverage_mode === "observed" ? 1 : 0;
+      const bTier = b.coverage_mode === "observed" ? 1 : 0;
+      if (aTier !== bTier) return factor * (aTier - bTier);
+      const aRows = a.observed_rows ?? -1;
+      const bRows = b.observed_rows ?? -1;
+      if (aRows !== bRows) return factor * (aRows - bRows);
+      return ES_BO_COLLATOR.compare(a.title, b.title);
+    }
+    if (column === "bundle") {
+      const cmp = ES_BO_COLLATOR.compare(a.bundle_title, b.bundle_title);
+      if (cmp !== 0) return factor * cmp;
+      return ES_BO_COLLATOR.compare(a.title, b.title);
+    }
+    if (column === "mode") {
+      const cmp = ES_BO_COLLATOR.compare(a.mode_label_es, b.mode_label_es);
+      if (cmp !== 0) return factor * cmp;
+      return ES_BO_COLLATOR.compare(a.title, b.title);
+    }
+    return factor * ES_BO_COLLATOR.compare(a.title, b.title);
+  });
+}
+
+export function buildCrossBundleEntityProfile(
+  args: BuildCrossBundleEntityProfileArgs
+): CrossBundleEntityProfile {
+  const {
+    classificationKey,
+    entityCode,
+    bootstrapEntity,
+    allBootstrapEntities,
+    situation,
+    joinGraph,
+    bundles,
+    nodes,
+    viewPreviews,
+    attributionsIndex,
+  } = args;
+
+  const resolvedCode =
+    bootstrapEntity?.code ||
+    situation?.concept.code ||
+    normalizeConceptCodeForMatch(classificationKey, entityCode);
+
+  const bundlesBySlug = new Map(bundles.map((b) => [b.bundle_slug, b]));
+  const nodesByKey = new Map(nodes.map((n) => [n.node_key, n]));
+
+  const datasetMap = new Map<string, ConceptDatasetCoverage>();
+  const directViewKeys = new Set<string>();
+  const crossViewKeys = new Set<string>();
+
+  const mergeSituation = (sit: ConceptSituation | null | undefined) => {
+    if (!sit) return;
+    for (const ds of sit.datasets) {
+      const existing = datasetMap.get(ds.node_key);
+      if (!existing) {
+        datasetMap.set(ds.node_key, { ...ds });
+      } else {
+        if (existing.coverage_mode !== "observed" && ds.coverage_mode === "observed") {
+          existing.coverage_mode = "observed";
+        }
+        if (
+          ds.observed_rows !== null &&
+          (existing.observed_rows === null || ds.observed_rows > existing.observed_rows)
+        ) {
+          existing.observed_rows = ds.observed_rows;
+        }
+      }
+    }
+    for (const v of sit.views) {
+      directViewKeys.add(v.node_key);
+      if (v.is_cross_dataset || (v.source_node_keys?.length ?? 0) > 1) {
+        crossViewKeys.add(v.node_key);
+      }
+    }
+  };
+
+  mergeSituation(situation);
+
+  const isDepartment =
+    classificationKey === "ine-dpa:departamentos" ||
+    bootstrapEntity?.entity_kind === "departamento";
+  const isMunicipality =
+    classificationKey === "ine-dpa:municipios" ||
+    bootstrapEntity?.entity_kind === "municipio";
+  const isInstitution =
+    classificationKey === "datos-gob-bo:classifications/entidades_publicas" ||
+    bootstrapEntity?.entity_kind === "institucion";
+
+  // 1. Merge sibling federated departmental / municipal classifications (incl. ISO BO-* on obscd)
+  if (isDepartment && joinGraph?.classifications) {
+    const paddedDept = resolvedCode.trim().padStart(2, "0");
+    const intDept = String(Number(paddedDept));
+    const isoBo = Object.hasOwn(DEPT_INE_TO_ISO_BO, paddedDept)
+      ? DEPT_INE_TO_ISO_BO[paddedDept]
+      : undefined;
+    const candidateCodes = [paddedDept, intDept, isoBo].filter(
+      (c): c is string => Boolean(c)
+    );
+
+    for (const otherClsKey of Object.keys(joinGraph.classifications)) {
+      if (otherClsKey === classificationKey) continue;
+      if (
+        !/(?:^|[:/_])(?:departamentos|departamentos_ine_dpa|dim_territorios)(?:$|[_/])/i.test(
+          otherClsKey
+        )
+      ) {
+        continue;
+      }
+      for (const cand of candidateCodes) {
+        const siblingSit = getConceptSituation(joinGraph, otherClsKey, cand);
+        if (siblingSit && siblingSit.concept.code.toUpperCase() === cand.toUpperCase()) {
+          mergeSituation(siblingSit);
+          break;
+        }
+      }
+    }
+  } else if (isMunicipality && joinGraph?.classifications) {
+    const paddedMuni = resolvedCode.trim().padStart(6, "0");
+    for (const otherClsKey of Object.keys(joinGraph.classifications)) {
+      if (otherClsKey === classificationKey) continue;
+      if (!/(?:^|[:/_])municipios(?:$|[_/])/i.test(otherClsKey)) continue;
+      const siblingSit = getConceptSituation(joinGraph, otherClsKey, paddedMuni);
+      if (siblingSit) {
+        mergeSituation(siblingSit);
+      }
+    }
+  }
+
+  // 2. Merge publisher/curator attributions for public source institutions (incl. SENAMHI, MEFP, CNDC, GeoBolivia)
+  const publishedBundleSlugs = new Set<string>();
+  const publishedBundles: BundleSummaryRow[] = [];
+
+  if (isInstitution) {
+    const rawCandidates = [
+      resolvedCode,
+      bootstrapEntity?.sigla,
+      bootstrapEntity?.name,
+      situation?.concept.canonical_name,
+      situation?.concept.label,
+      ...(bootstrapEntity?.aliases || []),
+      ...(situation?.concept.aliases || []),
+    ].filter((s): s is string => Boolean(s && s.trim()));
+
+    const shortAcronyms = new Set<string>();
+    const longPhrases: string[] = [];
+
+    for (const raw of rawCandidates) {
+      const cleaned = foldSpanish(raw)
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+      if (!cleaned) continue;
+      if (!cleaned.includes(" ") && cleaned.length >= 2 && cleaned.length <= 12) {
+        shortAcronyms.add(cleaned);
+      }
+      if (cleaned.length >= 8) {
+        longPhrases.push(cleaned);
+      }
+    }
+
+    const byBundleMap = attributionsIndex?.by_bundle;
+    for (const b of bundles) {
+      const bundleAttrs =
+        byBundleMap && Object.hasOwn(byBundleMap, b.bundle_slug)
+          ? byBundleMap[b.bundle_slug]
+          : [];
+      if (
+        bundleAttrs.some((a) =>
+          matchesInstitutionAttributionName(a.name, shortAcronyms, longPhrases)
+        )
+      ) {
+        publishedBundleSlugs.add(b.bundle_slug);
+        publishedBundles.push(b);
+      }
+    }
+
+    const byNodeMap = attributionsIndex?.by_node;
+    for (const n of nodes) {
+      if (n.okf_type !== "Dataset" && n.okf_type !== "Tabular Resource") {
+        continue;
+      }
+      const nodeAttrEntry =
+        byNodeMap && Object.hasOwn(byNodeMap, n.node_key)
+          ? byNodeMap[n.node_key]
+          : undefined;
+      const nodeAttrs = nodeAttrEntry?.attributions || [];
+      const matchesNode =
+        publishedBundleSlugs.has(n.bundle_slug) ||
+        nodeAttrs.some((a) =>
+          matchesInstitutionAttributionName(a.name, shortAcronyms, longPhrases)
+        );
+      if (!matchesNode) continue;
+
+      if (!publishedBundleSlugs.has(n.bundle_slug)) {
+        const b = bundlesBySlug.get(n.bundle_slug);
+        if (b) {
+          publishedBundleSlugs.add(b.bundle_slug);
+          publishedBundles.push(b);
+        }
+      }
+
+      if (!datasetMap.has(n.node_key)) {
+        datasetMap.set(n.node_key, {
+          node_key: n.node_key,
+          bundle_slug: n.bundle_slug,
+          title: n.title,
+          okf_type: n.okf_type,
+          field_name: "",
+          resource_name: null,
+          predicate: "dct:publisher",
+          mode: "attributed_publisher",
+          crosswalk_node_key: null,
+          coverage_mode: nodeAttrEntry?.has_observed_profile ? "observed" : "declared",
+          observed_rows: null,
+        });
+      }
+    }
+
+    publishedBundles.sort((a, b) => ES_BO_COLLATOR.compare(a.title, b.title));
+  }
+
+  // 3. Build normalized matrix rows
+  const rawMatrixRows: SharedEntityMatrixRow[] = [];
+  for (const ds of datasetMap.values()) {
+    const node = nodesByKey.get(ds.node_key);
+    const bundleSlug = node?.bundle_slug || ds.bundle_slug || ds.node_key.split(":")[0] || "";
+    const bundleObj = bundlesBySlug.get(bundleSlug);
+    const canonicalPath = node
+      ? buildCanonicalNodePath(node)
+      : buildCanonicalNodePathFromKey(ds.node_key, nodesByKey) || "/catalogo";
+
+    rawMatrixRows.push({
+      node_key: ds.node_key,
+      bundle_slug: bundleSlug,
+      bundle_title: scrubLayer1TextEs(bundleObj?.title) || bundleSlug,
+      title: scrubLayer1TextEs(node?.title || ds.title) || ds.node_key,
+      okf_type: node?.okf_type || ds.okf_type || "Dataset",
+      field_name: ds.field_name || "",
+      mode: ds.mode || "exact",
+      mode_label_es: describeMatrixJoinModeEs(ds.mode || "exact"),
+      coverage_mode: ds.coverage_mode,
+      observed_rows: ds.observed_rows,
+      canonical_path: canonicalPath,
+    });
+  }
+
+  const datasets = sortEntityCoverageMatrix(rawMatrixRows, "coverage", "descending");
+
+  // 4. Resolve OWID precalculated views featuring this entity (exact map_level / classification sorted FIRST!)
+  const candidateViewKeys = new Set<string>(directViewKeys);
+  const previewMap = viewPreviews?.items || {};
+
+  for (const [vk, preview] of Object.entries(previewMap)) {
+    if (preview.status && preview.status !== "ready") continue;
+    if (isDepartment) {
+      if (
+        preview.map_level === "departamento" ||
+        preview.classification === "ine-dpa:departamentos"
+      ) {
+        candidateViewKeys.add(vk);
+      }
+    } else if (isMunicipality) {
+      if (
+        preview.map_level === "municipio" ||
+        preview.classification === "ine-dpa:municipios"
+      ) {
+        candidateViewKeys.add(vk);
+      }
+    } else if (isInstitution) {
+      if (
+        preview.classification === classificationKey ||
+        (preview.bundle_slug && publishedBundleSlugs.has(preview.bundle_slug)) ||
+        (preview.source_bundle_slugs || []).some((s) => publishedBundleSlugs.has(s))
+      ) {
+        candidateViewKeys.add(vk);
+      }
+    } else if (preview.classification === classificationKey) {
+      candidateViewKeys.add(vk);
+    }
+  }
+
+  const chartViews: SharedEntityOwidViewCard[] = [];
+  for (const vk of candidateViewKeys) {
+    const viewNode = nodesByKey.get(vk);
+    const preview = Object.hasOwn(previewMap, vk) ? previewMap[vk] : undefined;
+    if (!viewNode && !preview) continue;
+
+    const viewBundleSlug =
+      viewNode?.bundle_slug || preview?.bundle_slug || vk.split(":")[0] || "";
+    const viewBundle = bundlesBySlug.get(viewBundleSlug);
+    const canonicalPath = viewNode
+      ? buildCanonicalNodePath(viewNode)
+      : preview?.view_path
+        ? `/paquetes/${encodeURIComponent(viewBundleSlug)}/${preview.view_path.replace(/^\/+/, "")}`
+        : buildCanonicalNodePathFromKey(vk, nodesByKey) || "/graficas";
+
+    const isExactLevelMatch = Boolean(
+      (isMunicipality &&
+        (preview?.map_level === "municipio" ||
+          preview?.classification === "ine-dpa:municipios")) ||
+        (isDepartment &&
+          (preview?.map_level === "departamento" ||
+            preview?.classification === "ine-dpa:departamentos")) ||
+        (!isMunicipality &&
+          !isDepartment &&
+          preview?.classification === classificationKey)
+    );
+
+    const isCross = Boolean(
+      crossViewKeys.has(vk) ||
+        (preview?.source_node_keys && preview.source_node_keys.length > 1) ||
+        vk.includes("cruce_")
+    );
+
+    chartViews.push({
+      node_key: vk,
+      bundle_slug: viewBundleSlug,
+      bundle_title: scrubLayer1TextEs(viewBundle?.title) || viewBundleSlug,
+      title: scrubLayer1TextEs(viewNode?.title || preview?.y_title || vk),
+      summary: scrubLayer1TextEs(viewNode?.summary || ""),
+      canonical_path: canonicalPath,
+      entity_deep_link: `${canonicalPath}?entities=${encodeURIComponent(resolvedCode)}`,
+      preview,
+      is_exact_level_match: isExactLevelMatch,
+      is_direct_concept_view: directViewKeys.has(vk),
+      is_cross_dataset: isCross,
+    });
+  }
+
+  chartViews.sort((a, b) => {
+    if (a.is_exact_level_match !== b.is_exact_level_match) {
+      return a.is_exact_level_match ? -1 : 1;
+    }
+    if (a.is_direct_concept_view !== b.is_direct_concept_view) {
+      return a.is_direct_concept_view ? -1 : 1;
+    }
+    if (a.is_cross_dataset !== b.is_cross_dataset) {
+      return a.is_cross_dataset ? -1 : 1;
+    }
+    return ES_BO_COLLATOR.compare(a.title, b.title);
+  });
+
+  const childMunicipalities = isDepartment
+    ? getDepartmentChildMunicipalities(resolvedCode, allBootstrapEntities, joinGraph)
+    : [];
+
+  const observedDatasets = datasets.filter((d) => d.coverage_mode === "observed").length;
+  const declaredDatasets = datasets.filter((d) => d.coverage_mode === "declared").length;
+  const totalObservedRows = datasets.reduce(
+    (acc, d) => acc + (d.observed_rows ?? 0),
+    0
+  );
+  const distinctBundles = new Set(datasets.map((d) => d.bundle_slug).filter(Boolean)).size;
+
+  return {
+    resolvedCode,
+    datasets,
+    chartViews,
+    childMunicipalities,
+    publishedBundles,
+    counts: {
+      observedDatasets,
+      declaredDatasets,
+      totalDatasets: datasets.length,
+      totalObservedRows,
+      distinctBundles,
+      totalChartViews: chartViews.length,
+    },
+  };
 }

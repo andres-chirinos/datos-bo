@@ -14,7 +14,7 @@ interface Props {
  * crisp white archival sheet, horizontal dotted gridlines, no outer chart box,
  * Playfair Display titles, Lato labels, and muted editorial ink palette.
  */
-export const OWID_PAPER_VEGA_CONFIG: Record<string, unknown> = {
+export const EDITORIAL_VEGA_CONFIG: Record<string, unknown> = {
   background: "#ffffff",
   font: "Lato, system-ui, -apple-system, sans-serif",
   padding: { top: 8, left: 6, right: 12, bottom: 6 },
@@ -72,7 +72,7 @@ export const OWID_PAPER_VEGA_CONFIG: Record<string, unknown> = {
   range: {
     category: [
       "#4c6a9c",
-      "#b13507",
+      "#b84a39",
       "#2c8465",
       "#cf0a66",
       "#883039",
@@ -81,8 +81,8 @@ export const OWID_PAPER_VEGA_CONFIG: Record<string, unknown> = {
       "#6d3e91",
       "#00847e",
     ],
-    ordinal: ["#dce4ef", "#9fb4d4", "#6888b8", "#4c6a9c", "#2d4873", "#002147"],
-    ramp: ["#f2f0e9", "#c8d6e8", "#7b9cc7", "#4c6a9c", "#1d3d6e", "#002147"],
+    ordinal: ["#dce4ef", "#9fb4d4", "#6888b8", "#4c6a9c", "#2d4873", "#1d4e6e"],
+    ramp: ["#f2f0e9", "#c8d6e8", "#7b9cc7", "#4c6a9c", "#1d3d6e", "#1d4e6e"],
   },
   mark: { color: "#4c6a9c" },
   bar: { color: "#4c6a9c", cornerRadiusEnd: 1 },
@@ -141,7 +141,7 @@ export function VegaChart({ specText, rows }: Props) {
       width: "container",
       height: 360,
       ...spec,
-      config: mergeConfig(OWID_PAPER_VEGA_CONFIG, spec.config),
+      config: mergeConfig(EDITORIAL_VEGA_CONFIG, spec.config),
       data: { values: rows },
     };
 

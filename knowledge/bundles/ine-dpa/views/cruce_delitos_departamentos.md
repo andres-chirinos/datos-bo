@@ -1,7 +1,7 @@
 ---
 type: View
 title: Cruce — Denuncias de Robo por Departamento y Población
-description: Vista multi-dataset que une población departamental INE DPA con denuncias de robo del Ministerio Público mediante el Crosswalk verificado nombres_a_ine.
+description: Comparación departamental que vincula la población oficial del Censo 2024 (INE) con las denuncias de robo registradas por el Ministerio Público.
 status: active
 tags:
 - TLP:CLEAR
@@ -56,6 +56,7 @@ right_ctx AS (
   GROUP BY 1
 )
 SELECT
+  l.concepto_clave AS codigo_ine,
   l.departamento,
   COALESCE(r.denuncias_robo, 0) AS denuncias_robo,
   l.poblacion_2024,
