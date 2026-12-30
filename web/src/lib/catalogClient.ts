@@ -111,7 +111,16 @@ export function loadCoreCatalog(): Promise<CoreCatalogData> {
       "catalog_manifest.json"
     );
 
-    // Start NDJSON table fetches immediately once manifest resolves, in parallel with larger optional JSON files
+    // Kick off boot NDJSON table fetches in parallel with catalog_manifest.json to eliminate the 2-hop waterfall
+    const parallelLiteBundlesPromise = fetchText(
+      assetUrl("tables/bundle_summaries_lite.ndjson"),
+      "bundle_summaries_lite.ndjson"
+    ).catch(() => null);
+    const parallelNodesPromise = fetchText(
+      assetUrl("tables/catalog_nodes.ndjson"),
+      "catalog_nodes.ndjson"
+    ).catch(() => null);
+
     const tablesPromise = manifestPromise.then(async (manifest) => {
       const major = String(manifest.catalog_format_version || "").split(".")[0];
       if (major !== EXPECTED_MAJOR) {
@@ -120,15 +129,57 @@ export function loadCoreCatalog(): Promise<CoreCatalogData> {
         );
       }
 
+      const [parallelLiteRaw, parallelNodesRaw] = await Promise.all([
+        parallelLiteBundlesPromise,
+        parallelNodesPromise,
+      ]);
+
+      const liteEntry = manifest.tables.bundle_summaries_lite;
+      const useParallelLite =
+        Boolean(liteEntry) &&
+        parallelLiteRaw !== null &&
+        liteEntry?.ndjson === "tables/bundle_summaries_lite.ndjson";
+
+      const bundlesRawPromise = useParallelLite
+        ? Promise.resolve(parallelLiteRaw)
+        : liteEntry
+          ? fetchText(
+              assetUrl(liteEntry.ndjson, liteEntry.sha256),
+              "bundle_summaries_lite.ndjson"
+            ).catch(() =>
+              fetchText(
+                assetUrl(
+                  manifest.tables.bundle_summaries.ndjson,
+                  manifest.tables.bundle_summaries.sha256
+                ),
+                "bundle_summaries.ndjson"
+              )
+            )
+          : fetchText(
+              assetUrl(
+                manifest.tables.bundle_summaries.ndjson,
+                manifest.tables.bundle_summaries.sha256
+              ),
+              "bundle_summaries.ndjson"
+            );
+
+      const useParallelNodes =
+        parallelNodesRaw !== null &&
+        manifest.tables.catalog_nodes.ndjson === "tables/catalog_nodes.ndjson";
+
+      const nodesRawPromise = useParallelNodes
+        ? Promise.resolve(parallelNodesRaw)
+        : fetchText(
+            assetUrl(
+              manifest.tables.catalog_nodes.ndjson,
+              manifest.tables.catalog_nodes.sha256
+            ),
+            "catalog_nodes.ndjson"
+          );
+
       const [bundlesRaw, nodesRaw] = await Promise.all([
-        fetchText(
-          assetUrl(manifest.tables.bundle_summaries.ndjson, manifest.tables.bundle_summaries.sha256),
-          "bundle_summaries.ndjson"
-        ),
-        fetchText(
-          assetUrl(manifest.tables.catalog_nodes.ndjson, manifest.tables.catalog_nodes.sha256),
-          "catalog_nodes.ndjson"
-        ),
+        bundlesRawPromise,
+        nodesRawPromise,
       ]);
 
       return {
@@ -392,6 +443,32 @@ export function loadDocLabelsIndex(
   }
 
   const promise = (async () => {
+    const versionTag = manifest.tables?.catalog_nodes?.sha256;
+    try {
+      const precompiled = await fetchJson<Record<string, string[]>>(
+        assetUrl("doc_labels_index.json", versionTag),
+        "doc_labels_index.json"
+      );
+      if (precompiled && typeof precompiled === "object" && !Array.isArray(precompiled)) {
+        let hasEntries = false;
+        for (const [nodeKey, aliases] of Object.entries(precompiled)) {
+          if (Array.isArray(aliases) && aliases.length > 0) {
+            hydrated[nodeKey] = aliases;
+            hasEntries = true;
+          }
+        }
+        if (hasEntries && listeners.size > 0) {
+          for (const fn of Array.from(listeners)) {
+            fn({ ...hydrated });
+          }
+        }
+        listeners.clear();
+        return hydrated;
+      }
+    } catch {
+      // Fallback to progressive shard scan when doc_labels_index.json is absent/404
+    }
+
     const shards = [...(manifest.packs?.docs || [])].sort(
       (a, b) => (a.bytes || 0) - (b.bytes || 0)
     );

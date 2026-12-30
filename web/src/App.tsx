@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import {
   BrowserRouter,
   Link,
@@ -26,6 +26,7 @@ import {
   stripActiveBasePath,
 } from "./lib/routing";
 import { CatalogSearchEngine } from "./lib/searchEngine";
+import { registerWebMcpToolsEarly, type WebMcpCatalogBundle } from "./lib/webmcp";
 import type { CatalogNodeRow } from "./types/catalog";
 import { Layout, PRIMARY_NAV_ITEMS } from "./components/Layout";
 import { HomePage } from "./pages/HomePage";
@@ -612,6 +613,63 @@ export function App({ initialCatalog = null, initialError = null }: AppProps = {
   const [catalog, setCatalog] = useState<CoreCatalogData | null>(initialCatalog);
   const [error, setError] = useState<string | null>(initialError);
 
+  const searchEngine = useMemo(
+    () =>
+      catalog
+        ? new CatalogSearchEngine(
+            catalog.bundles,
+            catalog.nodes,
+            catalog.federation?.preflight_summary,
+            catalog.attributionsIndex
+          )
+        : null,
+    [catalog]
+  );
+
+  const readyBundleRef = useRef<WebMcpCatalogBundle | null>(null);
+  const readyWaitersRef = useRef<Array<(bundle: WebMcpCatalogBundle) => void>>([]);
+  const rejectWaitersRef = useRef<Array<(err: unknown) => void>>([]);
+
+  if (catalog && searchEngine) {
+    readyBundleRef.current = { catalog, searchEngine };
+  }
+
+  useEffect(() => {
+    if (catalog && searchEngine) {
+      const bundle: WebMcpCatalogBundle = { catalog, searchEngine };
+      readyBundleRef.current = bundle;
+      const waiters = readyWaitersRef.current.splice(0);
+      rejectWaitersRef.current.splice(0);
+      for (const resolve of waiters) {
+        resolve(bundle);
+      }
+    }
+  }, [catalog, searchEngine]);
+
+  useEffect(() => {
+    if (error) {
+      const rejecters = rejectWaitersRef.current.splice(0);
+      readyWaitersRef.current.splice(0);
+      const err = new Error(error);
+      for (const reject of rejecters) {
+        reject(err);
+      }
+    }
+  }, [error]);
+
+  // Register WebMCP tools immediately at boot BEFORE loadCoreCatalog() resolves
+  useEffect(() => {
+    return registerWebMcpToolsEarly(() => {
+      if (readyBundleRef.current) {
+        return Promise.resolve(readyBundleRef.current);
+      }
+      return new Promise<WebMcpCatalogBundle>((resolve, reject) => {
+        readyWaitersRef.current.push(resolve);
+        rejectWaitersRef.current.push(reject);
+      });
+    });
+  }, []);
+
   useEffect(() => {
     if (initialCatalog || initialError) return;
     let cancelled = false;
@@ -626,19 +684,6 @@ export function App({ initialCatalog = null, initialError = null }: AppProps = {
       cancelled = true;
     };
   }, [initialCatalog, initialError]);
-
-  const searchEngine = useMemo(
-    () =>
-      catalog
-        ? new CatalogSearchEngine(
-            catalog.bundles,
-            catalog.nodes,
-            catalog.federation?.preflight_summary,
-            catalog.attributionsIndex
-          )
-        : null,
-    [catalog]
-  );
 
   if (error) {
     return (

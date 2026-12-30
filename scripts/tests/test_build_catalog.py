@@ -914,11 +914,32 @@ def test_agent_discovery_artifacts_skills_api_and_robots(tmp_path: Path) -> None
     assert skills["content_signal"] == {"ai_train": True, "search": True, "ai_input": True}
     assert skills["discovery"]["llms_txt"].endswith("/llms.txt")
     assert skills["discovery"]["odkn_manifest"].endswith("/.well-known/odkn.json")
+    assert skills["discovery"]["ard"].endswith("/.well-known/ard.json")
     assert skills["discovery"]["sitemap_index"].endswith("/sitemap_index.xml")
     assert skills["markdown_mirrors"]["enabled"] is True
     assert skills["markdown_mirrors"]["media_type"] == "text/markdown"
+    assert skills["webmcp"]["api"] == "document.modelContext"
+    assert "buscar_catalogo_datos_bo" in skills["webmcp"]["declarative_forms"]
     webmcp_names = {t["name"] for t in skills["webmcp"]["tools"]}
     assert webmcp_names == {"search_catalog", "list_bundles", "get_bundle_summary", "get_usage_stats"}
+
+    # 1b. /.well-known/ard.json (ARD v0.91)
+    ard_path = out_dir / ".well-known" / "ard.json"
+    assert ard_path.is_file()
+    ard = json.loads(ard_path.read_text(encoding="utf-8"))
+    assert ard["version"] == "0.91"
+    ard_ids = {e["identifier"] for e in ard["entries"]}
+    assert {
+        "urn:air:andreschirinos.com:datos-bo:portal",
+        "urn:air:andreschirinos.com:datos-bo:catalog",
+        "urn:air:andreschirinos.com:datos-bo:llms-txt",
+        "urn:air:andreschirinos.com:datos-bo:agent-skills",
+        "urn:air:andreschirinos.com:datos-bo:api-index",
+    }.issubset(ard_ids)
+    for entry in ard["entries"]:
+        assert entry["displayName"]
+        assert entry["type"]
+        assert entry["url"].startswith("https://www.andreschirinos.com/datos-bo")
 
     # 2. Static /api/ JSON endpoints
     api_index = json.loads((out_dir / "api" / "index.json").read_text(encoding="utf-8"))
@@ -935,6 +956,55 @@ def test_agent_discovery_artifacts_skills_api_and_robots(tmp_path: Path) -> None
     assert "# llms.txt: https://www.andreschirinos.com/datos-bo/llms.txt" in robots_txt
     for bot in ("GPTBot", "OAI-SearchBot", "ClaudeBot", "PerplexityBot", "Google-Extended", "CCBot", "Applebot-Extended"):
         assert f"User-agent: {bot}" in robots_txt
+
+
+def test_compact_catalog_artifacts_doc_labels_index_and_bundle_summaries_lite() -> None:
+    if not (COMPILED_DIR / "catalog_manifest.json").is_file():
+        pytest.skip("compiled catalog not present in web/public")
+
+    bc = _load_build_catalog()
+    manifest = json.loads((COMPILED_DIR / "catalog_manifest.json").read_text(encoding="utf-8"))
+
+    # 1. doc_labels_index.json exists, is compact, and covers >= 800 nodes
+    doc_labels_path = COMPILED_DIR / "doc_labels_index.json"
+    assert doc_labels_path.is_file()
+    raw_labels = doc_labels_path.read_text(encoding="utf-8")
+    assert "\n  " not in raw_labels
+    doc_labels = json.loads(raw_labels)
+    assert isinstance(doc_labels, dict)
+    assert len(doc_labels) >= 800
+    for nk, aliases in list(doc_labels.items())[:25]:
+        assert isinstance(nk, str) and ":" in nk
+        assert isinstance(aliases, list) and len(aliases) > 0
+        assert all(isinstance(a, str) and a.strip() for a in aliases)
+
+    # 2. tables/bundle_summaries_lite.ndjson omits concept_groups while bundle_summaries.ndjson stays intact
+    full_rows = bc._read_ndjson(COMPILED_DIR / "tables" / "bundle_summaries.ndjson")
+    lite_path = COMPILED_DIR / "tables" / "bundle_summaries_lite.ndjson"
+    assert lite_path.is_file()
+    lite_bytes = lite_path.read_bytes()
+    lite_rows = bc._read_ndjson(lite_path)
+    assert len(lite_rows) == len(full_rows) >= 40
+    assert any("concept_groups" in r for r in full_rows)
+    assert all("concept_groups" not in r for r in lite_rows)
+    assert all("overview_markdown" in r for r in lite_rows)
+    assert len(lite_bytes) < (COMPILED_DIR / "tables" / "bundle_summaries.ndjson").stat().st_size * 0.3
+
+    lite_meta = manifest["tables"]["bundle_summaries_lite"]
+    assert lite_meta["ndjson"] == "tables/bundle_summaries_lite.ndjson"
+    assert lite_meta["rows"] == len(lite_rows)
+    assert lite_meta["sha256"] == hashlib.sha256(lite_bytes).hexdigest()
+
+    # 3. Root JSON artifacts are compact
+    for fname in (
+        "view_previews.json",
+        "attributions_index.json",
+        "federation_status.json",
+        "catalog_manifest.json",
+        "doc_labels_index.json",
+    ):
+        txt = (COMPILED_DIR / fname).read_text(encoding="utf-8")
+        assert "\n  " not in txt, f"{fname} should be compact JSON without indent=2 whitespace"
 
 
 def test_static_shells_rich_seo_segmented_sitemaps_and_markdown_mirrors(tmp_path: Path) -> None:

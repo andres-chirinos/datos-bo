@@ -95,6 +95,33 @@ def _read_ndjson(path: Path) -> list[dict[str, Any]]:
     ]
 
 
+_FORBIDDEN_VISIBLE_TERMS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:data\s*commons|datacommons)\b", re.IGNORECASE), "catálogo público"),
+    (re.compile(r"\bowid\b", re.IGNORECASE), "gráficas abiertas"),
+    (re.compile(r"\bwikipedia\b", re.IGNORECASE), "enciclopedia abierta"),
+    (re.compile(r"\bwikidata\b", re.IGNORECASE), "base semántica"),
+)
+
+_STATIC_ROLE_GROUPS: tuple[tuple[str, str], ...] = (
+    ("View", "Gráficas precalculadas"),
+    ("Dataset", "Conjuntos de datos"),
+    ("Concept", "Conceptos"),
+    ("Classification", "Clasificadores oficiales"),
+    ("Crosswalk", "Pasarelas de armonización"),
+    ("Variable", "Variables estadísticas"),
+    ("Attested Computation", "Cómputos verificados"),
+    ("Computation", "Cómputos verificados"),
+    ("Metric", "Indicadores y métricas"),
+    ("Rule", "Reglas de calidad"),
+    ("Service", "Servicios de datos"),
+    ("API Endpoint", "Servicios e interfaces públicas"),
+    ("DataService", "Servicios de datos"),
+)
+_STATIC_ROLE_LABELS: dict[str, str] = dict(_STATIC_ROLE_GROUPS)
+_STATIC_SHELL_START = "<!-- static-shell:start -->"
+_STATIC_SHELL_END = "<!-- static-shell:end -->"
+
+
 def _scrub_shell_copy(text: str, *, allow_lab_terms: bool = False) -> str:
     out = " ".join(str(text or "").split())
     if not allow_lab_terms:
@@ -103,7 +130,346 @@ def _scrub_shell_copy(text: str, *, allow_lab_terms: bool = False) -> str:
     out = re.sub(r"\bCrosswalks?\b", "pasarela de armonización", out, flags=re.IGNORECASE)
     out = re.sub(r"\bskos:exactMatch\b", "correspondencia exacta", out, flags=re.IGNORECASE)
     out = re.sub(r"\bskos:closeMatch\b", "correspondencia aproximada", out, flags=re.IGNORECASE)
+    for rx, repl in _FORBIDDEN_VISIBLE_TERMS:
+        out = rx.sub(repl, out)
     return " ".join(out.split()).strip()
+
+
+def _is_safe_static_href(url: str) -> bool:
+    parsed = urllib.parse.urlsplit(url.strip())
+    return parsed.scheme.lower() in ("http", "https") and bool(parsed.netloc)
+
+
+def _render_static_header(clean_base: str, site_title: str) -> str:
+    esc_site = html.escape(site_title, quote=True)
+    base = html.escape(clean_base, quote=True)
+    return (
+        "<header>"
+        f'<a href="{base}/">{esc_site}</a>'
+        '<nav aria-label="Menú principal">'
+        f'<a href="{base}/">Inicio</a> '
+        f'<a href="{base}/graficas">Gráficas</a> '
+        f'<a href="{base}/tableros">Tableros</a> '
+        f'<a href="{base}/catalogo">Catálogo</a> '
+        f'<a href="{base}/acerca">Acerca</a>'
+        "</nav>"
+        f'<form action="{base}/catalogo" method="get" '
+        'toolname="buscar_catalogo_datos_bo" '
+        'tooldescription="Busca paquetes de datos, conjuntos de datos, gráficas, variables y conceptos públicos en el catálogo de Datos Bolivia." '
+        'toolautosubmit>'
+        '<label for="static-search-q">Buscar en el catálogo</label>'
+        '<input id="static-search-q" name="q" type="search" '
+        'toolparamdescription="Texto o término de búsqueda en español (por ejemplo: reservas, censo 2024, inflación, municipios)." />'
+        '<button type="submit">Buscar</button>'
+        "</form>"
+        "</header>"
+    )
+
+
+def _render_static_breadcrumbs(items: list[tuple[str, str | None]]) -> str:
+    parts: list[str] = []
+    for label, href in items:
+        esc_lbl = html.escape(label, quote=True)
+        if href:
+            esc_href = html.escape(href, quote=True)
+            parts.append(f'<li><a href="{esc_href}">{esc_lbl}</a></li>')
+        else:
+            parts.append(f'<li aria-current="page">{esc_lbl}</li>')
+    return f'<nav aria-label="Ruta de acceso"><ol>{"".join(parts)}</ol></nav>'
+
+
+def _render_static_footer(clean_base: str, site_title: str) -> str:
+    esc_site = html.escape(site_title, quote=True)
+    base = html.escape(clean_base, quote=True)
+    return (
+        "<footer>"
+        f"<p>{esc_site} — Datos públicos abiertos de Bolivia.</p>"
+        "<nav aria-label=\"Recursos de descubrimiento\">"
+        f'<a href="{base}/sitemap.xml">Mapa del sitio</a> '
+        f'<a href="{base}/llms.txt">Índice para agentes</a> '
+        f'<a href="{base}/api/index.json">API estática</a>'
+        "</nav>"
+        "</footer>"
+    )
+
+
+def _render_inline_md_safe(
+    text: str,
+    *,
+    bundle_slug: str,
+    clean_base: str,
+    allow_lab_terms: bool = False,
+) -> str:
+    """Convert inline Markdown links/code/emphasis into XSS-safe HTML with relative .md link rewriting."""
+    enc_slug = urllib.parse.quote(bundle_slug, safe="")
+    out_parts: list[str] = []
+    pos = 0
+    link_re = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+    for m in link_re.finditer(text):
+        if m.start() > pos:
+            chunk = _scrub_shell_copy(text[pos : m.start()], allow_lab_terms=allow_lab_terms)
+            if chunk:
+                out_parts.append(html.escape(chunk, quote=False))
+        raw_lbl = _scrub_shell_copy(m.group(1), allow_lab_terms=allow_lab_terms) or "Enlace"
+        raw_href = m.group(2).strip()
+        esc_lbl = html.escape(raw_lbl, quote=False)
+        if _is_safe_static_href(raw_href):
+            esc_href = html.escape(raw_href, quote=True)
+            out_parts.append(f'<a href="{esc_href}" rel="noopener noreferrer">{esc_lbl}</a>')
+        elif not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", raw_href):
+            rel_clean = raw_href.split("#", 1)[0].split("?", 1)[0].strip()
+            rel_clean = re.sub(r"^\./", "", rel_clean).lstrip("/")
+            rel_clean = re.sub(r"\.md$", "", rel_clean, flags=re.IGNORECASE).strip("/")
+            parts = [
+                urllib.parse.quote(seg, safe="")
+                for seg in rel_clean.split("/")
+                if seg and seg not in (".", "..")
+            ]
+            if bundle_slug and parts:
+                target_href = f"{clean_base}/paquetes/{enc_slug}/{'/'.join(parts)}"
+            elif bundle_slug:
+                target_href = f"{clean_base}/paquetes/{enc_slug}"
+            else:
+                target_href = f"{clean_base}/catalogo"
+            out_parts.append(f'<a href="{html.escape(target_href, quote=True)}">{esc_lbl}</a>')
+        else:
+            out_parts.append(esc_lbl)
+        pos = m.end()
+    if pos < len(text):
+        tail = _scrub_shell_copy(text[pos:], allow_lab_terms=allow_lab_terms)
+        if tail:
+            out_parts.append(html.escape(tail, quote=False))
+    return "".join(out_parts).strip()
+
+
+def _markdown_to_safe_static_html(
+    md_text: str,
+    bundle_slug: str,
+    clean_base: str,
+    *,
+    allow_lab_terms: bool = False,
+    max_blocks: int = 80,
+) -> str:
+    """Zero-dependency, XSS-safe Markdown-to-HTML converter for static indexable shells."""
+    if not md_text or not md_text.strip():
+        return ""
+    blocks: list[str] = []
+    para_lines: list[str] = []
+    list_tag: str | None = None
+    list_items: list[str] = []
+    in_fence = False
+    skipped_first_h1 = False
+
+    def _flush_para() -> None:
+        if not para_lines:
+            return
+        rendered = _render_inline_md_safe(
+            " ".join(para_lines),
+            bundle_slug=bundle_slug,
+            clean_base=clean_base,
+            allow_lab_terms=allow_lab_terms,
+        )
+        para_lines.clear()
+        if rendered:
+            blocks.append(f"<p>{rendered}</p>")
+
+    def _flush_list() -> None:
+        nonlocal list_tag
+        if list_tag and list_items:
+            blocks.append(f"<{list_tag}>{''.join(list_items)}</{list_tag}>")
+        list_tag = None
+        list_items.clear()
+
+    for raw_line in md_text.splitlines():
+        if len(blocks) >= max_blocks:
+            break
+        line = raw_line.strip()
+        if line.startswith(("```", "~~~")):
+            _flush_para()
+            _flush_list()
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if not line:
+            _flush_para()
+            _flush_list()
+            continue
+        if re.match(r"^[-*_]{3,}$", line):
+            _flush_para()
+            _flush_list()
+            continue
+        h_m = re.match(r"^(#{1,6})\s+(.+)$", line)
+        if h_m:
+            _flush_para()
+            _flush_list()
+            level = len(h_m.group(1))
+            if level == 1 and not skipped_first_h1 and not blocks:
+                skipped_first_h1 = True
+                continue
+            tag_lvl = min(max(level, 2), 4)
+            h_txt = _scrub_shell_copy(h_m.group(2).strip("#").strip(), allow_lab_terms=allow_lab_terms)
+            if h_txt:
+                blocks.append(f"<h{tag_lvl}>{html.escape(h_txt, quote=False)}</h{tag_lvl}>")
+            continue
+        ul_m = re.match(r"^[-*+]\s+(.+)$", line)
+        if ul_m:
+            _flush_para()
+            if list_tag != "ul":
+                _flush_list()
+                list_tag = "ul"
+            item_html = _render_inline_md_safe(
+                ul_m.group(1),
+                bundle_slug=bundle_slug,
+                clean_base=clean_base,
+                allow_lab_terms=allow_lab_terms,
+            )
+            if item_html:
+                list_items.append(f"<li>{item_html}</li>")
+            continue
+        ol_m = re.match(r"^\d+\.\s+(.+)$", line)
+        if ol_m:
+            _flush_para()
+            if list_tag != "ol":
+                _flush_list()
+                list_tag = "ol"
+            item_html = _render_inline_md_safe(
+                ol_m.group(1),
+                bundle_slug=bundle_slug,
+                clean_base=clean_base,
+                allow_lab_terms=allow_lab_terms,
+            )
+            if item_html:
+                list_items.append(f"<li>{item_html}</li>")
+            continue
+        if line.startswith("|") and line.endswith("|"):
+            # Skip raw markdown tables to keep static HTML compact and clean
+            _flush_para()
+            _flush_list()
+            continue
+        _flush_list()
+        para_lines.append(re.sub(r"^>\s*", "", line))
+
+    _flush_para()
+    _flush_list()
+    return "".join(blocks)
+
+
+def _render_package_static_html(
+    *,
+    clean_base: str,
+    site_title: str,
+    slug: str,
+    b_title: str,
+    b_desc: str,
+    b_lic: str,
+    b_creators: list[dict[str, str]],
+    b_nodes: list[dict[str, Any]],
+    b_vars: list[dict[str, Any]],
+    overview_markdown: str,
+    temporal_coverage: str | None,
+    dashboard_url: str | None,
+    repo_url: str | None,
+) -> str:
+    enc_slug = urllib.parse.quote(slug, safe="")
+    n_datasets = sum(1 for n in b_nodes if str(n.get("okf_type") or "") == "Dataset")
+    n_views = sum(1 for n in b_nodes if str(n.get("okf_type") or "") == "View")
+
+    creator_links: list[str] = []
+    for c in b_creators:
+        cname = html.escape(c.get("name") or "", quote=False)
+        curl = str(c.get("url") or "").strip()
+        if cname:
+            if _is_safe_static_href(curl):
+                creator_links.append(f'<a href="{html.escape(curl, quote=True)}" rel="noopener noreferrer">{cname}</a>')
+            else:
+                creator_links.append(cname)
+
+    dl_rows: list[str] = []
+    if creator_links:
+        dl_rows.append(f"<dt>Publicadores y fuentes</dt><dd>{', '.join(creator_links)}</dd>")
+    dl_rows.append(f'<dt>Licencia</dt><dd><a href="{html.escape(b_lic, quote=True)}" rel="noopener noreferrer">{html.escape(b_lic, quote=False)}</a></dd>')
+    cov_text = f"Bolivia ({temporal_coverage})" if temporal_coverage else "Bolivia"
+    dl_rows.append(f"<dt>Cobertura</dt><dd>{html.escape(cov_text, quote=False)}</dd>")
+    dl_rows.append(
+        "<dt>Contenido del paquete</dt>"
+        f"<dd>{len(b_nodes)} recursos · {n_datasets} conjuntos de datos · {n_views} gráficas precalculadas · {len(b_vars)} variables</dd>"
+    )
+    if dashboard_url and _is_safe_static_href(dashboard_url):
+        esc_du = html.escape(dashboard_url, quote=True)
+        dl_rows.append(f'<dt>Tablero web público</dt><dd><a href="{esc_du}" rel="noopener noreferrer">{esc_du}</a></dd>')
+    if repo_url and _is_safe_static_href(repo_url):
+        esc_ru = html.escape(repo_url, quote=True)
+        dl_rows.append(f'<dt>Repositorio fuente</dt><dd><a href="{esc_ru}" rel="noopener noreferrer">{esc_ru}</a></dd>')
+    md_href = html.escape(f"{clean_base}/paquetes/{enc_slug}.md", quote=True)
+    dl_rows.append(f'<dt>Versión Markdown</dt><dd><a href="{md_href}">Descargar resumen en Markdown</a></dd>')
+
+    overview_html = _markdown_to_safe_static_html(overview_markdown, slug, clean_base)
+
+    # Group resources by human Spanish role
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for n in b_nodes:
+        t = str(n.get("okf_type") or "Concept").strip()
+        label = _STATIC_ROLE_LABELS.get(t, "Otros recursos")
+        grouped.setdefault(label, []).append(n)
+
+    ordered_labels = list(dict.fromkeys([lbl for _, lbl in _STATIC_ROLE_GROUPS] + list(grouped.keys())))
+    dir_sections: list[str] = []
+    for role_lbl in ordered_labels:
+        items = grouped.get(role_lbl) or []
+        if not items:
+            continue
+        li_parts: list[str] = []
+        for item in sorted(items, key=lambda x: str(x.get("title") or x.get("node_key") or "").lower()):
+            it_title = _scrub_shell_copy(str(item.get("title") or item.get("concept_id") or "Recurso")) or "Recurso"
+            it_href = html.escape(f"{clean_base}{canonical_node_route_path(item)}", quote=True)
+            it_sum = _scrub_shell_copy(str(item.get("summary") or ""))
+            suffix = f" — {html.escape(it_sum, quote=False)}" if it_sum else ""
+            li_parts.append(f'<li><a href="{it_href}">{html.escape(it_title, quote=False)}</a>{suffix}</li>')
+        dir_sections.append(
+            f"<section><h2>{html.escape(role_lbl, quote=False)} ({len(items)})</h2><ul>{''.join(li_parts)}</ul></section>"
+        )
+
+    # Top variables summary (<= 40)
+    var_items_html: list[str] = []
+    seen_vars: set[str] = set()
+    for vr in b_vars:
+        fname = _scrub_shell_copy(str(vr.get("field_name") or "").strip())
+        if not fname or fname.lower() in seen_vars:
+            continue
+        seen_vars.add(fname.lower())
+        vdesc = _scrub_shell_copy(str(vr.get("description") or vr.get("title") or ""))
+        suffix = f": {html.escape(vdesc, quote=False)}" if vdesc else ""
+        var_items_html.append(f"<li><code>{html.escape(fname, quote=False)}</code>{suffix}</li>")
+        if len(var_items_html) >= 40:
+            break
+    vars_section = (
+        f"<section><h2>Variables principales ({len(var_items_html)})</h2><ul>{''.join(var_items_html)}</ul></section>"
+        if var_items_html
+        else ""
+    )
+
+    header = _render_static_header(clean_base, site_title)
+    crumbs = _render_static_breadcrumbs(
+        [
+            ("Inicio", f"{clean_base}/"),
+            ("Catálogo", f"{clean_base}/catalogo"),
+            (b_title, None),
+        ]
+    )
+    footer = _render_static_footer(clean_base, site_title)
+    return (
+        f"{header}{crumbs}"
+        "<main><article>"
+        f"<h1>{html.escape(b_title, quote=False)}</h1>"
+        f"<p>{html.escape(b_desc, quote=False)}</p>"
+        f"<dl>{''.join(dl_rows)}</dl>"
+        f"{f'<section>{overview_html}</section>' if overview_html else ''}"
+        f"{''.join(dir_sections)}"
+        f"{vars_section}"
+        "</article></main>"
+        f"{footer}"
+    )
 
 
 def serialize_jsonld_for_html(payload: Mapping[str, Any]) -> str:
@@ -127,7 +493,7 @@ def normalize_template_asset_urls(raw_html: str, clean_base: str) -> str:
         raw_html,
     )
     rewritten = re.sub(
-        r'\b(href|src)=("|\')/datos-bo/(assets/|theme\.css|portal\.config\.json|catalog_manifest\.json|view_previews\.json|fonts/|logos/|dashboards/|geo/|spa-restore\.js|spa-redirect\.js)([^"\']*)\2',
+        r'\b(href|src)=("|\')/datos-bo/(assets/|theme\.css|portal\.config\.json|catalog_manifest\.json|view_previews\.json|doc_labels_index\.json|tables/|fonts/|logos/|dashboards/|geo/|spa-restore\.js|spa-redirect\.js|\.well-known/)([^"\']*)\2',
         lambda m: f'{m.group(1)}={m.group(2)}{prefix}/{m.group(3)}{m.group(4)}{m.group(2)}',
         rewritten,
     )
@@ -135,7 +501,7 @@ def normalize_template_asset_urls(raw_html: str, clean_base: str) -> str:
 
 
 def _strip_managed_head_tags(raw_html: str) -> str:
-    """Idempotently strip previously injected SEO/JSON-LD/SPA-helper tags before re-injecting."""
+    """Idempotently strip previously injected SEO/JSON-LD/ARD/SPA-helper tags before re-injecting."""
     cleaned = re.sub(r"[ \t]*<title\b[^>]*>.*?</title>[ \t]*\r?\n?", "", raw_html, flags=re.IGNORECASE | re.DOTALL)
     cleaned = re.sub(
         r'[ \t]*<meta\b[^>]*\bname=("|\')(?:description|robots|twitter:[^"\']+)\1[^>]*/?>[ \t]*\r?\n?',
@@ -150,7 +516,7 @@ def _strip_managed_head_tags(raw_html: str) -> str:
         flags=re.IGNORECASE,
     )
     cleaned = re.sub(
-        r'[ \t]*<link\b[^>]*\brel=("|\')canonical\1[^>]*/?>[ \t]*\r?\n?',
+        r'[ \t]*<link\b[^>]*\brel=("|\')(?:canonical|ard)\1[^>]*/?>[ \t]*\r?\n?',
         "",
         cleaned,
         flags=re.IGNORECASE,
@@ -176,6 +542,17 @@ def _strip_managed_head_tags(raw_html: str) -> str:
     return cleaned
 
 
+def _strip_managed_root_body(raw_html: str) -> str:
+    """Idempotently strip previously injected static shell HTML inside <div id=\"root\">."""
+    cleaned = re.sub(
+        re.escape(_STATIC_SHELL_START) + r".*?" + re.escape(_STATIC_SHELL_END),
+        "",
+        raw_html,
+        flags=re.DOTALL,
+    )
+    return cleaned
+
+
 def render_shell_html(
     base_template: str,
     *,
@@ -190,16 +567,19 @@ def render_shell_html(
     jsonld: Mapping[str, Any] | None = None,
     spa_helper_js: str | None = "spa-restore.js",
     noindex: bool = False,
+    body_html: str = "",
 ) -> str:
-    """Render a complete static HTML shell with exactly 1 <title>, 1 canonical, and 1 JSON-LD block."""
-    doc = _strip_managed_head_tags(base_template)
+    """Render a complete static HTML shell with exactly 1 <title>, 1 canonical, 1 JSON-LD block, and optional static #root HTML."""
+    doc = _strip_managed_root_body(_strip_managed_head_tags(base_template))
     esc_site = html.escape(site_title, quote=True)
     esc_title = html.escape(title, quote=True)
     esc_desc = html.escape(description, quote=True)
+    esc_ard = html.escape(f"{clean_base}/.well-known/ard.json", quote=True)
 
     head_lines = [
         f"    <title>{esc_title}</title>",
         f'    <meta name="description" content="{esc_desc}" />',
+        f'    <link rel="ard" href="{esc_ard}" />',
     ]
     if noindex:
         head_lines.append('    <meta name="robots" content="noindex" />')
@@ -241,6 +621,20 @@ def render_shell_html(
         doc = re.sub(r"[ \t]*</head>", lambda _m: f"{injection}  </head>", doc, count=1, flags=re.IGNORECASE)
     else:
         doc = injection + doc
+
+    if body_html:
+        wrapped_body = (
+            f"{_STATIC_SHELL_START}"
+            f'<div data-static-shell="true" class="static-seo-shell">{body_html}</div>'
+            f"{_STATIC_SHELL_END}"
+        )
+        doc = re.sub(
+            r'<div\s+id=("|\')root\1\s*>\s*</div>',
+            lambda _m: f'<div id="root">{wrapped_body}</div>',
+            doc,
+            count=1,
+            flags=re.IGNORECASE,
+        )
 
     if spa_helper_js:
         helper_tag = f'<script src="{clean_base}/{spa_helper_js}"></script>'
@@ -433,18 +827,21 @@ def generate_static_shells(
     raw_template = (
         dist_index_path.read_text(encoding="utf-8") if dist_index_path.is_file() else FALLBACK_HTML_TEMPLATE
     )
-    normalized_template = normalize_template_asset_urls(raw_template, clean_base)
+    normalized_template = _strip_managed_root_body(normalize_template_asset_urls(raw_template, clean_base))
 
     # Sync discovery/root JSON artifacts from public_dir if absent (e.g. standalone shell runs)
     for root_file in (
         ".nojekyll",
         "catalog_manifest.json",
         "catalog.jsonld",
+        "doc_labels_index.json",
         "join_graph.json",
         "portal.config.json",
         "view_previews.json",
         "attributions_index.json",
         "federation_status.json",
+        "usage_metrics.json",
+        "volume_quality_index.json",
         "llms.txt",
         "llms-full.txt",
     ):
@@ -507,6 +904,7 @@ def generate_static_shells(
         og_type: str = "website",
         sitemap_bucket: str = "paginas",
         markdown_content: str | None = None,
+        body_html: str = "",
     ) -> None:
         nonlocal written_shells, written_md_mirrors
         clean_route = "/" + app_route.strip("/") if app_route.strip("/") else "/"
@@ -545,6 +943,7 @@ def generate_static_shells(
             jsonld=jsonld,
             spa_helper_js="spa-restore.js",
             noindex=False,
+            body_html=body_html,
         )
         out_file.write_text(html_doc, encoding="utf-8")
         written_shells += 1
@@ -641,6 +1040,29 @@ def generate_static_shells(
         f"- [Acerca]({resolved_catalog_url}/acerca.md)",
         f"- [Documentación]({resolved_catalog_url}/documentacion.md)",
     ]
+    home_pkg_links = "".join(
+        f'<li><a href="{html.escape(f"{clean_base}/paquetes/{urllib.parse.quote(str(b.get("bundle_slug") or ""), safe="")}", quote=True)}">'
+        f'{html.escape(_scrub_shell_copy(str(b.get("title") or b.get("bundle_slug") or "")), quote=False)}</a></li>'
+        for b in sorted(bundles, key=lambda x: str(x.get("bundle_slug") or ""))[:16]
+        if b.get("bundle_slug")
+    )
+    home_body_html = (
+        f"{_render_static_header(clean_base, site_title)}"
+        "<main>"
+        f"<h1>{html.escape(site_title, quote=False)}</h1>"
+        f"<p>{html.escape(root_desc, quote=False)}</p>"
+        f"<p>{len(bundles)} paquetes de datos · {len(nodes)} recursos indexados · {len(view_nodes_all)} gráficas precalculadas</p>"
+        "<section><h2>Secciones principales</h2><ul>"
+        f'<li><a href="{html.escape(f"{clean_base}/catalogo", quote=True)}">Catálogo de datos públicos</a></li>'
+        f'<li><a href="{html.escape(f"{clean_base}/graficas", quote=True)}">Gráficas precalculadas</a></li>'
+        f'<li><a href="{html.escape(f"{clean_base}/tableros", quote=True)}">Tableros del entorno</a></li>'
+        f'<li><a href="{html.escape(f"{clean_base}/acerca", quote=True)}">Acerca del portal</a></li>'
+        f'<li><a href="{html.escape(f"{clean_base}/documentacion", quote=True)}">Documentación programática</a></li>'
+        "</ul></section>"
+        f"{f'<section><h2>Paquetes destacados</h2><ul>{home_pkg_links}</ul></section>' if home_pkg_links else ''}"
+        "</main>"
+        f"{_render_static_footer(clean_base, site_title)}"
+    )
     _write_route_shell(
         "/",
         title=site_title,
@@ -648,6 +1070,7 @@ def generate_static_shells(
         jsonld=root_jsonld,
         sitemap_bucket="paginas",
         markdown_content="\n".join(home_md_lines),
+        body_html=home_body_html,
     )
 
     top_subpages: list[tuple[str, str, str, str]] = [
@@ -728,29 +1151,48 @@ def generate_static_shells(
             f"- URL canónica: {page_url}",
             "",
         ]
+        sub_extra_html = ""
         if route_p == "/catalogo":
             md_lines.append(f"## Paquetes de Datos ({len(bundles)})")
             md_lines.append("")
+            cat_items_html: list[str] = []
             for b in sorted(bundles, key=lambda x: str(x.get("bundle_slug") or "")):
                 bslug = str(b.get("bundle_slug") or "").strip()
                 if not bslug:
                     continue
                 bt = _scrub_shell_copy(str(b.get("title") or bslug)) or bslug
+                bdesc_short = _scrub_shell_copy(str(b.get("description") or ""))
                 enc_s = urllib.parse.quote(bslug, safe="")
                 md_lines.append(f"- [{bt}]({resolved_catalog_url}/paquetes/{enc_s}.md) (`{bslug}`)")
+                href_b = html.escape(f"{clean_base}/paquetes/{enc_s}", quote=True)
+                suf = f" — {html.escape(bdesc_short, quote=False)}" if bdesc_short else ""
+                cat_items_html.append(f'<li><a href="{href_b}">{html.escape(bt, quote=False)}</a>{suf}</li>')
+            sub_extra_html = f"<section><h2>Paquetes de datos ({len(cat_items_html)})</h2><ul>{''.join(cat_items_html)}</ul></section>"
         elif route_p == "/graficas":
             md_lines.append(f"## Gráficas Precalculadas ({len(view_nodes_all)})")
             md_lines.append("")
+            graf_items_html: list[str] = []
             for vn in sorted(view_nodes_all, key=lambda x: str(x.get("node_key") or "")):
                 vt = _scrub_shell_copy(str(vn.get("title") or vn.get("node_key") or ""))
                 vr = canonical_node_route_path(vn)
                 md_lines.append(f"- [{vt}]({resolved_catalog_url}{vr}.md) (`{vn.get('bundle_slug')}`)")
+                graf_items_html.append(
+                    f'<li><a href="{html.escape(f"{clean_base}{vr}", quote=True)}">{html.escape(vt, quote=False)}</a></li>'
+                )
+            sub_extra_html = f"<section><h2>Gráficas precalculadas ({len(graf_items_html)})</h2><ul>{''.join(graf_items_html)}</ul></section>"
         elif route_p == "/tableros" and env_dashboards:
             md_lines.append(f"## Tableros y Observatorios ({len(env_dashboards)})")
             md_lines.append("")
+            tab_items_html: list[str] = []
             for d in env_dashboards:
                 dt = _scrub_shell_copy(str(d.get("title") or d.get("id") or "Tablero"))
-                md_lines.append(f"- [{dt}]({d['dashboard_url']})")
+                d_url = str(d["dashboard_url"])
+                md_lines.append(f"- [{dt}]({d_url})")
+                if _is_safe_static_href(d_url):
+                    tab_items_html.append(
+                        f'<li><a href="{html.escape(d_url, quote=True)}" rel="noopener noreferrer">{html.escape(dt, quote=False)}</a></li>'
+                    )
+            sub_extra_html = f"<section><h2>Tableros y observatorios ({len(tab_items_html)})</h2><ul>{''.join(tab_items_html)}</ul></section>"
         elif route_p == "/documentacion":
             md_lines.extend(
                 [
@@ -763,6 +1205,14 @@ def generate_static_shells(
                     f"- [API estática (`/api/index.json`)]({resolved_catalog_url}/api/index.json)",
                 ]
             )
+            sub_extra_html = (
+                "<section><h2>Interfaces programáticas y para agentes</h2><ul>"
+                f'<li><a href="{html.escape(f"{clean_base}/llms.txt", quote=True)}">Índice para asistentes (llms.txt)</a></li>'
+                f'<li><a href="{html.escape(f"{clean_base}/.well-known/agent-skills.json", quote=True)}">Capacidades WebMCP</a></li>'
+                f'<li><a href="{html.escape(f"{clean_base}/.well-known/ard.json", quote=True)}">Descubrimiento de recursos (ARD)</a></li>'
+                f'<li><a href="{html.escape(f"{clean_base}/api/index.json", quote=True)}">API estática JSON</a></li>'
+                "</ul></section>"
+            )
         elif route_p == "/acerca":
             md_lines.extend(
                 [
@@ -774,6 +1224,24 @@ def generate_static_shells(
                     f"- Recursos verificados: {len(nodes)}",
                 ]
             )
+            sub_extra_html = (
+                "<section><h2>Referencias institucionales</h2><dl>"
+                f'<dt>DOI</dt><dd><a href="{html.escape(doi_url, quote=True)}" rel="noopener noreferrer">{html.escape(doi_url, quote=False)}</a></dd>'
+                f"<dt>Paquetes federados</dt><dd>{len(bundles)}</dd>"
+                f"<dt>Recursos verificados</dt><dd>{len(nodes)}</dd>"
+                "</dl></section>"
+            )
+
+        sub_body_html = (
+            f"{_render_static_header(clean_base, site_title)}"
+            f"{_render_static_breadcrumbs([('Inicio', f'{clean_base}/'), (short_name, None)])}"
+            "<main>"
+            f"<h1>{html.escape(short_name, quote=False)}</h1>"
+            f"<p>{html.escape(page_desc, quote=False)}</p>"
+            f"{sub_extra_html}"
+            "</main>"
+            f"{_render_static_footer(clean_base, site_title)}"
+        )
 
         _write_route_shell(
             route_p,
@@ -782,6 +1250,7 @@ def generate_static_shells(
             jsonld=sub_ld,
             sitemap_bucket="paginas",
             markdown_content="\n".join(md_lines),
+            body_html=sub_body_html,
         )
 
     # ── 2. All Active Bundles (/paquetes/<bundle>) ─────────────────────────────
@@ -944,6 +1413,22 @@ def generate_static_shells(
                 suffix = f": {bn_sum}" if bn_sum else ""
                 b_md_lines.append(f"- [{bn_title}]({resolved_catalog_url}{bn_route}.md) (`{bn_type}`){suffix}")
 
+        bundle_body_html = _render_package_static_html(
+            clean_base=clean_base,
+            site_title=site_title,
+            slug=slug,
+            b_title=b_title,
+            b_desc=b_desc,
+            b_lic=b_lic,
+            b_creators=b_creators,
+            b_nodes=b_nodes,
+            b_vars=vars_by_bundle.get(slug, []),
+            overview_markdown=str(b.get("overview_markdown") or ""),
+            temporal_coverage=b_ld.get("temporalCoverage"),
+            dashboard_url=str(b.get("dashboard_url") or "").strip() or None,
+            repo_url=str(b.get("repo_url") or "").strip() or None,
+        )
+
         _write_route_shell(
             b_route,
             title=f"{b_title} | {site_title}",
@@ -951,6 +1436,7 @@ def generate_static_shells(
             jsonld=b_ld,
             sitemap_bucket="paquetes",
             markdown_content="\n".join(b_md_lines),
+            body_html=bundle_body_html,
         )
 
     # Detect duplicate concept titles within the same bundle to guarantee 100% unique <title> tags
@@ -1030,6 +1516,29 @@ def generate_static_shells(
         if md_body:
             node_md_lines.extend(["", md_body])
 
+        node_type_label = _STATIC_ROLE_LABELS.get(okf_type, "Recurso")
+        enc_node_slug = urllib.parse.quote(slug, safe="")
+        node_body_excerpt = _markdown_to_safe_static_html(md_body[:2400], slug, clean_base, max_blocks=16) if md_body else ""
+        node_creators_txt = ", ".join(c["name"] for c in n_creators if c.get("name"))
+        node_body_html = (
+            f"{_render_static_header(clean_base, site_title)}"
+            f"{_render_static_breadcrumbs([('Inicio', f'{clean_base}/'), ('Catálogo', f'{clean_base}/catalogo'), (b_title, f'{clean_base}/paquetes/{enc_node_slug}'), (raw_title, None)])}"
+            "<main><article>"
+            f"<h1>{html.escape(raw_title, quote=False)}</h1>"
+            f"<p>{html.escape(n_desc, quote=False)}</p>"
+            "<dl>"
+            f"<dt>Tipo de recurso</dt><dd>{html.escape(node_type_label, quote=False)}</dd>"
+            f'<dt>Paquete</dt><dd><a href="{html.escape(f"{clean_base}/paquetes/{enc_node_slug}", quote=True)}">{html.escape(b_title, quote=False)}</a></dd>'
+            f"<dt>Cobertura territorial</dt><dd>{html.escape(_scrub_shell_copy(territorial_label), quote=False)}</dd>"
+            f"{f'<dt>Fuentes</dt><dd>{html.escape(node_creators_txt, quote=False)}</dd>' if node_creators_txt else ''}"
+            f'<dt>Licencia</dt><dd><a href="{html.escape(n_lic, quote=True)}" rel="noopener noreferrer">{html.escape(n_lic, quote=False)}</a></dd>'
+            f'<dt>Versión Markdown</dt><dd><a href="{html.escape(f"{clean_base}{n_route}.md", quote=True)}">Descargar en Markdown</a></dd>'
+            "</dl>"
+            f"{f'<section>{node_body_excerpt}</section>' if node_body_excerpt else ''}"
+            "</article></main>"
+            f"{_render_static_footer(clean_base, site_title)}"
+        )
+
         if okf_type == "View":
             view_ld: dict[str, Any] = {
                 "@context": JSONLD_CONTEXT,
@@ -1086,6 +1595,7 @@ def generate_static_shells(
                 og_type="article",
                 sitemap_bucket="graficas",
                 markdown_content="\n".join(node_md_lines),
+                body_html=node_body_html,
             )
             continue
 
@@ -1201,6 +1711,7 @@ def generate_static_shells(
                 og_type="article",
                 sitemap_bucket="conceptos",
                 markdown_content="\n".join(node_md_lines),
+                body_html=node_body_html,
             )
             continue
 
@@ -1273,6 +1784,7 @@ def generate_static_shells(
             og_type="article",
             sitemap_bucket="conceptos",
             markdown_content="\n".join(node_md_lines),
+            body_html=node_body_html,
         )
 
     # ── 4. All 9 Bolivia Departments (/paquetes/ine-dpa/departamentos/01..09) ──
@@ -1373,6 +1885,22 @@ def generate_static_shells(
         if aliases:
             dept_md_lines.append(f"- Denominaciones alternativas: {', '.join(aliases)}")
 
+        aliases_txt = ", ".join(aliases)
+        dept_body_html = (
+            f"{_render_static_header(clean_base, site_title)}"
+            f"{_render_static_breadcrumbs([('Inicio', f'{clean_base}/'), (dpa_bundle_title, f'{clean_base}/paquetes/ine-dpa'), ('Departamentos', f'{clean_base}/paquetes/ine-dpa/departamentos'), (f'Departamento de {dept_name}', None)])}"
+            "<main><article>"
+            f"<h1>Departamento de {html.escape(dept_name, quote=False)} (Código INE {html.escape(dept_code, quote=False)})</h1>"
+            f"<p>{html.escape(dept_desc, quote=False)}</p>"
+            "<dl>"
+            f"<dt>Código oficial INE</dt><dd>{html.escape(dept_code, quote=False)}</dd>"
+            f'<dt>Clasificador</dt><dd><a href="{html.escape(f"{clean_base}/paquetes/ine-dpa", quote=True)}">{html.escape(dpa_bundle_title, quote=False)}</a></dd>'
+            f"{f'<dt>Denominaciones alternativas</dt><dd>{html.escape(aliases_txt, quote=False)}</dd>' if aliases_txt else ''}"
+            "</dl>"
+            "</article></main>"
+            f"{_render_static_footer(clean_base, site_title)}"
+        )
+
         _write_route_shell(
             dept_route,
             title=dept_title,
@@ -1381,6 +1909,7 @@ def generate_static_shells(
             og_type="article",
             sitemap_bucket="conceptos",
             markdown_content="\n".join(dept_md_lines),
+            body_html=dept_body_html,
         )
 
     # ── 5. 404.html SPA Router Fallback (CSP-clean external spa-redirect.js) ───

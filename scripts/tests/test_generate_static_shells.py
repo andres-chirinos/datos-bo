@@ -321,3 +321,49 @@ def test_generate_static_shells_against_compiled_public_catalog(tmp_path: Path) 
             assert "isPartOf" not in ld["mainEntity"]
     assert len(seen_titles) == len(sample_shells)
     assert len(seen_canonicals) == len(sample_shells)
+
+    # Rich semantic static HTML indexability checks across ALL 41 packages + companion routes
+    forbidden_visible_re = re.compile(
+        r"\b(?:datacommons|data\s*commons|owid|wikipedia|wikidata|odkn|dsse|odrl|drift_status|bundle_slug|node_key|overview_markdown)\b|TLP:",
+        re.IGNORECASE,
+    )
+    bundles_rows = [
+        json.loads(line)
+        for line in (COMPILED_DIR / "tables" / "bundle_summaries.ndjson").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(bundles_rows) >= 41
+    for b in bundles_rows:
+        slug = b["bundle_slug"]
+        pkg_html = (dist / "paquetes" / slug / "index.html").read_text(encoding="utf-8")
+        _assert_no_inline_executable_scripts(pkg_html, f"paquetes/{slug}/index.html")
+        assert '<link rel="ard" href="/datos-bo/.well-known/ard.json" />' in pkg_html
+        assert 'data-static-shell="true"' in pkg_html
+        assert 'toolname="buscar_catalogo_datos_bo"' in pkg_html
+        assert 'toolparamdescription=' in pkg_html
+        m_root = re.search(
+            r'<!-- static-shell:start -->(.*?)<!-- static-shell:end -->',
+            pkg_html,
+            flags=re.DOTALL,
+        )
+        assert m_root, f"Missing static shell body in paquetes/{slug}/index.html"
+        root_inner = m_root.group(1)
+        assert len(re.findall(r"<h1\b", root_inner, flags=re.IGNORECASE)) == 1
+        assert "<dl>" in root_inner and "<article>" in root_inner
+        assert f'href="/datos-bo/paquetes/{slug}/' in root_inner
+        visible_text = re.sub(r"<[^>]+>", " ", root_inner)
+        m_bad = forbidden_visible_re.search(visible_text)
+        assert m_bad is None, f"Forbidden term {m_bad.group(0)!r} in visible static body of paquetes/{slug}/index.html"
+
+    # Companion /catalogo/index.html lists all packages and /index.html has Declarative WebMCP form
+    cat_html = (dist / "catalogo" / "index.html").read_text(encoding="utf-8")
+    for b in bundles_rows:
+        assert f'href="/datos-bo/paquetes/{b["bundle_slug"]}"' in cat_html
+    assert 'toolname="buscar_catalogo_datos_bo"' in root_html
+    assert '<link rel="ard" href="/datos-bo/.well-known/ard.json" />' in root_html
+
+    # 404.html stays lightweight (empty #root, noindex)
+    html_404 = (dist / "404.html").read_text(encoding="utf-8")
+    assert '<div id="root"></div>' in html_404
+    assert 'name="robots" content="noindex"' in html_404
+

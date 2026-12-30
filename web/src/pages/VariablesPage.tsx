@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { flushSync } from "react-dom";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, RotateCcw, Search, X } from "lucide-react";
 import type { CoreCatalogData } from "../lib/catalogClient";
@@ -12,6 +11,8 @@ import {
   type VariableDimension,
 } from "../lib/searchEngine";
 import type { CatalogVariableRow } from "../types/catalog";
+
+const VARIABLES_PAGE_SIZE = 50;
 
 interface VariablesPageProps {
   catalog: CoreCatalogData;
@@ -60,9 +61,12 @@ export function VariablesPage({
   const [rows, setRows] = useState<CatalogVariableRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(VARIABLES_PAGE_SIZE);
 
   const query = params.get("q") || "";
   const [qInput, setQInput] = useState(query);
+  const deferredQ = useDeferredValue(qInput);
+  const effectiveQ = qInput.trim() === "" ? "" : deferredQ;
   const bundleSlug = params.get("bundle") || "";
   const fieldType = params.get("dtype") || "";
   const classificationKey = params.get("classification") || "";
@@ -73,6 +77,10 @@ export function VariablesPage({
   useEffect(() => {
     setQInput(query);
   }, [query]);
+
+  useEffect(() => {
+    setVisibleCount(VARIABLES_PAGE_SIZE);
+  }, [effectiveQ, bundleSlug, fieldType, classificationKey, dimension]);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,6 +109,14 @@ export function VariablesPage({
   );
 
   const engine = useMemo(() => new VariableSearchEngine(rows), [rows]);
+
+  const dimensionByKey = useMemo(() => {
+    const map = new Map<string, VariableDimension>();
+    for (const r of rows) {
+      map.set(r.variable_row_key, classifyVariableDimension(r));
+    }
+    return map;
+  }, [rows]);
 
   const bundleOptions = useMemo(
     () => Array.from(new Set(rows.map((r) => r.bundle_slug))).sort(),
@@ -131,15 +147,15 @@ export function VariablesPage({
       numeric: 0,
       categorical: 0,
     };
-    for (const r of rows) {
-      counts[classifyVariableDimension(r)] += 1;
+    for (const dim of dimensionByKey.values()) {
+      counts[dim] += 1;
     }
     return counts;
-  }, [rows]);
+  }, [dimensionByKey]);
 
   const hits = useMemo(
     () =>
-      engine.search(qInput, {
+      engine.search(effectiveQ, {
         bundleSlug: bundleSlug || undefined,
         fieldType: fieldType || undefined,
         onlyClassified: classificationKey === "__any__",
@@ -149,35 +165,29 @@ export function VariablesPage({
             : undefined,
         dimension: dimension || undefined,
       }),
-    [bundleSlug, classificationKey, dimension, engine, fieldType, qInput]
+    [bundleSlug, classificationKey, dimension, effectiveQ, engine, fieldType]
   );
 
   const setParam = (key: string, val: string, replace = true) => {
     const next = new URLSearchParams(params);
     if (val) next.set(key, val);
     else next.delete(key);
-    flushSync(() => {
-      setParams(next, { replace, flushSync: true });
-    });
+    setParams(next, { replace });
   };
 
   const updateSearchQuery = (val: string) => {
+    setQInput(val);
     const next = new URLSearchParams(params);
     if (val) next.set("q", val);
     else next.delete("q");
-    flushSync(() => {
-      setQInput(val);
-      setParams(next, { replace: true, flushSync: true });
-    });
+    setParams(next, { replace: true });
   };
 
   const resetFilters = () => {
+    setQInput("");
     const next = new URLSearchParams();
     if (embeddedInCatalogo) next.set("tab", "variables");
-    flushSync(() => {
-      setQInput("");
-      setParams(next, { replace: true, flushSync: true });
-    });
+    setParams(next, { replace: true });
   };
 
   const resolveNodePath = (nodeKey: string): string => {
@@ -345,7 +355,7 @@ export function VariablesPage({
             <span>
               Mostrando{" "}
               <strong className="text-[var(--dm-primary)]">
-                {Math.min(hits.length, 200)}
+                {Math.min(hits.length, visibleCount)}
               </strong>{" "}
               de <strong className="text-[var(--dm-primary)]">{hits.length}</strong>{" "}
               variables
@@ -390,8 +400,10 @@ export function VariablesPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--dm-border-subtle)]">
-                {hits.slice(0, 200).map((v) => {
-                  const dim = classifyVariableDimension(v);
+                {hits.slice(0, visibleCount).map((v) => {
+                  const dim =
+                    dimensionByKey.get(v.variable_row_key) ??
+                    classifyVariableDimension(v);
                   const meta = DIMENSION_META[dim];
                   const ownerNode = nodesByKey.get(v.owner_node_key);
                   const ownerTitle =
@@ -452,6 +464,18 @@ export function VariablesPage({
               </tbody>
             </table>
           </div>
+
+          {hits.length > visibleCount && (
+            <div className="px-4 py-3 border-t border-[var(--dm-border)] bg-[var(--dm-surface-low)] flex items-center justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + VARIABLES_PAGE_SIZE)}
+                className="px-4 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-xs font-bold text-[var(--dm-primary)] transition-colors cursor-pointer tabular-nums"
+              >
+                Mostrar más (+{Math.min(VARIABLES_PAGE_SIZE, hits.length - visibleCount)})
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

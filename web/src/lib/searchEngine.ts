@@ -348,7 +348,7 @@ export class CatalogSearchEngine {
   private readonly docByNodeKey: Map<string, UnifiedSearchDoc>;
   private readonly bundlesBySlug: Map<string, BundleSummaryRow>;
   private readonly nodesByKey: Map<string, CatalogNodeRow>;
-  private mini: MiniSearch<UnifiedSearchDoc>;
+  private mini: MiniSearch<UnifiedSearchDoc> | null = null;
 
   private baseOmniboxEntries: InternalOmniboxEntry[] = [];
   private readonly baseOmniboxEntryByNodeKey = new Map<string, InternalOmniboxEntry>();
@@ -581,9 +581,16 @@ export class CatalogSearchEngine {
         .map((d) => [d.node.node_key, d])
     );
 
-    this.mini = this.createMiniSearchInstance();
-    this.mini.addAll(this.docs);
     this.initBaseOmniboxEntries();
+  }
+
+  private ensureMiniSearch(): MiniSearch<UnifiedSearchDoc> {
+    if (!this.mini) {
+      this.mini = this.createMiniSearchInstance();
+      this.mini.addAll(this.docs);
+      this.miniSearchDirty = false;
+    }
+    return this.mini;
   }
 
   private createMiniSearchInstance(): MiniSearch<UnifiedSearchDoc> {
@@ -751,7 +758,7 @@ export class CatalogSearchEngine {
     }
 
     let miniRebuilt = false;
-    if (rebuildMiniSearch !== false && this.miniSearchDirty) {
+    if (rebuildMiniSearch !== false && this.miniSearchDirty && this.mini !== null) {
       this.mini = this.createMiniSearchInstance();
       this.mini.addAll(this.docs);
       this.miniSearchDirty = false;
@@ -1010,7 +1017,7 @@ export class CatalogSearchEngine {
     const tokens = q.split(/[\s_/:.-]+/).filter(Boolean);
     const miniScores = new Map<string, number>();
     try {
-      for (const r of this.mini.search(safeRaw, { combineWith: "AND" })) {
+      for (const r of this.ensureMiniSearch().search(safeRaw, { combineWith: "AND" })) {
         miniScores.set(r.id, r.score);
       }
     } catch {
@@ -1116,7 +1123,7 @@ export class CatalogSearchEngine {
     } else {
       let miniHits: UnifiedSearchDoc[] = [];
       try {
-        const rawResults = this.mini.search(cleanQ, { combineWith: "AND" });
+        const rawResults = this.ensureMiniSearch().search(cleanQ, { combineWith: "AND" });
         const topScore = rawResults[0]?.score ?? 0;
         const scoreFloor = rawResults.length > 40 ? topScore * 0.08 : 0;
         miniHits = rawResults
@@ -1415,35 +1422,42 @@ export class CatalogSearchEngine {
 export class VariableSearchEngine {
   private readonly rows: CatalogVariableRow[];
   private readonly byKey: Map<string, CatalogVariableRow>;
-  private readonly mini: MiniSearch<CatalogVariableRow>;
+  private mini: MiniSearch<CatalogVariableRow> | null = null;
 
   constructor(rows: CatalogVariableRow[]) {
     this.rows = rows;
     this.byKey = new Map(rows.map((r) => [r.variable_row_key, r]));
-    this.mini = new MiniSearch<CatalogVariableRow>({
-      idField: "variable_row_key",
-      fields: [
-        "field_name",
-        "title",
-        "description",
-        "resource_name",
-        "bundle_slug",
-        "classification_node_key",
-      ],
-      processTerm: (term) => foldSpanish(term),
-      searchOptions: {
-        prefix: true,
-        fuzzy: safeFuzzyForTerm,
-        boost: {
-          field_name: 4,
-          title: 3,
-          classification_node_key: 2.5,
-          bundle_slug: 2,
-          description: 1,
+  }
+
+  private ensureMiniSearch(): MiniSearch<CatalogVariableRow> {
+    if (!this.mini) {
+      const mini = new MiniSearch<CatalogVariableRow>({
+        idField: "variable_row_key",
+        fields: [
+          "field_name",
+          "title",
+          "description",
+          "resource_name",
+          "bundle_slug",
+          "classification_node_key",
+        ],
+        processTerm: (term) => foldSpanish(term),
+        searchOptions: {
+          prefix: true,
+          fuzzy: safeFuzzyForTerm,
+          boost: {
+            field_name: 4,
+            title: 3,
+            classification_node_key: 2.5,
+            bundle_slug: 2,
+            description: 1,
+          },
         },
-      },
-    });
-    this.mini.addAll(rows);
+      });
+      mini.addAll(this.rows);
+      this.mini = mini;
+    }
+    return this.mini;
   }
 
   search(
@@ -1463,7 +1477,7 @@ export class VariableSearchEngine {
     } else {
       let miniHits: CatalogVariableRow[] = [];
       try {
-        miniHits = this.mini
+        miniHits = this.ensureMiniSearch()
           .search(cleanQ)
           .map((r) => this.byKey.get(r.id))
           .filter((v): v is CatalogVariableRow => v !== undefined);

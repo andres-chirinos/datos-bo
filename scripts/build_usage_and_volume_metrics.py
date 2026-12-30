@@ -177,6 +177,7 @@ def compile_usage_metrics(stats_repo_dir: pathlib.Path | None = None) -> dict[st
                         "bundle_ids": (r.get("bundle_ids") or "").strip(),
                         "extraction_status": (r.get("extraction_status") or "").strip() or "ok",
                         "has_pages": (r.get("has_pages") or "").strip().lower() == "true",
+                        "license_spdx": (r.get("license_spdx") or "").strip(),
                         "language": (r.get("language") or "").strip() or "—",
                         "pushed_date": (r.get("pushed_date") or "").strip() or "",
                         "stars": _to_int(r.get("stars_total")),
@@ -507,24 +508,627 @@ def compile_volume_and_quality_index(public_dir: pathlib.Path) -> dict[str, Any]
     }
 
 
+_ENTITY_NORMALIZATION_MAP: dict[str, str] = {
+    "ine": "INE",
+    "instituto nacional de estadística": "INE",
+    "instituto nacional de estadistica": "INE",
+    "instituto nacional de estadística (ine)": "INE",
+    "instituto nacional de estadistica (ine)": "INE",
+    "bcb": "BCB",
+    "banco central de bolivia": "BCB",
+    "banco central de bolivia (bcb)": "BCB",
+    "anh": "ANH",
+    "agencia nacional de hidrocarburos": "ANH",
+    "agencia nacional de hidrocarburos (anh)": "ANH",
+    "asfi": "ASFI",
+    "autoridad de supervisión del sistema financiero": "ASFI",
+    "autoridad de supervision del sistema financiero": "ASFI",
+    "autoridad de supervisión del sistema financiero (asfi)": "ASFI",
+    "agetic": "AGETIC",
+    "agencia de gobierno electrónico y tecnologías de información y comunicación (agetic)": "AGETIC",
+    "snis": "SNIS-VE",
+    "snis-ve": "SNIS-VE",
+    "servicio nacional de información en salud (snis-ve)": "SNIS-VE",
+    "andrés chirinos": "Andres Chirinos",
+    "andres chirinos": "Andres Chirinos",
+}
+
+_QUALITY_BUCKET_LABELS: tuple[tuple[int, str], ...] = (
+    (4, "4/4 Completo"),
+    (3, "3/4 Alto"),
+    (2, "2/4 Estándar"),
+    (1, "1/4 Básico"),
+    (0, "0/4 Documental"),
+)
+
+
+def _normalize_entity_name(raw_name: str) -> str:
+    cleaned = " ".join(str(raw_name or "").split()).strip()
+    if not cleaned:
+        return ""
+    return _ENTITY_NORMALIZATION_MAP.get(cleaned.lower(), cleaned)
+
+
+def _read_ndjson_rows(path: pathlib.Path) -> list[dict[str, Any]]:
+    if not path.is_file():
+        return []
+    return [
+        json.loads(line)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
+def _read_json_file(path: pathlib.Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def _pct(part: int | float, total: int | float, digits: int = 2) -> float:
+    if not total or total <= 0:
+        return 0.0
+    return round((float(part) * 100.0) / float(total), digits)
+
+
+def compile_catalog_ecosystem_blocks(
+    public_dir: pathlib.Path,
+    *,
+    vq_index: dict[str, Any] | None = None,
+    usage_data: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute quality, package_participation, relationship_graph, and institutions_and_authors
+    from compiled catalog artifacts in `public_dir` and ecosystem stats in `usage_data`.
+    """
+    bundles = _read_ndjson_rows(public_dir / "tables" / "bundle_summaries.ndjson")
+    nodes = _read_ndjson_rows(public_dir / "tables" / "catalog_nodes.ndjson")
+    edges = _read_ndjson_rows(public_dir / "tables" / "catalog_edges.ndjson")
+    variables = _read_ndjson_rows(public_dir / "tables" / "catalog_variables.ndjson")
+
+    vq = vq_index if isinstance(vq_index, dict) else _read_json_file(public_dir / "volume_quality_index.json")
+    attributions = _read_json_file(public_dir / "attributions_index.json")
+    join_graph = _read_json_file(public_dir / "join_graph.json")
+    view_previews = _read_json_file(public_dir / "view_previews.json")
+    fed_status = _read_json_file(public_dir / "federation_status.json")
+    usage = usage_data if isinstance(usage_data, dict) else {}
+
+    local_bundle_ids = set(str(x) for x in (fed_status.get("local_bundles") or []))
+    preflight_summary = fed_status.get("preflight_summary")
+    preflight_entries = preflight_summary if isinstance(preflight_summary, list) else []
+
+    bundles_by_slug = {
+        str(b.get("bundle_slug") or "").strip(): b
+        for b in bundles
+        if str(b.get("bundle_slug") or "").strip()
+    }
+    known_slugs = set(bundles_by_slug.keys())
+
+    # Index nodes, datasets, views, variables, quality scores by bundle
+    nodes_by_bundle: dict[str, int] = defaultdict(int)
+    datasets_by_bundle: dict[str, int] = defaultdict(int)
+    views_by_bundle: dict[str, int] = defaultdict(int)
+    vars_by_bundle: dict[str, int] = defaultdict(int)
+    q_scores_by_bundle: dict[str, list[int]] = defaultdict(list)
+    q_bucket_counts: dict[int, int] = {s: 0 for s, _ in _QUALITY_BUCKET_LABELS}
+
+    vq_by_node = vq.get("by_node") if isinstance(vq.get("by_node"), dict) else {}
+    vq_by_bundle = vq.get("by_bundle") if isinstance(vq.get("by_bundle"), dict) else {}
+    vq_totals = vq.get("totals") if isinstance(vq.get("totals"), dict) else {}
+
+    nodes_with_summary = 0
+    nodes_verified_signature = 0
+    nodes_public_open = 0
+    node_title_by_key: dict[str, str] = {}
+
+    for n in nodes:
+        nk = str(n.get("node_key") or "").strip()
+        slug = str(n.get("bundle_slug") or "").strip()
+        okf_type = str(n.get("okf_type") or "").strip()
+        if nk:
+            node_title_by_key[nk] = str(n.get("title") or nk).strip()
+        if slug:
+            nodes_by_bundle[slug] += 1
+            if okf_type == "Dataset":
+                datasets_by_bundle[slug] += 1
+            elif okf_type == "View":
+                views_by_bundle[slug] += 1
+        if str(n.get("summary") or "").strip():
+            nodes_with_summary += 1
+        if bool(n.get("crypto_verified")):
+            nodes_verified_signature += 1
+        if str(n.get("effective_tlp") or "").strip().upper() == "TLP:CLEAR":
+            nodes_public_open += 1
+        node_vq = vq_by_node.get(nk) if isinstance(vq_by_node.get(nk), dict) else {}
+        q_score = _to_int(node_vq.get("quality_score"))
+        q_score = min(4, max(0, q_score))
+        q_bucket_counts[q_score] += 1
+        if slug:
+            q_scores_by_bundle[slug].append(q_score)
+
+    # Also cross-check view count from view_previews if any view is listed there
+    vp_items = view_previews.get("items") if isinstance(view_previews.get("items"), dict) else {}
+    if vp_items and sum(views_by_bundle.values()) == 0:
+        for vp in vp_items.values():
+            if isinstance(vp, dict):
+                s = str(vp.get("bundle_slug") or "").strip()
+                if s:
+                    views_by_bundle[s] += 1
+
+    variables_documented = 0
+    for v in variables:
+        slug = str(v.get("bundle_slug") or "").strip()
+        if slug:
+            vars_by_bundle[slug] += 1
+        if str(v.get("description") or "").strip() or str(v.get("title") or "").strip():
+            variables_documented += 1
+
+    # Repo stats mapped to bundle_slugs
+    repos_list = usage.get("repos") if isinstance(usage.get("repos"), list) else []
+    usage_summary = usage.get("summary") if isinstance(usage.get("summary"), dict) else {}
+    stars_by_bundle: dict[str, int] = defaultdict(int)
+    dl_by_bundle: dict[str, int] = defaultdict(int)
+
+    snap_date_str = str(usage.get("snapshot_date") or "").strip()
+    try:
+        ref_dt = datetime.strptime(snap_date_str[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except ValueError:
+        ref_dt = datetime.now(timezone.utc)
+
+    repos_active_90d = 0
+    repos_with_license = 0
+    for repo in repos_list:
+        if not isinstance(repo, dict):
+            continue
+        pushed = str(repo.get("pushed_date") or "").strip()
+        if len(pushed) >= 10:
+            try:
+                pdt = datetime.strptime(pushed[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                if (ref_dt - pdt).days <= 90:
+                    repos_active_90d += 1
+            except ValueError:
+                pass
+        lic_spdx = str(repo.get("license_spdx") or "").strip().upper()
+        if lic_spdx and lic_spdx not in ("NOASSERTION", "NONE", "UNKNOWN", "—"):
+            repos_with_license += 1
+
+        raw_bids = str(repo.get("bundle_ids") or "").strip()
+        if raw_bids:
+            matched_slugs = [
+                tok.strip()
+                for tok in raw_bids.replace(";", ",").replace("|", ",").split(",")
+                if tok.strip() in known_slugs
+            ]
+            for ms in set(matched_slugs):
+                stars_by_bundle[ms] += _to_int(repo.get("stars"))
+                dl_by_bundle[ms] += _to_int(repo.get("release_downloads"))
+
+    # Primary publisher & curator per bundle from attributions_index
+    attrs_by_bundle = attributions.get("by_bundle") if isinstance(attributions.get("by_bundle"), dict) else {}
+    primary_pub_by_bundle: dict[str, str] = {}
+    primary_cur_by_bundle: dict[str, str] = {}
+    for slug in known_slugs:
+        entries = attrs_by_bundle.get(slug) if isinstance(attrs_by_bundle.get(slug), list) else []
+        for ent in entries:
+            if not isinstance(ent, dict):
+                continue
+            role = str(ent.get("role") or "").strip().lower()
+            norm_name = _normalize_entity_name(str(ent.get("name") or ""))
+            if not norm_name:
+                continue
+            if role in ("publisher", "custodian") and slug not in primary_pub_by_bundle:
+                primary_pub_by_bundle[slug] = norm_name
+            elif role in ("curator", "author", "contributor") and slug not in primary_cur_by_bundle:
+                primary_cur_by_bundle[slug] = norm_name
+
+    # ── 1. Quality block ───────────────────────────────────────────────────────
+    bundles_total = len(bundles_by_slug)
+    if preflight_entries:
+        bundles_validated_ok = sum(1 for e in preflight_entries if isinstance(e, dict) and e.get("ok"))
+        bundles_with_warnings = sum(
+            1 for e in preflight_entries if isinstance(e, dict) and _to_int(e.get("warnings")) > 0
+        )
+    else:
+        bundles_validated_ok = bundles_total
+        bundles_with_warnings = 0
+
+    license_counts: dict[str, int] = defaultdict(int)
+    bundles_with_explicit_license = 0
+    bundles_with_dashboard = 0
+    for b in bundles_by_slug.values():
+        raw_lic = str(b.get("license") or "").strip()
+        if raw_lic and raw_lic.upper() not in ("NOASSERTION", "UNKNOWN", "NONE"):
+            bundles_with_explicit_license += 1
+            license_counts[raw_lic] += 1
+        else:
+            license_counts[raw_lic or "Sin especificar"] += 1
+        if str(b.get("dashboard_url") or "").strip():
+            bundles_with_dashboard += 1
+
+    licenses_distribution = [
+        {
+            "license": lic,
+            "bundles": cnt,
+            "pct": _pct(cnt, bundles_total, 1),
+        }
+        for lic, cnt in sorted(license_counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+    ]
+    quality_score_buckets = [
+        {"score": score, "label": label, "nodes": q_bucket_counts[score]}
+        for score, label in _QUALITY_BUCKET_LABELS
+    ]
+
+    quality_block: dict[str, Any] = {
+        "bundles_total": bundles_total,
+        "bundles_validated_ok": bundles_validated_ok,
+        "bundles_with_warnings": bundles_with_warnings,
+        "bundles_with_explicit_license": bundles_with_explicit_license,
+        "bundles_with_dashboard": bundles_with_dashboard,
+        "nodes_total": len(nodes),
+        "nodes_with_summary": nodes_with_summary,
+        "nodes_with_schema": _to_int(vq_totals.get("nodes_with_schema")),
+        "nodes_with_download": _to_int(vq_totals.get("nodes_with_download")),
+        "nodes_with_observed_profile": _to_int(vq_totals.get("nodes_with_profile")),
+        "nodes_drift_ok": _to_int(vq_totals.get("nodes_drift_ok")),
+        "nodes_verified_signature": nodes_verified_signature,
+        "nodes_public_open": nodes_public_open,
+        "variables_total": len(variables),
+        "variables_documented": variables_documented,
+        "repos_available": _to_int(usage_summary.get("repos_available")),
+        "repos_tracked": _to_int(usage_summary.get("repos_tracked")) or len(repos_list),
+        "repos_active_90d": repos_active_90d,
+        "repos_with_license": repos_with_license,
+        "licenses_distribution": licenses_distribution,
+        "quality_score_buckets": quality_score_buckets,
+    }
+
+    # ── 2. Package participation block ─────────────────────────────────────────
+    total_nodes = sum(nodes_by_bundle.values()) or len(nodes)
+    total_datasets = sum(datasets_by_bundle.values())
+    total_variables = sum(vars_by_bundle.values()) or len(variables)
+    total_views = sum(views_by_bundle.values())
+    total_eff_rows = _to_int(vq_totals.get("effective_rows"))
+    total_bytes = _to_int(vq_totals.get("byte_size"))
+    total_stars = _to_int(usage_summary.get("stars_sum")) or sum(
+        _to_int(r.get("stars")) for r in repos_list if isinstance(r, dict)
+    )
+
+    participation_items: list[dict[str, Any]] = []
+    for slug, b in bundles_by_slug.items():
+        b_vq = vq_by_bundle.get(slug) if isinstance(vq_by_bundle.get(slug), dict) else {}
+        b_nodes_cnt = nodes_by_bundle.get(slug, 0)
+        b_ds_cnt = datasets_by_bundle.get(slug, 0)
+        b_var_cnt = vars_by_bundle.get(slug, 0)
+        b_view_cnt = views_by_bundle.get(slug, 0)
+        b_rows = _to_int(b_vq.get("effective_rows"))
+        b_bytes = _to_int(b_vq.get("byte_size"))
+        scores = q_scores_by_bundle.get(slug) or []
+        q_avg = round(sum(scores) / len(scores), 2) if scores else 0.0
+        kind = "local" if slug in local_bundle_ids else "federated"
+        participation_items.append(
+            {
+                "bundle_slug": slug,
+                "title": str(b.get("title") or slug).strip(),
+                "kind": kind,
+                "publisher": primary_pub_by_bundle.get(slug, ""),
+                "curator": primary_cur_by_bundle.get(slug, ""),
+                "nodes": b_nodes_cnt,
+                "datasets": b_ds_cnt,
+                "variables": b_var_cnt,
+                "views": b_view_cnt,
+                "effective_rows": b_rows,
+                "byte_size": b_bytes,
+                "stars": stars_by_bundle.get(slug, 0),
+                "release_downloads": dl_by_bundle.get(slug, 0),
+                "quality_avg": q_avg,
+                "share_nodes_pct": _pct(b_nodes_cnt, total_nodes),
+                "share_datasets_pct": _pct(b_ds_cnt, total_datasets),
+                "share_variables_pct": _pct(b_var_cnt, total_variables),
+                "share_rows_pct": _pct(b_rows, total_eff_rows),
+                "share_bytes_pct": _pct(b_bytes, total_bytes),
+            }
+        )
+    participation_items.sort(key=lambda x: (-x["nodes"], -x["variables"], x["bundle_slug"]))
+
+    package_participation_block: dict[str, Any] = {
+        "totals": {
+            "bundles": bundles_total,
+            "nodes": total_nodes,
+            "datasets": total_datasets,
+            "variables": total_variables,
+            "views": total_views,
+            "effective_rows": total_eff_rows,
+            "byte_size": total_bytes,
+            "stars": total_stars,
+        },
+        "items": participation_items,
+    }
+
+    # ── 3. Relationship graph block ────────────────────────────────────────────
+    pair_direct: dict[tuple[str, str], int] = defaultdict(int)
+    for e in edges:
+        src = str(e.get("source_node_key") or "").strip()
+        dst = str(e.get("target_node_key") or "").strip()
+        if ":" not in src or ":" not in dst:
+            continue
+        sb = src.split(":", 1)[0]
+        db = dst.split(":", 1)[0]
+        if sb and db and sb != db and sb in known_slugs and db in known_slugs:
+            pair = (sb, db) if sb < db else (db, sb)
+            pair_direct[pair] += 1
+
+    pair_join_counts: dict[tuple[str, str], int] = defaultdict(int)
+    pair_shared_cls: dict[tuple[str, str], set[str]] = defaultdict(set)
+    bridging_entities: list[dict[str, Any]] = []
+
+    jg_classifications = (
+        join_graph.get("classifications")
+        if isinstance(join_graph.get("classifications"), dict)
+        else {}
+    )
+    for cls_key, cls_obj in jg_classifications.items():
+        if not isinstance(cls_obj, dict):
+            continue
+        cls_bundles: set[str] = set()
+        for concept in cls_obj.get("concepts") or []:
+            if not isinstance(concept, dict):
+                continue
+            for p in concept.get("present_in") or []:
+                if not isinstance(p, dict):
+                    continue
+                bslug = str(p.get("bundle_slug") or "").strip()
+                if not bslug:
+                    nk = str(p.get("node_key") or "").strip()
+                    if ":" in nk:
+                        bslug = nk.split(":", 1)[0]
+                if bslug in known_slugs:
+                    cls_bundles.add(bslug)
+        if len(cls_bundles) >= 2:
+            sorted_b = sorted(cls_bundles)
+            cls_label = (
+                str(cls_obj.get("title") or cls_obj.get("label") or "").strip()
+                or node_title_by_key.get(cls_key, cls_key)
+            )
+            bridging_entities.append(
+                {
+                    "classification_key": cls_key,
+                    "label": cls_label,
+                    "bundle_count": len(sorted_b),
+                    "bundles": sorted_b,
+                }
+            )
+            for i in range(len(sorted_b)):
+                for j in range(i + 1, len(sorted_b)):
+                    pair = (sorted_b[i], sorted_b[j])
+                    pair_shared_cls[pair].add(cls_key)
+
+    for jp in join_graph.get("pairs") or join_graph.get("join_pairs") or []:
+        if not isinstance(jp, dict):
+            continue
+        la = str(jp.get("source_bundle") or jp.get("left_bundle") or "").strip()
+        rb = str(jp.get("target_bundle") or jp.get("right_bundle") or "").strip()
+        if not la:
+            lnk = str(jp.get("source_node_key") or jp.get("left_node_key") or "").strip()
+            la = lnk.split(":", 1)[0] if ":" in lnk else ""
+        if not rb:
+            rnk = str(jp.get("target_node_key") or jp.get("right_node_key") or "").strip()
+            rb = rnk.split(":", 1)[0] if ":" in rnk else ""
+        if la and rb and la != rb and la in known_slugs and rb in known_slugs:
+            pair = (la, rb) if la < rb else (rb, la)
+            pair_join_counts[pair] += 1
+            ck = str(jp.get("classification") or jp.get("classification_key") or "").strip()
+            if ck:
+                pair_shared_cls[pair].add(ck)
+
+    all_pairs = set(pair_direct.keys()) | set(pair_shared_cls.keys()) | set(pair_join_counts.keys())
+    graph_edges: list[dict[str, Any]] = []
+    degree_by_bundle: dict[str, int] = defaultdict(int)
+    for a, b in sorted(all_pairs):
+        dl = pair_direct.get((a, b), 0)
+        jp_cnt = pair_join_counts.get((a, b), 0)
+        s_cls = sorted(pair_shared_cls.get((a, b), set()))
+        weight = dl + (jp_cnt if jp_cnt > 0 else len(s_cls))
+        if weight <= 0:
+            continue
+        degree_by_bundle[a] += 1
+        degree_by_bundle[b] += 1
+        graph_edges.append(
+            {
+                "source": a,
+                "target": b,
+                "weight": weight,
+                "direct_links": dl,
+                "join_pairs": jp_cnt,
+                "shared_classifications": s_cls,
+            }
+        )
+    graph_edges.sort(key=lambda x: (-x["weight"], x["source"], x["target"]))
+    bridging_entities.sort(key=lambda x: (-x["bundle_count"], x["classification_key"]))
+
+    graph_nodes: list[dict[str, Any]] = [
+        {
+            "id": slug,
+            "label": str(b.get("title") or slug).strip(),
+            "kind": "local" if slug in local_bundle_ids else "federated",
+            "degree": degree_by_bundle.get(slug, 0),
+            "node_count": nodes_by_bundle.get(slug, 0),
+            "publisher": primary_pub_by_bundle.get(slug, ""),
+        }
+        for slug, b in bundles_by_slug.items()
+    ]
+    graph_nodes.sort(key=lambda x: (-x["degree"], -x["node_count"], x["id"]))
+
+    relationship_graph_block: dict[str, Any] = {
+        "stats": {
+            "connected_bundles": sum(1 for gn in graph_nodes if gn["degree"] > 0),
+            "total_bundles": bundles_total,
+            "edges_count": len(graph_edges),
+            "shared_classifications": len(bridging_entities),
+            "direct_cross_edges": sum(1 for ge in graph_edges if ge["direct_links"] > 0),
+        },
+        "nodes": graph_nodes,
+        "edges": graph_edges,
+        "bridging_entities": bridging_entities,
+    }
+
+    # ── 4. Institutions and authors block ──────────────────────────────────────
+    pub_acc: dict[str, dict[str, Any]] = {}
+    cur_acc: dict[str, dict[str, Any]] = {}
+
+    def _add_actor(
+        bucket: dict[str, dict[str, Any]],
+        name: str,
+        uri: str,
+        slug: str,
+    ) -> None:
+        rec = bucket.get(name)
+        if rec is None:
+            rec = {
+                "name": name,
+                "uri": uri,
+                "bundle_slugs": set(),
+            }
+            bucket[name] = rec
+        elif not rec["uri"] and uri:
+            rec["uri"] = uri
+        rec["bundle_slugs"].add(slug)
+
+    for slug in sorted(known_slugs):
+        entries = attrs_by_bundle.get(slug) if isinstance(attrs_by_bundle.get(slug), list) else []
+        for ent in entries:
+            if not isinstance(ent, dict):
+                continue
+            role = str(ent.get("role") or "").strip().lower()
+            norm_name = _normalize_entity_name(str(ent.get("name") or ""))
+            if not norm_name:
+                continue
+            uri = str(ent.get("uri") or "").strip()
+            if role in ("publisher", "custodian"):
+                _add_actor(pub_acc, norm_name, uri, slug)
+            elif role in ("curator", "author", "contributor"):
+                _add_actor(cur_acc, norm_name, uri, slug)
+
+    def _finalize_actors(bucket: dict[str, dict[str, Any]], *, include_bytes: bool) -> list[dict[str, Any]]:
+        rows_out: list[dict[str, Any]] = []
+        for rec in bucket.values():
+            slugs_sorted = sorted(rec["bundle_slugs"])
+            n_sum = sum(nodes_by_bundle.get(s, 0) for s in slugs_sorted)
+            d_sum = sum(datasets_by_bundle.get(s, 0) for s in slugs_sorted)
+            v_sum = sum(vars_by_bundle.get(s, 0) for s in slugs_sorted)
+            r_sum = sum(
+                _to_int((vq_by_bundle.get(s) or {}).get("effective_rows"))
+                for s in slugs_sorted
+            )
+            b_sum = sum(
+                _to_int((vq_by_bundle.get(s) or {}).get("byte_size"))
+                for s in slugs_sorted
+            )
+            item: dict[str, Any] = {
+                "name": rec["name"],
+                "uri": rec["uri"],
+                "bundles_count": len(slugs_sorted),
+                "nodes_count": n_sum,
+                "datasets_count": d_sum,
+                "variables_count": v_sum,
+                "effective_rows": r_sum,
+                "bundle_slugs": slugs_sorted,
+            }
+            if include_bytes:
+                item["byte_size"] = b_sum
+            rows_out.append(item)
+        rows_out.sort(key=lambda x: (-x["bundles_count"], -x["nodes_count"], x["name"].lower()))
+        return rows_out
+
+    publishers_list = _finalize_actors(pub_acc, include_bytes=True)
+    curators_list = _finalize_actors(cur_acc, include_bytes=False)
+
+    owners_acc: dict[str, dict[str, Any]] = {}
+    for repo in repos_list:
+        if not isinstance(repo, dict):
+            continue
+        owner = str(repo.get("owner") or "").strip()
+        if not owner:
+            continue
+        rec = owners_acc.get(owner)
+        if rec is None:
+            rec = {
+                "owner": owner,
+                "url": f"https://github.com/{owner}",
+                "repos_count": 0,
+                "stars_sum": 0,
+                "forks_sum": 0,
+                "release_downloads_sum": 0,
+                "unique_external_actors": 0,
+            }
+            owners_acc[owner] = rec
+        rec["repos_count"] += 1
+        rec["stars_sum"] += _to_int(repo.get("stars"))
+        rec["forks_sum"] += _to_int(repo.get("forks"))
+        rec["release_downloads_sum"] += _to_int(repo.get("release_downloads"))
+        rec["unique_external_actors"] += _to_int(repo.get("unique_external_actors"))
+
+    repo_owners_list = sorted(
+        owners_acc.values(),
+        key=lambda x: (-x["repos_count"], -x["stars_sum"], x["owner"].lower()),
+    )
+
+    institutions_and_authors_block: dict[str, Any] = {
+        "totals": {
+            "unique_publishers": len(publishers_list),
+            "unique_curators": len(curators_list),
+            "unique_repo_owners": len(repo_owners_list),
+        },
+        "publishers": publishers_list,
+        "curators": curators_list,
+        "repo_owners": repo_owners_list,
+    }
+
+    return {
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "quality": quality_block,
+        "package_participation": package_participation_block,
+        "relationship_graph": relationship_graph_block,
+        "institutions_and_authors": institutions_and_authors_block,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build usage_metrics.json and volume_quality_index.json")
     parser.add_argument("--public-dir", default="web/public", help="Output public directory")
     parser.add_argument("--stats-dir", default="", help="Optional local datos-bo-stats checkout")
+    parser.add_argument(
+        "--export-catalog-snapshot",
+        default="",
+        help="Optional path to write the catalog-derived ecosystem snapshot JSON (for datos-bo-stats).",
+    )
     args = parser.parse_args()
 
     pub = pathlib.Path(args.public_dir)
     stats_dir = pathlib.Path(args.stats_dir) if args.stats_dir else None
 
-    usage = compile_usage_metrics(stats_dir)
-    (pub / "usage_metrics.json").write_text(
-        json.dumps(usage, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-
     vq = compile_volume_and_quality_index(pub)
     (pub / "volume_quality_index.json").write_text(
         json.dumps(vq, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
     )
+
+    usage = compile_usage_metrics(stats_dir)
+    eco_blocks = compile_catalog_ecosystem_blocks(pub, vq_index=vq, usage_data=usage)
+    usage["quality"] = eco_blocks["quality"]
+    usage["package_participation"] = eco_blocks["package_participation"]
+    usage["relationship_graph"] = eco_blocks["relationship_graph"]
+    usage["institutions_and_authors"] = eco_blocks["institutions_and_authors"]
+
+    (pub / "usage_metrics.json").write_text(
+        json.dumps(usage, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
+    )
+
+    if args.export_catalog_snapshot:
+        snap_path = pathlib.Path(args.export_catalog_snapshot)
+        snap_path.parent.mkdir(parents=True, exist_ok=True)
+        snap_path.write_text(
+            json.dumps(eco_blocks, ensure_ascii=False, separators=(",", ":")) + "\n",
+            encoding="utf-8",
+        )
 
     print(
         json.dumps(
@@ -532,6 +1136,9 @@ def main() -> None:
                 "usage_summary": usage["summary"],
                 "daily_points": len(usage["daily_series"]),
                 "volume_totals": vq["totals"],
+                "quality_bundles": eco_blocks["quality"]["bundles_total"],
+                "graph_edges": eco_blocks["relationship_graph"]["stats"]["edges_count"],
+                "publishers": eco_blocks["institutions_and_authors"]["totals"]["unique_publishers"],
             },
             ensure_ascii=False,
             indent=2,
@@ -541,3 +1148,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

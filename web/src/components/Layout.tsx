@@ -23,7 +23,7 @@ import {
   toggleColorScheme,
   type ResolvedColorScheme,
 } from "../lib/theme";
-import { registerWebMcpTools } from "../lib/webmcp";
+import { useHashAnchorScroll } from "../lib/useHashAnchorScroll";
 import { AiQuickConnectBar } from "./AiQuickConnectBar";
 import { CommandPaletteModal } from "./CommandPaletteModal";
 import { mergeEnvironmentDashboards } from "./DashboardCard";
@@ -121,8 +121,14 @@ export function resolveSpaDocumentTitle(
   return `Página no encontrada | ${siteTitle}`;
 }
 
+interface WebMcpSubmitEvent extends SubmitEvent {
+  agentInvoked?: boolean;
+  respondWith?: (result: Promise<unknown>) => void;
+}
+
 export function Layout({ catalog, searchEngine }: LayoutProps) {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [footerSearchQ, setFooterSearchQ] = useState("");
   const [hydrationTick, setHydrationTick] = useState(0);
   const hydratedCatalogRef = useRef<CoreCatalogData | null>(null);
   const mountedRef = useRef(true);
@@ -135,29 +141,46 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
   const initialMountPathnameRef = useRef<string | null>(location.pathname);
   const prevScrollPathnameRef = useRef<string>(location.pathname);
 
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof document === "undefined") return;
-    if (!location.hash || location.hash.startsWith("#/")) return;
-    const targetId = decodeURIComponent(location.hash.slice(1));
-    if (!targetId) return;
+  useHashAnchorScroll();
 
-    const tryScroll = (): boolean => {
-      const el = document.getElementById(targetId);
-      if (el && typeof el.scrollIntoView === "function") {
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
-        return true;
+  const handleFooterWebMcpSearchSubmit = useCallback(
+    (e: React.FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      let submittedQuery = footerSearchQ;
+      const formData = new FormData(e.currentTarget);
+      const rawQ = formData.get("q");
+      if (typeof rawQ === "string") {
+        submittedQuery = rawQ;
       }
-      return false;
-    };
+      const cleanQ = submittedQuery.trim();
+      const params = new URLSearchParams();
+      if (cleanQ) params.set("q", cleanQ);
+      const qs = params.toString();
+      navigate(qs ? `/catalogo?${qs}` : "/catalogo");
 
-    if (tryScroll()) return;
-    const rafId = window.requestAnimationFrame(() => {
-      if (!tryScroll()) {
-        window.setTimeout(tryScroll, 120);
+      const native = e.nativeEvent as WebMcpSubmitEvent | undefined;
+      if (native?.agentInvoked && typeof native.respondWith === "function") {
+        const res = searchEngine.search(cleanQ);
+        native.respondWith(
+          Promise.resolve({
+            query: cleanQ,
+            total: res.total,
+            items: res.hits.slice(0, 20).map((hit) => ({
+              id: hit.id,
+              kind: hit.kind,
+              entity_type: hit.entity_type,
+              bundle_slug: hit.bundle_slug,
+              bundle_title: scrubLayer1TextEs(hit.bundle_title),
+              title: scrubLayer1TextEs(hit.title),
+              summary: scrubLayer1TextEs(hit.summary),
+              route: hit.route,
+            })),
+          })
+        );
       }
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [location.hash, location.pathname]);
+    },
+    [footerSearchQ, navigate, searchEngine]
+  );
 
   useEffect(() => {
     if (prevScrollPathnameRef.current === location.pathname) return;
@@ -270,11 +293,6 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
   useEffect(() => {
     const mergedDashboards = mergeEnvironmentDashboards(catalog.config, catalog.bundles);
     searchEngine.setEnvironmentDashboards(mergedDashboards);
-  }, [catalog, searchEngine]);
-
-  // Register browser WebMCP tools on navigator.modelContext when supported (graceful no-op otherwise)
-  useEffect(() => {
-    return registerWebMcpTools(catalog, searchEngine);
   }, [catalog, searchEngine]);
 
   const scheduleThrottledHydrationTick = useCallback(() => {
@@ -536,6 +554,43 @@ export function Layout({ catalog, searchEngine }: LayoutProps) {
               </Link>
             </div>
           </div>
+
+          {/* Declarative WebMCP catalog search form present on every route */}
+          <form
+            action={publicDiscoveryUrl("catalogo")}
+            method="get"
+            onSubmit={handleFooterWebMcpSearchSubmit}
+            toolname="buscar_catalogo_datos_bo"
+            tooldescription="Busca paquetes de datos, conjuntos de datos, gráficas, variables y conceptos públicos en el catálogo de Datos Bolivia."
+            toolautosubmit=""
+            className="flex flex-col sm:flex-row sm:items-center gap-2 pt-3 border-t border-[var(--dm-border-subtle)]"
+          >
+            <label
+              htmlFor="footer-webmcp-search-q"
+              className="text-xs font-semibold text-[var(--dm-primary)] shrink-0"
+            >
+              Buscar en el catálogo
+            </label>
+            <div className="flex items-center gap-1.5 w-full max-w-md">
+              <input
+                id="footer-webmcp-search-q"
+                name="q"
+                type="search"
+                autoComplete="off"
+                value={footerSearchQ}
+                onChange={(e) => setFooterSearchQ(e.target.value)}
+                placeholder="Ej. reservas, censo 2024, inflación, municipios..."
+                toolparamdescription="Texto o término de búsqueda en español (por ejemplo: reservas, censo 2024, inflación, municipios)."
+                className="w-full min-w-0 px-2.5 py-1.5 rounded-[3px] border border-[var(--dm-border)] bg-[var(--dm-bg)] text-xs text-[var(--dm-text)] placeholder:text-[var(--dm-text-subtle)] focus:outline-none focus:border-[var(--dm-primary)]"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 rounded-[3px] bg-[var(--dm-primary)] hover:bg-[var(--dm-primary-hover)] text-[var(--dm-on-primary)] text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+              >
+                Buscar
+              </button>
+            </div>
+          </form>
 
           {/* Relocated technical AI / MCP quick-connect bar */}
           <AiQuickConnectBar catalog={catalog} />

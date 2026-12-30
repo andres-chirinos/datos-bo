@@ -156,6 +156,10 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-top: 4.5rem;
+  }
+
   main [id],
   main textarea,
   main input,
@@ -165,6 +169,10 @@
   }
 
   @media (max-width: 767px) {
+    html {
+      scroll-padding-top: 6.5rem;
+    }
+
     main [id],
     main textarea,
     main input,

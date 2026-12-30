@@ -1867,11 +1867,25 @@ def enrich_bundles_and_docs(
             + "\n"
         ).encode("utf-8")
         bundles_table_path.write_bytes(ndjson_bytes)
-        if isinstance(manifest.get("tables"), dict) and isinstance(
-            manifest["tables"].get("bundle_summaries"), dict
-        ):
-            manifest["tables"]["bundle_summaries"]["sha256"] = hashlib.sha256(ndjson_bytes).hexdigest()
-            manifest["tables"]["bundle_summaries"]["rows"] = len(bundle_rows)
+        lite_rows = [{k: v for k, v in r.items() if k != "concept_groups"} for r in bundle_rows]
+        lite_bytes = (
+            "\n".join(
+                json.dumps(r, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+                for r in lite_rows
+            )
+            + "\n"
+        ).encode("utf-8")
+        bundles_lite_path = export_dir / "tables" / "bundle_summaries_lite.ndjson"
+        bundles_lite_path.write_bytes(lite_bytes)
+        if isinstance(manifest.get("tables"), dict):
+            if isinstance(manifest["tables"].get("bundle_summaries"), dict):
+                manifest["tables"]["bundle_summaries"]["sha256"] = hashlib.sha256(ndjson_bytes).hexdigest()
+                manifest["tables"]["bundle_summaries"]["rows"] = len(bundle_rows)
+            manifest["tables"]["bundle_summaries_lite"] = {
+                "ndjson": "tables/bundle_summaries_lite.ndjson",
+                "rows": len(lite_rows),
+                "sha256": hashlib.sha256(lite_bytes).hexdigest(),
+            }
 
     # ── 2. Pre-index edges, variables, and observed territorial counts for DocItem.wiki_meta ──
     edges_by_source: dict[str, list[dict[str, Any]]] = {}
@@ -1940,6 +1954,7 @@ def enrich_bundles_and_docs(
             pack_paths_to_entry.append((p, None))
 
     enriched_docs_count = 0
+    doc_labels_index: dict[str, list[str]] = {}
     for pack_file, mf_entry in pack_paths_to_entry:
         pack_data = json.loads(pack_file.read_text(encoding="utf-8"))
         items = pack_data.get("items")
@@ -2010,6 +2025,9 @@ def enrich_bundles_and_docs(
                 "territorial_label": territorial_label,
                 "statements": statements,
             }
+            flat_aliases = extract_flat_label_aliases(labels)
+            if flat_aliases:
+                doc_labels_index[nk] = flat_aliases
             enriched_docs_count += 1
 
         pack_bytes = (
@@ -2021,9 +2039,15 @@ def enrich_bundles_and_docs(
             mf_entry["sha256"] = hashlib.sha256(pack_bytes).hexdigest()
             mf_entry["bytes"] = len(pack_bytes)
 
+    doc_labels_bytes = (
+        json.dumps(doc_labels_index, ensure_ascii=False, separators=(",", ":"), allow_nan=False, sort_keys=True)
+        + "\n"
+    ).encode("utf-8")
+    (export_dir / "doc_labels_index.json").write_bytes(doc_labels_bytes)
+
     if manifest and manifest_path.is_file():
         manifest_path.write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+            json.dumps(manifest, ensure_ascii=False, separators=(",", ":"), allow_nan=False, sort_keys=True) + "\n",
             encoding="utf-8",
         )
 
@@ -2031,4 +2055,59 @@ def enrich_bundles_and_docs(
         "enriched_bundles": len(bundle_rows),
         "enriched_docs": enriched_docs_count,
         "updated_doc_packs": len(pack_paths_to_entry),
+        "doc_labels_count": len(doc_labels_index),
     }
+
+
+def extract_flat_label_aliases(labels: Any) -> list[str]:
+    """Flatten normalized x-odkn.labels (pref_label / alt_label / hidden_label) into deduplicated string[]."""
+    if not isinstance(labels, Mapping):
+        return []
+    seen: set[str] = set()
+    out: list[str] = []
+
+    def _push(val: Any) -> None:
+        if isinstance(val, str):
+            trimmed = val.strip()
+            if not trimmed:
+                return
+            key = trimmed.lower()
+            if key not in seen:
+                seen.add(key)
+                out.append(trimmed)
+            return
+        if isinstance(val, list):
+            for item in val:
+                _push(item)
+            return
+        if isinstance(val, Mapping):
+            for v in val.values():
+                _push(v)
+
+    _push(labels.get("pref_label"))
+    _push(labels.get("alt_label"))
+    _push(labels.get("hidden_label"))
+    return out
+
+
+def build_doc_labels_index(root_dir: Path) -> dict[str, list[str]]:
+    """Build { node_key: string[] } of normalized x-odkn.labels aliases across all packs/docs-*.json."""
+    packs_dir = root_dir / "packs"
+    if not packs_dir.is_dir():
+        return {}
+    index: dict[str, list[str]] = {}
+    for pack_path in sorted(packs_dir.glob("docs-*.json")):
+        payload = json.loads(pack_path.read_text(encoding="utf-8"))
+        items = payload.get("items") if isinstance(payload, Mapping) else None
+        if not isinstance(items, Mapping):
+            continue
+        for nk, doc in items.items():
+            if not isinstance(doc, Mapping):
+                continue
+            wm = doc.get("wiki_meta") if isinstance(doc.get("wiki_meta"), Mapping) else {}
+            labels = wm.get("labels") if isinstance(wm.get("labels"), Mapping) else doc.get("labels")
+            aliases = extract_flat_label_aliases(labels)
+            if aliases:
+                index[str(nk)] = aliases
+    return index
+

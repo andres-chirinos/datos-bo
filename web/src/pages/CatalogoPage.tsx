@@ -82,22 +82,29 @@ function MapaDeCrucesTab({ catalog }: { catalog: CoreCatalogData }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      loadJoinGraph(catalog.manifest),
-      loadCatalogEdges(catalog.manifest),
-      loadCatalogVariables(catalog.manifest),
-      loadCrosswalkPreviews(catalog.manifest, catalog.nodes),
-    ])
-      .then(([jg, loadedEdges, loadedVars, loadedCw]) => {
-        if (cancelled) return;
-        setJoinGraph(jg);
-        setEdges(loadedEdges);
-        setVariables(loadedVars);
-        setCwPreviews(loadedCw);
+    loadJoinGraph(catalog.manifest)
+      .then((jg) => {
+        if (!cancelled) {
+          setJoinGraph(jg);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
+
+    Promise.all([
+      loadCatalogEdges(catalog.manifest).catch(() => []),
+      loadCatalogVariables(catalog.manifest).catch(() => []),
+      loadCrosswalkPreviews(catalog.manifest, catalog.nodes).catch(
+        () => new Map<string, PreviewItem | null>()
+      ),
+    ]).then(([loadedEdges, loadedVars, loadedCw]) => {
+      if (cancelled) return;
+      setEdges(loadedEdges);
+      setVariables(loadedVars);
+      setCwPreviews(loadedCw);
+    });
+
     return () => {
       cancelled = true;
     };

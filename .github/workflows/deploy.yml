@@ -44,6 +44,7 @@ jobs:
           SOURCE_DATE_EPOCH: "1765152000"
         run: |
           python scripts/build_catalog.py --min-trust discovery --max-tlp TLP:GREEN --acknowledge-static-exposure
+          python scripts/build_usage_and_volume_metrics.py --public-dir web/public
 
       - name: Upload ODKN Audit Report Artifact
         uses: actions/upload-artifact@v4
@@ -79,8 +80,11 @@ jobs:
         run: |
           test -f web/dist/.nojekyll
           test -f web/dist/.well-known/odkn.json
+          test -f web/dist/.well-known/agent-skills.json
+          test -f web/dist/.well-known/ard.json
           test -f web/dist/catalog_manifest.json
           test -f web/dist/catalog.jsonld
+          test -f web/dist/doc_labels_index.json
           test -f web/dist/join_graph.json
           test -f web/dist/llms.txt
           test -f web/dist/llms-full.txt

@@ -43,6 +43,7 @@ if _SCRIPTS_DIR.is_dir() and str(_SCRIPTS_DIR) not in sys.path:
 
 from catalog_enrichment import (
     PERIODICITY_ES,
+    build_doc_labels_index,
     canonical_node_route_path,
     enrich_bundles_and_docs,
     normalize_dashboard_url_https,
@@ -3031,7 +3032,7 @@ def rewrite_llms_txt(
             if isinstance(discovery.get("llms_full_txt"), dict):
                 discovery["llms_full_txt"]["sha256"] = hashlib.sha256(llms_full_bytes).hexdigest()
         manifest_path.write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+            json.dumps(manifest, ensure_ascii=False, separators=(",", ":"), allow_nan=False, sort_keys=True) + "\n",
             encoding="utf-8",
         )
 
@@ -3210,6 +3211,7 @@ def generate_agent_discovery_artifacts(
             "llms_txt": f"{base_url}/llms.txt",
             "llms_full_txt": f"{base_url}/llms-full.txt",
             "odkn_manifest": f"{base_url}/.well-known/odkn.json",
+            "ard": f"{base_url}/.well-known/ard.json",
             "catalog_manifest": f"{base_url}/catalog_manifest.json",
             "sitemap_index": f"{base_url}/sitemap_index.xml",
             "robots_txt": f"{base_url}/robots.txt",
@@ -3238,7 +3240,8 @@ def generate_agent_discovery_artifacts(
             "stats": f"{base_url}/api/stats.json",
         },
         "webmcp": {
-            "api": "navigator.modelContext",
+            "api": "document.modelContext",
+            "declarative_forms": ["buscar_catalogo_datos_bo"],
             "tools": [
                 {
                     "name": "search_catalog",
@@ -3288,6 +3291,47 @@ def generate_agent_discovery_artifacts(
         encoding="utf-8",
     )
 
+    # 2b. /.well-known/ard.json (Agentic Resource Discovery v0.91)
+    ard_payload: dict[str, Any] = {
+        "version": "0.91",
+        "entries": [
+            {
+                "identifier": "urn:air:andreschirinos.com:datos-bo:portal",
+                "displayName": site_title,
+                "type": "website",
+                "url": f"{base_url}/",
+            },
+            {
+                "identifier": "urn:air:andreschirinos.com:datos-bo:catalog",
+                "displayName": f"Catálogo de Datos Públicos — {site_title}",
+                "type": "catalog",
+                "url": f"{base_url}/catalogo",
+            },
+            {
+                "identifier": "urn:air:andreschirinos.com:datos-bo:llms-txt",
+                "displayName": f"Índice compacto para agentes (llms.txt) — {site_title}",
+                "type": "llms-txt",
+                "url": f"{base_url}/llms.txt",
+            },
+            {
+                "identifier": "urn:air:andreschirinos.com:datos-bo:agent-skills",
+                "displayName": f"Capacidades y herramientas WebMCP — {site_title}",
+                "type": "agent-skills",
+                "url": f"{base_url}/.well-known/agent-skills.json",
+            },
+            {
+                "identifier": "urn:air:andreschirinos.com:datos-bo:api-index",
+                "displayName": f"API estática JSON — {site_title}",
+                "type": "api",
+                "url": f"{base_url}/api/index.json",
+            },
+        ],
+    }
+    (well_known_dir / "ard.json").write_text(
+        json.dumps(ard_payload, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
     # 3. robots.txt
     (public_dir / "robots.txt").write_text(build_robots_txt(base_url), encoding="utf-8")
 
@@ -3295,6 +3339,7 @@ def generate_agent_discovery_artifacts(
         "bundles": len(api_bundles_items),
         "nodes": len(nodes),
         "agent_skills": str(well_known_dir / "agent-skills.json"),
+        "ard": str(well_known_dir / "ard.json"),
         "api_dir": str(api_dir),
     }
 
@@ -3317,6 +3362,7 @@ def publish_to_public(
         "robots.txt",
         "catalog_manifest.json",
         "catalog.jsonld",
+        "doc_labels_index.json",
         "llms.txt",
         "llms-full.txt",
         "federation_status.json",
@@ -3342,6 +3388,17 @@ def publish_to_public(
     shutil.copy2(export_dir / "catalog_manifest.json", public_dir / "catalog_manifest.json")
     shutil.copytree(export_dir / "tables", public_dir / "tables")
     shutil.copytree(export_dir / "packs", public_dir / "packs")
+
+    src_doc_labels = export_dir / "doc_labels_index.json"
+    if src_doc_labels.is_file():
+        shutil.copy2(src_doc_labels, public_dir / "doc_labels_index.json")
+    else:
+        doc_labels_idx = build_doc_labels_index(public_dir)
+        (public_dir / "doc_labels_index.json").write_text(
+            json.dumps(doc_labels_idx, ensure_ascii=False, separators=(",", ":"), allow_nan=False, sort_keys=True)
+            + "\n",
+            encoding="utf-8",
+        )
 
     # Flatten discovery/* to web root so /.well-known/odkn.json relative links resolve cleanly
     disc = export_dir / "discovery"
@@ -3376,15 +3433,15 @@ def publish_to_public(
                 shutil.copy2(gf, geo_dst / gf.name)
 
     (public_dir / "federation_status.json").write_text(
-        json.dumps(federation_status, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+        json.dumps(federation_status, ensure_ascii=False, separators=(",", ":"), allow_nan=False, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     (public_dir / "view_previews.json").write_text(
-        json.dumps(view_previews, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+        json.dumps(view_previews, ensure_ascii=False, separators=(",", ":"), allow_nan=False, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     (public_dir / "attributions_index.json").write_text(
-        json.dumps(attributions_index, ensure_ascii=False, indent=2, allow_nan=False, sort_keys=True) + "\n",
+        json.dumps(attributions_index, ensure_ascii=False, separators=(",", ":"), allow_nan=False, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     if join_graph is not None:

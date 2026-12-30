@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Search, Tag, X } from "lucide-react";
+import { publicDiscoveryUrl } from "../lib/catalogClient";
 import { describeEntityTypeEs, scrubLayer1TextEs } from "../lib/humanLabels";
 import type { CatalogSearchEngine } from "../lib/searchEngine";
+
+interface WebMcpSubmitEvent extends SubmitEvent {
+  agentInvoked?: boolean;
+  respondWith?: (result: Promise<unknown>) => void;
+}
 
 interface Props {
   engine: CatalogSearchEngine;
@@ -59,22 +65,61 @@ export function TypesenseSearchBox({
   const activeTagMeta = STATIC_THEMATIC_TAGS.find((t) => t.slug === activeTag) || null;
   const showMatchList = listOpen || activeTag !== "" || query.trim().length > 0;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement> | React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
+    let submittedQuery = query;
+    if ("currentTarget" in e && e.currentTarget instanceof HTMLFormElement) {
+      const formData = new FormData(e.currentTarget);
+      const rawQ = formData.get("q");
+      if (typeof rawQ === "string") {
+        submittedQuery = rawQ;
+      }
+    }
+    const cleanQ = submittedQuery.trim();
     const params = new URLSearchParams();
-    if (query.trim()) params.set("q", query.trim());
+    if (cleanQ) params.set("q", cleanQ);
     if (activeTag) params.set("tag", activeTag);
     const qs = params.toString();
     navigate(qs ? `/catalogo?${qs}` : "/catalogo");
+
+    const native = e.nativeEvent as WebMcpSubmitEvent | undefined;
+    if (native?.agentInvoked && typeof native.respondWith === "function") {
+      const res = engine.search(cleanQ, activeTag ? { tag: activeTag } : {});
+      native.respondWith(
+        Promise.resolve({
+          query: cleanQ,
+          tag: activeTag || null,
+          total: res.total,
+          items: res.hits.slice(0, 20).map((hit) => ({
+            id: hit.id,
+            kind: hit.kind,
+            entity_type: hit.entity_type,
+            bundle_slug: hit.bundle_slug,
+            bundle_title: scrubLayer1TextEs(hit.bundle_title),
+            title: scrubLayer1TextEs(hit.title),
+            summary: scrubLayer1TextEs(hit.summary),
+            route: hit.route,
+          })),
+        })
+      );
+    }
   };
 
   return (
     <div ref={wrapperRef} className="relative w-full text-left">
-      <form onSubmit={handleSubmit}>
+      <form
+        action={publicDiscoveryUrl("catalogo")}
+        method="get"
+        onSubmit={handleSubmit}
+        toolname="buscar_catalogo_datos_bo"
+        tooldescription="Busca paquetes de datos, conjuntos de datos, gráficas, variables y conceptos públicos en el catálogo de Datos Bolivia."
+        toolautosubmit=""
+      >
         <div className="relative bg-white rounded-[3px] border border-[var(--dm-border)] focus-within:border-[var(--dm-primary)] focus-within:ring-2 focus-within:ring-[#1d4e6e]/15 transition-colors flex items-center pl-3.5 pr-1.5 py-1.5 gap-2">
           <Search className="w-4 h-4 text-[var(--dm-text-muted)] shrink-0" aria-hidden="true" />
           <input
             id="main-search-input"
+            name="q"
             type="search"
             autoComplete="off"
             value={query}
@@ -92,6 +137,7 @@ export function TypesenseSearchBox({
             onFocus={() => setListOpen(true)}
             placeholder={placeholder}
             aria-label="Buscar en Datos Bolivia"
+            toolparamdescription="Texto o término de búsqueda en español (por ejemplo: reservas, censo 2024, inflación, municipios)."
             className="w-full min-w-0 bg-transparent text-[var(--dm-text)] placeholder:text-[var(--dm-text-subtle)] focus:outline-none text-sm sm:text-[0.95rem] py-1.5"
           />
           {(query || activeTag) && (

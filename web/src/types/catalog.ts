@@ -43,6 +43,7 @@ export interface CatalogManifest {
     catalog_edges: TableEntry;
     catalog_variables: TableEntry;
     bundle_summaries: TableEntry;
+    bundle_summaries_lite?: TableEntry;
   };
   packs: {
     docs: PackEntry[];
@@ -883,6 +884,149 @@ export interface UsageMetricsSummary {
   zenodo_doi?: string;
 }
 
+export interface UsageMetricsQualityLicenseRow {
+  license: string;
+  bundles: number;
+  pct: number;
+}
+
+export interface UsageMetricsQualityBucket {
+  score: number;
+  label: string;
+  nodes: number;
+}
+
+export interface UsageMetricsQuality {
+  bundles_total: number;
+  bundles_validated_ok: number;
+  bundles_with_warnings: number;
+  bundles_with_explicit_license: number;
+  bundles_with_dashboard: number;
+  nodes_total: number;
+  nodes_with_summary: number;
+  nodes_with_schema: number;
+  nodes_with_download: number;
+  nodes_with_observed_profile: number;
+  nodes_drift_ok: number;
+  nodes_verified_signature: number;
+  nodes_public_open: number;
+  variables_total: number;
+  variables_documented: number;
+  repos_available: number;
+  repos_tracked: number;
+  repos_active_90d: number;
+  repos_with_license: number;
+  licenses_distribution: UsageMetricsQualityLicenseRow[];
+  quality_score_buckets: UsageMetricsQualityBucket[];
+}
+
+export interface UsageMetricsPackageParticipationItem {
+  bundle_slug: string;
+  title: string;
+  kind: "local" | "federated" | string;
+  publisher: string;
+  curator: string;
+  nodes: number;
+  datasets: number;
+  variables: number;
+  views: number;
+  effective_rows: number;
+  byte_size: number;
+  stars: number;
+  release_downloads: number;
+  quality_avg: number;
+  share_nodes_pct: number;
+  share_datasets_pct: number;
+  share_variables_pct: number;
+  share_rows_pct: number;
+  share_bytes_pct: number;
+}
+
+export interface UsageMetricsPackageParticipation {
+  totals: {
+    bundles: number;
+    nodes: number;
+    datasets: number;
+    variables: number;
+    views: number;
+    effective_rows: number;
+    byte_size: number;
+    stars: number;
+  };
+  items: UsageMetricsPackageParticipationItem[];
+}
+
+export interface UsageMetricsRelationshipNode {
+  id: string;
+  label: string;
+  kind: "local" | "federated" | string;
+  degree: number;
+  node_count: number;
+  publisher: string;
+}
+
+export interface UsageMetricsRelationshipEdge {
+  source: string;
+  target: string;
+  weight: number;
+  direct_links: number;
+  join_pairs: number;
+  shared_classifications: string[];
+}
+
+export interface UsageMetricsBridgingEntity {
+  classification_key: string;
+  label: string;
+  bundle_count: number;
+  bundles: string[];
+}
+
+export interface UsageMetricsRelationshipGraph {
+  stats: {
+    connected_bundles: number;
+    total_bundles: number;
+    edges_count: number;
+    shared_classifications: number;
+    direct_cross_edges: number;
+  };
+  nodes: UsageMetricsRelationshipNode[];
+  edges: UsageMetricsRelationshipEdge[];
+  bridging_entities: UsageMetricsBridgingEntity[];
+}
+
+export interface UsageMetricsInstitutionRow {
+  name: string;
+  uri?: string | null;
+  bundles_count: number;
+  nodes_count: number;
+  datasets_count: number;
+  variables_count: number;
+  effective_rows: number;
+  byte_size?: number;
+  bundle_slugs: string[];
+}
+
+export interface UsageMetricsRepoOwnerRow {
+  owner: string;
+  url: string;
+  repos_count: number;
+  stars_sum: number;
+  forks_sum: number;
+  release_downloads_sum: number;
+  unique_external_actors: number;
+}
+
+export interface UsageMetricsInstitutionsAndAuthors {
+  totals: {
+    unique_publishers: number;
+    unique_curators: number;
+    unique_repo_owners: number;
+  };
+  publishers: UsageMetricsInstitutionRow[];
+  curators: UsageMetricsInstitutionRow[];
+  repo_owners: UsageMetricsRepoOwnerRow[];
+}
+
 export interface UsageMetricsData {
   source_bundle: string;
   source_repo: string;
@@ -893,6 +1037,10 @@ export interface UsageMetricsData {
   health?: UsageMetricsHealth;
   daily_series: UsageMetricsDailyPoint[];
   repos?: UsageMetricsRepoRow[];
+  quality?: UsageMetricsQuality;
+  package_participation?: UsageMetricsPackageParticipation;
+  relationship_graph?: UsageMetricsRelationshipGraph;
+  institutions_and_authors?: UsageMetricsInstitutionsAndAuthors;
 }
 
 export interface NodeVolumeQuality {

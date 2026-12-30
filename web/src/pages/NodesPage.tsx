@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { flushSync } from "react-dom";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   CheckCircle2,
@@ -25,6 +24,8 @@ export function NodesPage({ catalog, embeddedInCatalogo = false }: NodesPageProp
   const [params, setParams] = useSearchParams();
   const q = params.get("q") || "";
   const [qInput, setQInput] = useState(q);
+  const deferredQ = useDeferredValue(qInput);
+  const effectiveQ = qInput.trim() === "" ? "" : deferredQ;
   const author = params.get("author") || "";
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export function NodesPage({ catalog, embeddedInCatalogo = false }: NodesPageProp
   }, [catalog.nodes]);
 
   const filteredBundles = useMemo(() => {
-    const foldedQ = foldSpanish(qInput.trim().slice(0, 140));
+    const foldedQ = foldSpanish(effectiveQ.trim().slice(0, 140));
     const tokens = foldedQ ? foldedQ.split(/\s+/).filter(Boolean) : [];
     const authorNeedle = foldSpanish(author.trim());
 
@@ -79,25 +80,21 @@ export function NodesPage({ catalog, embeddedInCatalogo = false }: NodesPageProp
       );
       return tokens.every((tok) => haystack.includes(tok));
     });
-  }, [author, catalog.attributionsIndex?.by_bundle, catalog.bundles, qInput]);
+  }, [author, catalog.attributionsIndex?.by_bundle, catalog.bundles, effectiveQ]);
 
   const updateSearchQuery = (val: string) => {
+    setQInput(val);
     const next = new URLSearchParams(params);
     if (val) next.set("q", val);
     else next.delete("q");
-    flushSync(() => {
-      setQInput(val);
-      setParams(next, { replace: true, flushSync: true });
-    });
+    setParams(next, { replace: true });
   };
 
   const resetFilters = () => {
+    setQInput("");
     const next = new URLSearchParams();
     if (embeddedInCatalogo) next.set("tab", "paquetes");
-    flushSync(() => {
-      setQInput("");
-      setParams(next, { replace: true, flushSync: true });
-    });
+    setParams(next, { replace: true });
   };
 
   return (

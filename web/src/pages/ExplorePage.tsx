@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { flushSync } from "react-dom";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Activity,
@@ -193,7 +192,11 @@ export function ExplorePage({
     | "volumen"
     | "calidad";
 
+  const EXPLORE_PAGE_SIZE = 36;
   const [qInput, setQInput] = useState(q);
+  const deferredQ = useDeferredValue(qInput);
+  const effectiveQ = qInput.trim() === "" ? "" : deferredQ;
+  const [visibleCount, setVisibleCount] = useState(EXPLORE_PAGE_SIZE);
   const [aliasTick, setAliasTick] = useState(0);
   const [shouldHydrateAliases, setShouldHydrateAliases] = useState(
     () => q.trim().length >= 2
@@ -207,6 +210,29 @@ export function ExplorePage({
       setShouldHydrateAliases(true);
     }
   }, [q]);
+
+  useEffect(() => {
+    setVisibleCount(EXPLORE_PAGE_SIZE);
+  }, [
+    effectiveQ,
+    bundleSlug,
+    entityType,
+    author,
+    role,
+    tag,
+    lifecycle,
+    periodicity,
+    yearFrom,
+    yearTo,
+    hasContract,
+    directOpen,
+    cryptoVerified,
+    onlyProfiled,
+    onlyDriftOk,
+    onlyDownloadable,
+    onlySchemaDoc,
+    sortBy,
+  ]);
 
   useEffect(() => {
     if (!shouldHydrateAliases) return;
@@ -249,43 +275,37 @@ export function ExplorePage({
     const next = new URLSearchParams(params);
     if (val) next.set(key, val);
     else next.delete(key);
-    flushSync(() => {
-      setParams(next, { replace, flushSync: true });
-    });
+    setParams(next, { replace });
   };
 
   const updateSearchQuery = (val: string) => {
+    setQInput(val);
+    if (val.trim().length >= 2) {
+      setShouldHydrateAliases(true);
+    }
     const next = new URLSearchParams(params);
     if (val) next.set("q", val);
     else next.delete("q");
-    flushSync(() => {
-      setQInput(val);
-      if (val.trim().length >= 2) {
-        setShouldHydrateAliases(true);
-      }
-      setParams(next, { replace: true, flushSync: true });
-    });
+    setParams(next, { replace: true });
   };
 
   const resetFilters = () => {
+    setQInput("");
+    setBundleFilterQuery("");
+    setAuthorFilterQuery("");
     const next = new URLSearchParams();
     const currentTab = params.get("tab");
     if (currentTab && currentTab !== "paquetes") {
       next.set("tab", currentTab);
     }
-    flushSync(() => {
-      setQInput("");
-      setBundleFilterQuery("");
-      setAuthorFilterQuery("");
-      setParams(next, { replace: true, flushSync: true });
-    });
+    setParams(next, { replace: true });
   };
 
   const engineRevision = searchEngine.revision;
 
   const { hits, facets, total } = useMemo(
     () =>
-      searchEngine.search(qInput, {
+      searchEngine.search(effectiveQ, {
         kind: "concept",
         bundleSlug: bundleSlug || undefined,
         entityType: entityType || undefined,
@@ -305,6 +325,7 @@ export function ExplorePage({
       author,
       bundleSlug,
       cryptoVerified,
+      effectiveQ,
       directOpen,
       engineRevision,
       entityType,
@@ -312,7 +333,6 @@ export function ExplorePage({
       hydrationVersion,
       lifecycle,
       periodicity,
-      qInput,
       role,
       searchEngine,
       tag,
@@ -681,7 +701,7 @@ export function ExplorePage({
             <span>
               Mostrando{" "}
               <strong className="text-[var(--dm-primary)]">
-                {Math.min(displayHits.length, 120)}
+                {Math.min(displayHits.length, visibleCount)}
               </strong>{" "}
               de{" "}
               <strong className="text-[var(--dm-primary)]">
@@ -733,7 +753,7 @@ export function ExplorePage({
             </div>
           ) : (
             <div className="space-y-3">
-              {displayHits.slice(0, 120).map((hit) => {
+              {displayHits.slice(0, visibleCount).map((hit) => {
                 const viewPreview =
                   hit.node && hit.entity_type === "View"
                     ? catalog.viewPreviews?.items?.[hit.node.node_key]
@@ -899,6 +919,18 @@ export function ExplorePage({
                   </article>
                 );
               })}
+
+              {displayHits.length > visibleCount && (
+                <div className="pt-2 flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((c) => c + EXPLORE_PAGE_SIZE)}
+                    className="px-4 py-2 rounded-[3px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] text-xs font-bold text-[var(--dm-primary)] transition-colors cursor-pointer tabular-nums"
+                  >
+                    Mostrar más (+{Math.min(EXPLORE_PAGE_SIZE, displayHits.length - visibleCount)})
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
