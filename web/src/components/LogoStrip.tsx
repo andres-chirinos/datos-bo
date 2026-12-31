@@ -29,23 +29,31 @@ function StripChip({
   onImageLoad?: () => void;
   tabIndex?: number;
 }) {
-  const inner = item.logoPath ? (
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const inner = item.logoPath && !imgFailed ? (
     <span
       title={item.subtitle || item.name}
-      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] transition-colors shrink-0"
+      className="inline-flex items-center gap-2 h-10 px-3 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-white hover:border-[var(--dm-interactive)] transition-colors shrink-0"
     >
       <img
         src={publicDiscoveryUrl(item.logoPath)}
         alt={
-          item.subtitle && item.subtitle !== item.name
-            ? `${item.name} — ${item.subtitle}`
-            : item.name
+          showLabelWithLogo
+            ? ""
+            : item.subtitle && item.subtitle !== item.name
+              ? `${item.name} — ${item.subtitle}`
+              : item.name
         }
-        width={84}
         height={28}
         onLoad={onImageLoad}
-        className="h-6 sm:h-7 w-auto max-w-[112px] object-contain rounded-[2px] bg-[#ffffff] px-1 py-0.5"
-        loading="lazy"
+        onError={() => {
+          setImgFailed(true);
+          onImageLoad?.();
+        }}
+        className="h-6 sm:h-7 max-h-6 sm:max-h-7 w-auto max-w-[96px] object-contain shrink-0 rounded-[2px] bg-[#ffffff] px-1 py-0.5"
+        loading="eager"
+        decoding="async"
       />
       {showLabelWithLogo && (
         <span className="text-xs font-bold tracking-tight text-[var(--dm-primary)] whitespace-nowrap">
@@ -56,7 +64,7 @@ function StripChip({
   ) : (
     <span
       title={item.subtitle || item.name}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] hover:bg-white hover:border-[var(--dm-interactive)] text-xs font-bold tracking-tight text-[var(--dm-primary)] hover:text-[var(--dm-interactive)] transition-colors whitespace-nowrap shrink-0"
+      className="inline-flex items-center gap-1.5 h-10 px-3 py-1.5 rounded-[2px] border border-[var(--dm-border)] bg-[var(--dm-surface-low)] hover:bg-white hover:border-[var(--dm-interactive)] text-xs font-bold tracking-tight text-[var(--dm-primary)] hover:text-[var(--dm-interactive)] transition-colors whitespace-nowrap shrink-0"
     >
       <span>{item.name}</span>
     </span>
