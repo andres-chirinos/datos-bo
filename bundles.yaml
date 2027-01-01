@@ -67,7 +67,7 @@ external:
   - id: obscd
     title: E-Dossier de Seguridad Ciudadana de Bolivia (OBSCD)
     repo: https://github.com/andres-chirinos/obscd.git
-    sha: "b6bc8af6b2f0a905c1377a96f64898d135b2d12c"
+    sha: "efc8e914d0ec4221bb18caacae1c4aeb0224453d"
     subpath: odkn
     status: active
     max_size_mb: 50
@@ -80,7 +80,7 @@ external:
   - id: inmobiliaria-bo
     title: Mercado Inmobiliario de Bolivia (Alquiler, Anticrético y Venta)
     repo: https://github.com/andres-chirinos/inmobiliaria-bo.git
-    sha: "ceb4c76eba013efe11dff6ddfbefa34022a582f2"
+    sha: "5c4713ff163cf4632b87fd3d550ab93ebcf7a4e7"
     subpath: odkn
     status: active
     max_size_mb: 50
@@ -105,7 +105,7 @@ external:
   - id: ine-data
     title: Estadísticas Oficiales y Catálogo ANDA del INE Bolivia
     repo: https://github.com/andres-chirinos/ine-data.git
-    sha: "55b846ed6083a47a9395eb37eee4a74660f75f8a"
+    sha: "29b564548c8baf45baaf47e916e0b2d1fed39a42"
     subpath: knowledge
     status: active
     max_size_mb: 200
@@ -201,10 +201,11 @@ external:
   - id: datos-bo-stats
     title: Observatorio de Estadísticas y Adopción de Datos Bolivia
     repo: https://github.com/andres-chirinos/datos-bo-stats.git
-    sha: "5d0e89535b8860261bdd9692ac4eb40bb55d3b44"
+    sha: "f134fb70995db2777e451cabb784f2878bc96015"
     subpath: knowledge
     status: active
     max_size_mb: 50
+    dashboard_url: https://www.andreschirinos.com/datos-bo-stats/
     attributions:
       - name: Andres Chirinos
         role: curator
@@ -300,3 +301,111 @@ external:
     dashboard_title: Archivo Histórico y Hemeroteca de la Asamblea Legislativa
     dashboard_preview: dashboards/archivo-asamblea.webp
     notes: "Verificado fail-closed en commit 5785e23aeef6486efaa9e3af03f65427c16bc597 (2026-12-27): bloqueado en odkn catalog export (ODKN-E014) por carácter BOM UTF-8 (U+FEFF) al inicio de data/datasets/hemeroteca_completa.csv; se mantiene pending hasta eliminación del BOM en origen mientras su tablero web público permanece disponible."
+
+  - id: sociedatos-bo-combustible
+    title: Inventario de combustibles en las estaciones de servicio de Bolivia
+    repo: https://github.com/sociedatos/bo-combustible.git
+    sha: ""
+    subpath: ""
+    status: pending
+    max_size_mb: 50
+    attributions:
+      - name: sociedatos
+        role: curator
+        uri: https://github.com/sociedatos/bo-combustible
+    notes: Descubierto automáticamente vía topic datos-bolivia (commit 39d62c5); sin bundle ODKN (index.md con x-odkn) detectado todavía.
+
+  - id: bo-meteorologia
+    title: Datos históricos meteorológicos de Bolivia
+    repo: https://github.com/sociedatos/bo-meteorologia.git
+    sha: ""
+    subpath: ""
+    status: pending
+    max_size_mb: 50
+    attributions:
+      - name: sociedatos
+        role: curator
+        uri: https://github.com/sociedatos/bo-meteorologia
+    notes: Descubierto automáticamente vía topic datos-bolivia (commit 9846221); sin bundle ODKN (index.md con x-odkn) detectado todavía.
+
+  - id: andres-chirinos-sismos
+    title: Sismología Consolidada Multiagencia — Cuadrante de Bolivia
+    repo: https://github.com/andres-chirinos/sismos.git
+    sha: "5915c545a73337a0a6ddd7c3d4cbe58e52d3b480"
+    subpath: bundles/consolidado
+    status: active
+    max_size_mb: 100
+    dashboard_url: https://www.andreschirinos.com/sismos/
+    attributions:
+      - name: andres-chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/sismos
+    notes: Indexado automáticamente vía topic datos-bolivia (commit 5915c54, 11 conceptos ODKN verificados).
+
+  - id: ckanext-odkn
+    title: ckanext-odkn
+    repo: https://github.com/andres-chirinos/ckanext-odkn.git
+    sha: ""
+    subpath: ""
+    status: pending
+    max_size_mb: 50
+    attributions:
+      - name: andres-chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/ckanext-odkn
+    notes: Descubierto automáticamente vía topic datos-bolivia (commit 5c6265b); sin bundle ODKN (index.md con x-odkn) detectado todavía.
+
+  - id: elecciones2025
+    title: Datos y recursos sobre las Elecciones generales 2025 en Bolivia
+    repo: https://github.com/datosbolivia/elecciones2025.git
+    sha: ""
+    subpath: ""
+    status: pending
+    max_size_mb: 50
+    dashboard_url: https://datosbolivia.github.io/elecciones2025/
+    attributions:
+      - name: datosbolivia
+        role: curator
+        uri: https://github.com/datosbolivia/elecciones2025
+    notes: Descubierto automáticamente vía topic datos-bolivia (commit c9053f2); sin bundle ODKN (index.md con x-odkn) detectado todavía.
+
+  - id: andres-chirinos-p2p-bob-exchange
+    title: This project contains the ETL pipeline for the Peer-to-Peer Boliviano (BOB) Exchange Data. The data is collected from various sources and transformed into a clean format for analysis. The pipeline includes data extraction, transformation, and loading processes, along with data quality checks.
+    repo: https://github.com/andres-chirinos/p2p-bob-exchange.git
+    sha: ""
+    subpath: ""
+    status: pending
+    max_size_mb: 50
+    dashboard_url: https://p2p-bob-exchange.streamlit.app/
+    attributions:
+      - name: andres-chirinos
+        role: curator
+        uri: https://github.com/andres-chirinos/p2p-bob-exchange
+    notes: Descubierto automáticamente vía topic datos-bolivia (commit 05c9d9b); sin bundle ODKN (index.md con x-odkn) detectado todavía.
+
+  - id: sociedatos-bo-mortalidad
+    title: Bases de datos de mortalidad en Bolivia
+    repo: https://github.com/sociedatos/bo-mortalidad.git
+    sha: ""
+    subpath: ""
+    status: pending
+    max_size_mb: 50
+    attributions:
+      - name: sociedatos
+        role: curator
+        uri: https://github.com/sociedatos/bo-mortalidad
+    notes: Descubierto automáticamente vía topic datos-bolivia (commit 66b58be); sin bundle ODKN (index.md con x-odkn) detectado todavía.
+
+  - id: censos
+    title: Este proyecto busca recopilar toda la información de los censos realizados en Bolivia, asegurando que los datos sean accesibles y utilizables para la investigación y el análisis social. A través de la creación de una base de datos estructurada, se espera facilitar el estudio de la evolución demográfica y social del país.
+    repo: https://github.com/datosbolivia/censos.git
+    sha: ""
+    subpath: ""
+    status: pending
+    max_size_mb: 50
+    dashboard_url: https://datosbolivia.github.io/censos/
+    attributions:
+      - name: datosbolivia
+        role: curator
+        uri: https://github.com/datosbolivia/censos
+    notes: Descubierto automáticamente vía topic datos-bolivia (commit c56c363); sin bundle ODKN (index.md con x-odkn) detectado todavía.
